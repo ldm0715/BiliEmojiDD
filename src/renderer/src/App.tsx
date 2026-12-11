@@ -6,7 +6,9 @@ import { useDownloadQueue } from '@/hooks/useDownloadQueue'
 import { useTheme } from '@/hooks/useTheme'
 import Checkbox from '@/components/smoothui/checkbox'
 import Dialog from '@/components/smoothui/dialog'
+import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import { Button } from '@/components/ui/button'
+import { CommandPalette } from '@/components/CommandPalette'
 import { Sidebar } from '@/components/Sidebar'
 import { TitleBar } from '@/components/TitleBar'
 import { HomePage } from '@/pages/HomePage'
@@ -14,11 +16,12 @@ import { EmojiPage } from '@/pages/EmojiPage'
 import { DressPage } from '@/pages/DressPage'
 import { DownloadPage } from '@/pages/DownloadPage'
 import { SettingPage } from '@/pages/SettingPage'
+import type { NavigationIntent, NavigationIntentPayload } from '@/types/navigation'
 import { cn } from '@/lib/utils'
 
 function KeepAlivePane({
   active,
-  scrollable = true,
+  scrollable = false,
   children
 }: {
   active: boolean
@@ -29,8 +32,8 @@ function KeepAlivePane({
     <motion.div
       aria-hidden={!active}
       initial={false}
-      animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 4 }}
-      transition={{ duration: 0.16, ease: 'easeOut' }}
+      animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
+      transition={{ duration: 0.2, ease: EASE_OUT }}
       className={cn(
         'h-full',
         scrollable ? 'overflow-y-auto' : 'overflow-hidden',
@@ -42,15 +45,26 @@ function KeepAlivePane({
   )
 }
 
+const SIDEBAR_STORAGE_KEY = 'biliemojidd.sidebar.collapsed'
+
 export function App() {
   const [page, setPage] = useState<AppPage>('home')
-  // 记录已经访问过的页面，按需首次挂载后常驻以保留搜索/分页/详情状态
   const [visitedPages, setVisitedPages] = useState<Set<AppPage>>(() => new Set(['home']))
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const [commandOpen, setCommandOpen] = useState(false)
+  const [intent, setIntent] = useState<NavigationIntent | null>(null)
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
   const [configSnapshot, setConfigSnapshot] = useState<ConfigSnapshot | null>(null)
   const [closePromptOpen, setClosePromptOpen] = useState(false)
   const [rememberClose, setRememberClose] = useState(false)
   const [closing, setClosing] = useState(false)
+
   const { mode, isDark, setMode, toggle } = useTheme()
   const queue = useDownloadQueue()
 
@@ -62,6 +76,31 @@ export function App() {
       return copy
     })
     setPage(next)
+  }, [])
+
+  const dispatchIntent = useCallback(
+    (raw: NavigationIntentPayload) => {
+      const nextIntent: NavigationIntent = { ...raw, id: Date.now() + Math.random() }
+      navigate(nextIntent.page)
+      setIntent(nextIntent)
+    },
+    [navigate]
+  )
+
+  const consumeIntent = useCallback((id: number) => {
+    setIntent((prev) => (prev && prev.id === id ? null : prev))
+  }, [])
+
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0')
+      } catch {
+        // ignore storage error
+      }
+      return next
+    })
   }, [])
 
   const reloadConfig = useCallback(async () => {
@@ -98,10 +137,36 @@ export function App() {
     }
   }, [rememberClose])
 
+  // 全局快捷键：Ctrl+K 命令面板，Alt+1..5 切换工作区
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault()
+        setCommandOpen((v) => !v)
+        return
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const map: Record<string, AppPage> = {
+          '1': 'home',
+          '2': 'emoji',
+          '3': 'dress',
+          '4': 'download',
+          '5': 'setting'
+        }
+        const target = map[e.key]
+        if (target) {
+          e.preventDefault()
+          navigate(target)
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [navigate])
+
   useEffect(() => {
     void window.api.getAppInfo().then(setAppInfo)
     void reloadConfig().then(() => {
-      // 启动时按需触发一次 Cookie 状态检查（本地记录新鲜时零网络请求）
       void window.api.ensureCookieChecked().catch(() => undefined)
     })
 
@@ -129,22 +194,33 @@ export function App() {
   }, [reloadConfig])
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
-      <TitleBar isDark={isDark} onToggleTheme={toggle} version={appInfo?.version} />
+    <div className="app-canvas flex h-screen w-screen overflow-hidden text-foreground">
+      {/* 全高可折叠桌面侧边栏 */}
+      <Sidebar
+        activePage={page}
+        onSelect={navigate}
+        queueCount={queue.items.length}
+        snapshot={configSnapshot}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebar}
+        version={appInfo?.version}
+      />
 
-      <div className="app-canvas flex min-h-0 flex-1 overflow-hidden">
-        <Sidebar
+      {/* 右侧主容器：融合式顶栏 + 满屏独立工作区 */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <TitleBar
           activePage={page}
-          onSelect={navigate}
-          queueCount={queue.items.length}
-          snapshot={configSnapshot}
+          isDark={isDark}
+          onToggleTheme={toggle}
+          onOpenCommand={() => setCommandOpen(true)}
         />
 
-        <main className="min-w-0 flex-1 overflow-hidden">
+        <main className="min-h-0 flex-1 overflow-hidden">
           {visitedPages.has('home') && (
-            <KeepAlivePane active={page === 'home'}>
+            <KeepAlivePane active={page === 'home'} scrollable>
               <HomePage
                 onNavigate={navigate}
+                onIntent={dispatchIntent}
                 snapshot={configSnapshot}
                 queueItems={queue.items}
               />
@@ -152,21 +228,26 @@ export function App() {
           )}
 
           {visitedPages.has('emoji') && (
-            <KeepAlivePane active={page === 'emoji'} scrollable={false}>
+            <KeepAlivePane active={page === 'emoji'}>
               <EmojiPage
+                active={page === 'emoji'}
                 snapshot={configSnapshot}
                 queue={queue}
                 onGoSetting={() => navigate('setting')}
+                intent={intent}
+                onIntentConsumed={consumeIntent}
               />
             </KeepAlivePane>
           )}
 
           {visitedPages.has('dress') && (
-            <KeepAlivePane active={page === 'dress'} scrollable={false}>
+            <KeepAlivePane active={page === 'dress'}>
               <DressPage
                 active={page === 'dress'}
                 snapshot={configSnapshot}
                 queue={queue}
+                intent={intent}
+                onIntentConsumed={consumeIntent}
               />
             </KeepAlivePane>
           )}
@@ -178,7 +259,7 @@ export function App() {
           )}
 
           {visitedPages.has('setting') && (
-            <KeepAlivePane active={page === 'setting'}>
+            <KeepAlivePane active={page === 'setting'} scrollable>
               <SettingPage
                 active={page === 'setting'}
                 themeMode={mode}
@@ -191,6 +272,17 @@ export function App() {
           )}
         </main>
       </div>
+
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        onNavigate={navigate}
+        onIntent={dispatchIntent}
+        isDark={isDark}
+        onToggleTheme={toggle}
+        downloadDir={configSnapshot?.config.downloadDir}
+        queueCount={queue.items.length}
+      />
 
       <Toaster
         theme={isDark ? 'dark' : 'light'}

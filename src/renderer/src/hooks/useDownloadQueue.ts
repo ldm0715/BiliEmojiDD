@@ -71,6 +71,7 @@ export interface DownloadQueueActions {
   addCollections: (summaries: DressCollectionSummary[]) => number
   addLivePack: (pack: LiveEmotePack) => boolean
   updateItemMeta: (key: string, meta: { imageCount: number; videoCount: number }) => void
+  updatePackageGif: (key: string, gif: boolean) => void
   removeByKeys: (keys: Iterable<string>) => void
   clear: () => void
 }
@@ -174,6 +175,12 @@ export function useDownloadQueue(): DownloadQueueActions {
     []
   )
 
+  const updatePackageGif = useCallback((key: string, gif: boolean) => {
+    setItems((prev) =>
+      prev.map((item) => (item.key === key && item.kind === 'pkg' ? { ...item, gif } : item))
+    )
+  }, [])
+
   const removeByKeys = useCallback((keys: Iterable<string>) => {
     const keySet = new Set(keys)
     if (keySet.size === 0) return
@@ -193,6 +200,7 @@ export function useDownloadQueue(): DownloadQueueActions {
     addCollections,
     addLivePack,
     updateItemMeta,
+    updatePackageGif,
     removeByKeys,
     clear
   }

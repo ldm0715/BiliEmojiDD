@@ -9,7 +9,6 @@ import {
   Monitor,
   Moon,
   QrCode,
-  Settings,
   ShieldCheck,
   Sun,
   Trash2,
@@ -24,15 +23,15 @@ import Separator from '@/components/smoothui/separator'
 import { ManualCookieDialog } from '@/components/ManualCookieDialog'
 import { QrLoginDialog } from '@/components/QrLoginDialog'
 import { Button } from '@/components/ui/button'
-import { PageHeader } from '@/components/ui/page-header'
 import { Segmented } from '@/components/ui/segmented'
 import { Surface } from '@/components/ui/surface'
+import type { ThemeTransitionOrigin } from '@/hooks/useTheme'
 import { errorMessage, formatBytes, getCookieLight } from '@/lib/format'
 
 interface SettingPageProps {
   active: boolean
   themeMode: ThemeMode
-  onThemeModeChange: (mode: ThemeMode) => void
+  onThemeModeChange: (mode: ThemeMode, origin?: ThemeTransitionOrigin) => void
   snapshot: ConfigSnapshot | null
   onSnapshotChange: (next: ConfigSnapshot) => void
   appInfo: AppInfo | null
@@ -337,19 +336,7 @@ export function SettingPage({
   })()
 
   return (
-    <div className="page-container max-w-[960px]">
-      <PageHeader
-        eyebrow="Preferences"
-        icon={<Settings className="size-5" />}
-        title="设置"
-        actions={
-          <Badge variant={cookieLight.badgeVariant} size="md">
-            <StatusDot status={cookieLight.dotStatus} size="sm" pulse={cookieLight.pulse} />
-            {cookieLight.label}
-          </Badge>
-        }
-      />
-
+    <div className="page-container max-w-[920px]">
       {/* 账号 */}
       <Surface className="relative overflow-hidden">
         <div className="pointer-events-none absolute -top-20 right-0 size-56 rounded-full bg-primary/10 blur-3xl" />
@@ -383,6 +370,10 @@ export function SettingPage({
                         ? '已填写 Cookie'
                         : '未登录'}
                   </span>
+                  <Badge variant={cookieLight.badgeVariant} size="sm">
+                    <StatusDot status={cookieLight.dotStatus} size="sm" pulse={cookieLight.pulse} />
+                    {cookieLight.label}
+                  </Badge>
                   {cfg?.account?.mid ? (
                     <span className="text-[11px] text-muted-foreground tabular-nums">
                       UID {cfg.account.mid}
@@ -484,7 +475,7 @@ export function SettingPage({
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleCommitWorkers()
             }}
-            className="h-8 w-20 text-center text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            className="h-8 w-20 px-2.5 text-center text-xs font-medium tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
         </SettingRow>
 
@@ -551,8 +542,8 @@ export function SettingPage({
           title="磁盘缓存容量上限 (MB)"
           subtitle="范围 64 - 8192 MB，超限时按 LRU 自动清理；剪贴板动图缓存独立存放不受影响"
         >
-          <div className="relative">
-            <Input
+          <div className="flex h-8 items-center overflow-hidden rounded-lg border border-border bg-card shadow-xs transition-[border-color,box-shadow] hover:border-foreground/20 focus-within:border-primary/50 focus-within:ring-[3px] focus-within:ring-primary/15">
+            <input
               type="number"
               min={64}
               max={8192}
@@ -562,9 +553,9 @@ export function SettingPage({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleCommitCacheLimit()
               }}
-              className="h-8 w-24 pr-8 text-right text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              className="h-full w-16 bg-transparent px-2.5 text-center text-xs font-medium text-foreground tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
-            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[10px] text-muted-foreground">
+            <span className="flex h-full items-center border-l border-border/70 bg-muted/40 px-2 text-[11px] font-medium text-muted-foreground select-none">
               MB
             </span>
           </div>
@@ -607,7 +598,7 @@ export function SettingPage({
 
       {/* 外观与关于 */}
       <SectionCard title="外观与关于">
-        <SettingRow title="应用主题" subtitle="使用 CSS 变量瞬时切换浅色与深色模式">
+        <SettingRow title="应用主题" subtitle="浅色与深色模式无缝切换，支持跟随系统">
           <Segmented
             ariaLabel="应用主题"
             options={THEME_OPTIONS.map((opt) => {
@@ -623,7 +614,16 @@ export function SettingPage({
               }
             })}
             value={themeMode}
-            onValueChange={onThemeModeChange}
+            onValueChange={(next) => {
+              const activeEl = document.activeElement
+              const rect = activeEl instanceof HTMLElement ? activeEl.getBoundingClientRect() : null
+              onThemeModeChange(
+                next,
+                rect
+                  ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+                  : undefined
+              )
+            }}
           />
         </SettingRow>
 

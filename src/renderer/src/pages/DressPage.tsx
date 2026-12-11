@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowLeft,
-  ArrowRight,
   Check,
   Clock,
   Download,
@@ -12,7 +12,6 @@ import {
   Loader2,
   Play,
   Plus,
-  Search,
   Sparkles
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -25,15 +24,18 @@ import type {
 } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
-import Input from '@/components/smoothui/input'
+import { EASE_OUT, spring } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
-import { TabsIndicator, TabsList, TabsPanel, TabsRoot, TabsTab } from '@/components/smoothui/tabs'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
-import { SearchHistoryChips } from '@/components/SearchHistoryChips'
+import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
+import { SelectionDock } from '@/components/SelectionDock'
 import { Button } from '@/components/ui/button'
-import { PageHeader } from '@/components/ui/page-header'
-import { EmptyState, Surface } from '@/components/ui/surface'
+import { DensityToggle } from '@/components/ui/density-toggle'
+import { Segmented } from '@/components/ui/segmented'
+import { SplitButton } from '@/components/ui/split-button'
+import { EmptyState } from '@/components/ui/surface'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
+import type { GridDensity, NavigationIntent } from '@/types/navigation'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -41,6 +43,8 @@ interface DressPageProps {
   active: boolean
   snapshot: ConfigSnapshot | null
   queue: DownloadQueueActions
+  intent: NavigationIntent | null
+  onIntentConsumed: (id: number) => void
 }
 
 interface DressDetailState {
@@ -48,10 +52,23 @@ interface DressDetailState {
   collection: DressCollection
 }
 
-export function DressPage({ active, snapshot, queue }: DressPageProps) {
+const CARD_GRID_CLASS: Record<GridDensity, string> = {
+  compact: 'grid-cols-[repeat(auto-fill,minmax(144px,1fr))] gap-2.5',
+  normal: 'grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3.5',
+  large: 'grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-4'
+}
+
+export function DressPage({
+  active,
+  snapshot,
+  queue,
+  intent,
+  onIntentConsumed
+}: DressPageProps) {
   const [keyword, setKeyword] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const [onlyCollections, setOnlyCollections] = useState(true)
+  const [density, setDensity] = useState<GridDensity>('normal')
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<DressCollectionSummary[]>([])
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
@@ -59,7 +76,7 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
 
   // 详情态
   const [detail, setDetail] = useState<DressDetailState | null>(null)
-  const [loadingDetail, setLoadingDetail] = useState(false)
+  const [loadingDetailKey, setLoadingDetailKey] = useState<string | null>(null)
   const [detailTab, setDetailTab] = useState<'image' | 'video'>('image')
   const [detailDownloaded, setDetailDownloaded] = useState(false)
   const [downloading, setDownloading] = useState(false)
@@ -69,14 +86,13 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
 
-  // 进入或切换收藏集详情时独立滚动容器回到顶部
+  const downloadDir = snapshot?.config.downloadDir
+
   useEffect(() => {
     if (detail) {
       detailScrollRef.current?.scrollTo({ top: 0 })
     }
   }, [detail?.summary.key])
-
-  const downloadDir = snapshot?.config.downloadDir
 
   // 离开收藏集页或切离视频 Tab 时暂停视频，避免后台继续出声
   useEffect(() => {
@@ -98,9 +114,9 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
     return onlyCollections ? results.filter((item) => item.isCollection) : results
   }, [results, onlyCollections])
 
-  // 检测当前搜索结果里哪些收藏集已下载
+  // 检测当前搜索结果里哪些收藏集已下载（页面切回前台或下载目录变化时自动复检）
   useEffect(() => {
-    if (visibleResults.length === 0) return
+    if (!active || visibleResults.length === 0) return
     let cancelled = false
     void window.api
       .checkDownloaded(visibleResults.map((s) => ({ kind: 'coll' as const, name: s.name })))
@@ -116,7 +132,7 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
     return () => {
       cancelled = true
     }
-  }, [visibleResults])
+  }, [active, visibleResults, downloadDir])
 
   const handleSearch = useCallback(
     async (override?: string) => {
@@ -144,12 +160,19 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
     [keyword]
   )
 
+  // 响应来自工作台或命令面板的直达搜索
+  useEffect(() => {
+    if (!intent || intent.page !== 'dress') return
+    void handleSearch(intent.query)
+    onIntentConsumed(intent.id)
+  }, [intent, onIntentConsumed, handleSearch])
+
   const handleOpenDetail = async (summary: DressCollectionSummary): Promise<void> => {
     if (!summary.isCollection || !summary.dlcActId || !summary.dlcLotteryId) {
       toast.info('普通装扮不包含可下载的收藏集卡片，请选择带「收藏集」标识的项目')
       return
     }
-    setLoadingDetail(true)
+    setLoadingDetailKey(summary.key)
     try {
       const collection = await window.api.getDressDetail(summary.dlcActId, summary.dlcLotteryId)
       setDetail({ summary, collection })
@@ -163,7 +186,7 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
     } catch (err) {
       toast.error(errorMessage(err, '获取收藏集详情失败'))
     } finally {
-      setLoadingDetail(false)
+      setLoadingDetailKey(null)
     }
   }
 
@@ -181,10 +204,11 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
     [visibleResults]
   )
 
+  const allSelected =
+    selectableVisible.length > 0 && selectableVisible.every((s) => selectedKeys.has(s.key))
+
   const handleToggleAll = (): void => {
-    const allChosen =
-      selectableVisible.length > 0 && selectableVisible.every((s) => selectedKeys.has(s.key))
-    setSelectedKeys(allChosen ? new Set() : new Set(selectableVisible.map((s) => s.key)))
+    setSelectedKeys(allSelected ? new Set() : new Set(selectableVisible.map((s) => s.key)))
   }
 
   const handleAddSelected = (): void => {
@@ -213,6 +237,7 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
           `下载完成：成功 ${report.ok}，跳过 ${report.skipped}（耗时 ${(report.elapsedMs / 1000).toFixed(1)}s）`
         )
         setDetailDownloaded(true)
+        setDownloadedKeys((prev) => new Set(prev).add(detail.summary.key))
       } else {
         toast.warning(`部分失败：成功 ${report.ok}，跳过 ${report.skipped}，失败 ${report.failed}`)
       }
@@ -223,7 +248,6 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
     }
   }
 
-  // ---- 详情视图数据 ----
   const imageItems = useMemo(() => {
     if (!detail) return []
     return detail.collection.itemList
@@ -248,7 +272,7 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
   }, [detail])
 
   const lightboxItems: LightboxItem[] = useMemo(
-    () => imageItems.map((it) => ({ name: it.name, url: it.url })),
+    () => imageItems.map((it) => ({ name: it.name, url: it.url, thumbUrl: it.url })),
     [imageItems]
   )
 
@@ -257,228 +281,325 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
 
   const detailInQueue = detail ? queue.contains(collectionQueueKey(detail.summary)) : false
   const currentVideo = videoItems[activeVideoIdx] ?? videoItems[0] ?? null
+  const selectionMode = selectedKeys.size > 0
+  const showingSplit = Boolean(detail)
 
   return (
-    <div className="relative h-full overflow-hidden">
-      {/* 搜索结果列表：独立滚动容器，进入详情时隐藏以保留滚动位置 */}
-      <div
-        aria-hidden={Boolean(detail)}
-        className={cn('h-full overflow-y-auto', detail ? 'hidden' : 'block')}
-      >
-        <div className="page-container max-w-[1240px]">
-          <PageHeader
-            eyebrow="Collection Archive"
-            icon={<Sparkles className="size-5" />}
-            title="收藏集"
-          />
-
-          <Surface className="flex flex-col gap-3 p-3.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <form
-                className="relative min-w-[220px] flex-1"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void handleSearch()
-                }}
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      {/* 顶部固定工具栏 */}
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface/80 px-4 py-2 backdrop-blur-md">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+          <SearchInputWithHistory
+            value={keyword}
+            onChange={setKeyword}
+            onSubmit={(v) => void handleSearch(v)}
+            history={history}
+            onSelectHistory={(q) => void handleSearch(q)}
+            onRemoveHistory={(q) =>
+              void window.api
+                .removeSearchHistory('dress', q)
+                .then(setHistory)
+                .catch(() => undefined)
+            }
+            onClearHistory={() =>
+              void window.api
+                .clearSearchHistory('dress')
+                .then(setHistory)
+                .catch(() => undefined)
+            }
+            placeholder="输入收藏集关键词，例如 初音未来、明日方舟、原神…"
+            className="w-80 max-w-full"
+            actionSlot={
+              <Button
+                size="xs"
+                variant="primary"
+                loading={searching}
+                onClick={() => void handleSearch()}
+                className="h-6 rounded-md px-2 text-[11px]"
               >
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="输入收藏集关键词，例如 初音未来、明日方舟、原神…"
-                  className="pl-9"
-                />
-              </form>
-
-              <Button size="sm" variant="primary" loading={searching} onClick={() => void handleSearch()}>
-                <Search className="size-4" />
                 搜索
               </Button>
+            }
+          />
 
-              <label className="mx-1 flex cursor-pointer items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3 py-1.5 text-[11px] text-foreground">
-                <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
-                <span>仅看收藏集</span>
-              </label>
+          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card">
+            <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
+            <span>仅看收藏集</span>
+          </label>
 
-              {selectableVisible.length > 0 && (
+          {visibleResults.length > 0 && (
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              共 {visibleResults.length} 项
+              {!showingSplit && selectableVisible.length > 0 && (
                 <>
-                  <Button size="sm" variant="secondary" onClick={handleToggleAll}>
-                    {selectableVisible.every((s) => selectedKeys.has(s.key)) ? '取消全选' : '全选'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={selectedKeys.size === 0}
-                    onClick={handleAddSelected}
+                  {' · '}
+                  <button
+                    type="button"
+                    onClick={handleToggleAll}
+                    className="cursor-pointer text-primary hover:underline"
                   >
-                    <Plus className="size-4" />
-                    加入队列
-                    {selectedKeys.size > 0 && (
-                      <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary tabular-nums">
-                        {selectedKeys.size}
-                      </span>
-                    )}
-                  </Button>
+                    {allSelected ? '取消全选' : '全选'}
+                  </button>
                 </>
               )}
-            </div>
-
-            <SearchHistoryChips
-              items={history}
-              onSelect={(q) => void handleSearch(q)}
-              onRemove={(q) =>
-                void window.api
-                  .removeSearchHistory('dress', q)
-                  .then(setHistory)
-                  .catch(() => undefined)
-              }
-              onClear={() =>
-                void window.api
-                  .clearSearchHistory('dress')
-                  .then(setHistory)
-                  .catch(() => undefined)
-              }
-            />
-          </Surface>
-
-          {loadingDetail && (
-            <div className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" />
-              正在读取收藏集详情…
-            </div>
-          )}
-
-          {visibleResults.length === 0 ? (
-            <EmptyState
-              icon={<Sparkles className="size-6" />}
-              title={
-                results.length > 0
-                  ? '当前结果里没有可下载的收藏集'
-                  : '输入关键词搜索 B 站收藏集'
-              }
-              description={
-                results.length > 0
-                  ? '取消勾选「仅看收藏集」可查看装扮结果。'
-                  : '无需登录即可搜索，支持静态卡片与动态视频预览。'
-              }
-            />
-          ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
-              {visibleResults.map((item) => {
-                const checked = selectedKeys.has(item.key)
-                const isDone = downloadedKeys.has(item.key)
-                const inQ = queue.contains(collectionQueueKey(item))
-
-                return (
-                  <div
-                    key={item.key}
-                    onClick={() => void handleOpenDetail(item)}
-                    className={cn(
-                      'group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card shadow-card shadow-black/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-float',
-                      checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/80'
-                    )}
-                  >
-                    {item.isCollection && (
-                      <div onClick={(e) => e.stopPropagation()} className="absolute top-2 left-2 z-10">
-                        <Checkbox
-                          checked={checked}
-                          onCheckedChange={(v) => toggleSelect(item.key, v)}
-                          aria-label={`选择 ${item.name}`}
-                          className="size-[18px] rounded-md border-white/70 bg-white/90 shadow-sm data-unchecked:border-white/70 data-unchecked:bg-white/90"
-                        />
-                      </div>
-                    )}
-
-                    <div className="pointer-events-none absolute top-2 right-2 left-2 z-10 flex flex-wrap items-center justify-end gap-1">
-                      <span className="rounded-full border border-white/25 bg-black/45 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
-                        {item.categoryName}
-                      </span>
-                      {isDone && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
-                          <Check className="size-3 text-emerald-400" />
-                          已下载
-                        </span>
-                      )}
-                      {inQ && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
-                          <Clock className="size-3 text-sky-300" />
-                          队列中
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="aspect-[3/4] w-full overflow-hidden bg-muted/40">
-                      {item.imageCover ? (
-                        <img
-                          src={item.imageCover}
-                          alt={item.name}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                          draggable={false}
-                        />
-                      ) : (
-                        <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                          无封面
-                        </div>
-                      )}
-                      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex translate-y-3 items-center justify-between bg-gradient-to-t from-black/65 to-transparent px-3 pt-6 pb-2.5 opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100">
-                        <span className="text-[11px] font-medium text-white">
-                          {item.isCollection ? '查看详情' : '普通装扮'}
-                        </span>
-                        <ArrowRight className="size-4 text-white" />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1 border-t border-border/60 p-3">
-                      <div
-                        title={item.name}
-                        className="line-clamp-2 min-h-[2.5rem] text-xs leading-snug font-semibold"
-                      >
-                        {item.name}
-                      </div>
-                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                        <span className="font-medium text-primary">
-                          {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
-                        </span>
-                        {item.dlcLotteryId && (
-                          <span className="font-mono text-[10px]">#{item.dlcLotteryId}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+            </span>
           )}
         </div>
+
+        <DensityToggle value={density} onChange={setDensity} />
       </div>
 
-      {/* 收藏集详情：独立滚动容器，进入时始终位于顶部 */}
-      {detail && (
-        <div ref={detailScrollRef} className="h-full overflow-y-auto">
-          <div className="page-container max-w-[1240px]">
-            <Surface className="relative overflow-hidden">
-              {detail.summary.imageCover && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-15 blur-2xl"
-                  style={{
-                    backgroundImage: `url(${detail.summary.imageCover})`,
-                    backgroundPosition: 'center',
-                    backgroundSize: 'cover'
-                  }}
+      {/* 主工作区 */}
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        {/* 左侧搜索结果列表：详情打开时在宽屏下自动收缩为快速切换栏 */}
+        <div
+          className={cn(
+            'flex min-h-0 flex-col overflow-hidden transition-[width] duration-200',
+            showingSplit
+              ? 'hidden w-[264px] shrink-0 border-r border-border/65 bg-surface/40 lg:flex'
+              : 'flex-1'
+          )}
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            {searching && visibleResults.length === 0 ? (
+              <div className={cn('grid', CARD_GRID_CLASS[density])}>
+                {Array.from({ length: 10 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card"
+                  >
+                    <div className="skeleton-shimmer aspect-[3/4] w-full bg-muted/50" />
+                    <div className="space-y-1.5 border-t border-border/50 p-2.5">
+                      <div className="skeleton-shimmer h-3 w-4/5 rounded-full bg-muted" />
+                      <div className="skeleton-shimmer h-2.5 w-2/5 rounded-full bg-muted/70" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : visibleResults.length === 0 ? (
+              <div className="flex h-full items-center justify-center">
+                <EmptyState
+                  icon={<Sparkles className="size-6" />}
+                  title={
+                    results.length > 0
+                      ? '当前结果里没有可下载的收藏集'
+                      : '输入关键词搜索 B 站收藏集'
+                  }
+                  description={
+                    results.length > 0
+                      ? '取消勾选「仅看收藏集」可查看普通装扮结果。'
+                      : '免登录即可检索，支持静态卡片画廊预览与动态视频剧场播放。'
+                  }
+                  className="max-w-md"
                 />
-              )}
-              <div className="relative flex flex-wrap items-start justify-between gap-4 p-5">
-                <div className="flex min-w-0 items-center gap-4">
+              </div>
+            ) : showingSplit ? (
+              /* 分栏态左侧快速切换列表 */
+              <div className="flex flex-col gap-1">
+                {visibleResults.map((item) => {
+                  const isActive = detail?.summary.key === item.key
+                  const isDone = downloadedKeys.has(item.key)
+                  const inQ = queue.contains(collectionQueueKey(item))
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => void handleOpenDetail(item)}
+                      className={cn(
+                        'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
+                        isActive
+                          ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
+                          : 'hover:bg-muted/60',
+                        !item.isCollection && 'opacity-55'
+                      )}
+                    >
+                      <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
+                        {item.imageCover ? (
+                          <img
+                            src={item.imageCover}
+                            alt={item.name}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="size-full object-cover"
+                            draggable={false}
+                          />
+                        ) : null}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="line-clamp-2 text-xs leading-snug font-medium text-foreground">
+                          {item.name}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                          {item.salePriceYuan !== null && (
+                            <span className="text-primary">¥{item.salePriceYuan}</span>
+                          )}
+                          {isDone && <span className="text-success">已下</span>}
+                          {inQ && <span className="text-brand-blue">队列</span>}
+                        </div>
+                      </div>
+                      {loadingDetailKey === item.key && (
+                        <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              /* 全宽卡片网格：密度切换与「仅看收藏集」筛选时平滑重排 */
+              <motion.div
+                layout
+                className={cn('relative grid pb-16', CARD_GRID_CLASS[density])}
+              >
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {visibleResults.map((item, idx) => {
+                    const checked = selectedKeys.has(item.key)
+                    const isDone = downloadedKeys.has(item.key)
+                    const inQ = queue.contains(collectionQueueKey(item))
+                    const isLoadingThis = loadingDetailKey === item.key
+
+                    return (
+                      <motion.div
+                        key={item.key}
+                        layout="position"
+                        initial={{ opacity: 0, y: 12, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{
+                          opacity: 0,
+                          scale: 0.86,
+                          transition: { duration: 0.16, ease: EASE_OUT }
+                        }}
+                        transition={{
+                          layout: { type: 'spring', stiffness: 360, damping: 32 },
+                          opacity: {
+                            duration: 0.22,
+                            delay: Math.min(idx, 16) * 0.014,
+                            ease: EASE_OUT
+                          },
+                          y: {
+                            duration: 0.24,
+                            delay: Math.min(idx, 16) * 0.014,
+                            ease: EASE_OUT
+                          },
+                          scale: {
+                            duration: 0.22,
+                            delay: Math.min(idx, 16) * 0.014,
+                            ease: EASE_OUT
+                          }
+                        }}
+                        onClick={() => void handleOpenDetail(item)}
+                        className={cn(
+                          'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-card active:scale-[0.98]',
+                          checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/75'
+                        )}
+                      >
+                      {item.isCollection && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className={cn(
+                            'absolute top-2 left-2 z-10 flex transition-opacity duration-150',
+                            checked || selectionMode
+                              ? 'opacity-100'
+                              : 'opacity-0 group-hover:opacity-100'
+                          )}
+                        >
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={(v) => toggleSelect(item.key, v)}
+                            aria-label={`选择 ${item.name}`}
+                            className="size-[18px] rounded-md border-white/80 bg-white/95 shadow-sm data-unchecked:border-white/80 data-unchecked:bg-white/95"
+                          />
+                        </div>
+                      )}
+
+                      <div className="pointer-events-none absolute top-2 right-2 z-10 flex flex-wrap items-center justify-end gap-1">
+                        <span className="rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                          {item.categoryName}
+                        </span>
+                        {isDone && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                            <Check className="size-2.5 text-emerald-400" />
+                            已下
+                          </span>
+                        )}
+                        {inQ && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                            <Clock className="size-2.5 text-sky-300" />
+                            队列
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+                        {item.imageCover ? (
+                          <img
+                            src={item.imageCover}
+                            alt={item.name}
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                            draggable={false}
+                          />
+                        ) : (
+                          <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
+                            无封面
+                          </div>
+                        )}
+                        {isLoadingThis && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/45 backdrop-blur-[1px]">
+                            <Loader2 className="size-6 animate-spin text-white" />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-1 border-t border-border/50 p-2.5">
+                        <div
+                          title={item.name}
+                          className="line-clamp-2 min-h-[2.2rem] text-xs leading-snug font-medium text-foreground"
+                        >
+                          {item.name}
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                          <span className="font-medium text-primary">
+                            {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
+                          </span>
+                          {item.dlcLotteryId && (
+                            <span className="font-mono">#{item.dlcLotteryId}</span>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )
+                })}
+                </AnimatePresence>
+              </motion.div>
+            )}
+          </div>
+        </div>
+
+        {/* 右侧收藏集详情工作区：带平滑滑入/滑出过渡 */}
+        <AnimatePresence mode="wait">
+          {detail && (
+            <motion.div
+              key={detail.summary.key}
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 18 }}
+              transition={spring.moderate}
+              className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background/40"
+            >
+            {/* 固定顶部详情栏 */}
+            <div className="shrink-0 border-b border-border/70 bg-card/80 px-4 py-2.5 backdrop-blur-md">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
                   <Button
-                    size="icon"
+                    size="xs"
                     variant="secondary"
                     onClick={() => setDetail(null)}
-                    title="返回搜索结果"
+                    title="返回搜索网格"
+                    className="shrink-0"
                   >
-                    <ArrowLeft className="size-4" />
+                    <ArrowLeft className="size-3.5" />
+                    返回网格
                   </Button>
 
                   {detail.summary.imageCover && (
@@ -486,14 +607,14 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                       src={detail.summary.imageCover}
                       alt={detail.summary.name}
                       referrerPolicy="no-referrer"
-                      className="h-[72px] w-[54px] shrink-0 rounded-xl border border-border/70 object-cover shadow-sm"
+                      className="h-10 w-7.5 shrink-0 rounded-md border border-border/70 object-cover"
                       draggable={false}
                     />
                   )}
 
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate text-xl font-semibold tracking-tight">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="truncate text-sm font-semibold text-foreground">
                         {detail.summary.name || detail.collection.name}
                       </h2>
                       {detailDownloaded && (
@@ -502,24 +623,23 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                         </Badge>
                       )}
                     </div>
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                      <span className="inline-flex items-center gap-1">
-                        <ImageIcon className="size-3" />
-                        {imageItems.length} 张静态卡片
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Film className="size-3" />
-                        {videoItems.length} 个动态视频
-                      </span>
+                    <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground tabular-nums">
+                      <span>{imageItems.length} 张静态卡片</span>
+                      <span>·</span>
+                      <span>{videoItems.length} 个动态视频</span>
                       {detail.summary.salePriceYuan !== null && (
-                        <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
-                          ¥{detail.summary.salePriceYuan}
-                        </span>
+                        <>
+                          <span>·</span>
+                          <span className="font-medium text-primary">
+                            ¥{detail.summary.salePriceYuan}
+                          </span>
+                        </>
                       )}
-                    </p>
+                    </div>
                   </div>
                 </div>
 
+                {/* 右侧收拢后的操作组：加入队列 + 拆分下载按钮 + 打开目录 */}
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
@@ -533,64 +653,72 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                       if (added) toast.success(`已将「${detail.summary.name}」加入下载队列`)
                     }}
                   >
-                    {detailInQueue ? <Check className="size-4" /> : <Plus className="size-4" />}
-                    {detailInQueue ? '已在队列' : '加入下载'}
+                    {detailInQueue ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+                    {detailInQueue ? '已在队列' : '加入队列'}
                   </Button>
 
-                  {imageItems.length > 0 && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={downloading}
-                      onClick={() => void handleDownloadDetail('image')}
-                    >
-                      <ImageIcon className="size-4" />
-                      下载图片
-                    </Button>
-                  )}
-
-                  {videoItems.length > 0 && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={downloading}
-                      onClick={() => void handleDownloadDetail('video')}
-                    >
-                      <Film className="size-4" />
-                      下载视频
-                    </Button>
-                  )}
-
-                  <Button
-                    size="sm"
-                    variant="primary"
+                  <SplitButton
+                    label="全部下载"
+                    icon={<Download className="size-3.5" />}
                     loading={downloading}
                     disabled={imageItems.length === 0 && videoItems.length === 0}
-                    onClick={() => void handleDownloadDetail('both')}
-                  >
-                    <Download className="size-4" />
-                    全部下载
-                  </Button>
+                    onPrimaryClick={() => void handleDownloadDetail('both')}
+                    options={[
+                      {
+                        key: 'image',
+                        label: '仅下载静态图片',
+                        description: `${imageItems.length} 张卡片`,
+                        icon: <ImageIcon className="size-3.5" />,
+                        disabled: imageItems.length === 0,
+                        onSelect: () => void handleDownloadDetail('image')
+                      },
+                      {
+                        key: 'video',
+                        label: '仅下载动态视频',
+                        description: `${videoItems.length} 个视频`,
+                        icon: <Film className="size-3.5" />,
+                        disabled: videoItems.length === 0,
+                        onSelect: () => void handleDownloadDetail('video')
+                      }
+                    ]}
+                  />
 
                   {detailDownloaded && downloadDir && (
                     <Button
-                      size="sm"
-                      variant="ghost"
+                      size="icon"
+                      variant="secondary"
+                      title="打开下载目录"
                       onClick={() =>
                         void window.api
                           .openPath(downloadDir)
                           .catch((err) => toast.error(errorMessage(err, '打开目录失败')))
                       }
                     >
-                      <FolderOpen className="size-4" />
-                      打开目录
+                      <FolderOpen className="size-3.5" />
                     </Button>
                   )}
                 </div>
               </div>
 
+              {/* 详情二级栏：图片 / 视频切换 */}
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                <Segmented
+                  ariaLabel="收藏集素材类型"
+                  size="xs"
+                  options={[
+                    { value: 'image', label: '静态卡片', count: imageItems.length },
+                    { value: 'video', label: '动态视频', count: videoItems.length }
+                  ]}
+                  value={detailTab}
+                  onValueChange={setDetailTab}
+                />
+                <span className="text-[11px] text-muted-foreground">
+                  {detailTab === 'image' ? '点击任意卡片进入画廊模式预览' : '右侧点选切换视频'}
+                </span>
+              </div>
+
               {downloading && (
-                <div className="relative border-t border-border/70 px-5 py-3">
+                <div className="mt-2.5 border-t border-border/60 pt-2.5">
                   <Progress
                     value={progress?.phase === 'prepare' ? null : progressPct}
                     label={
@@ -603,90 +731,106 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                   />
                 </div>
               )}
-            </Surface>
+            </div>
 
-            <TabsRoot value={detailTab} onValueChange={(v) => setDetailTab(v as 'image' | 'video')}>
-              <TabsList variant="pill" className="mb-1">
-                <TabsTab value="image">静态图片 ({imageItems.length})</TabsTab>
-                <TabsTab value="video">动态视频 ({videoItems.length})</TabsTab>
-                <TabsIndicator />
-              </TabsList>
-
-              <TabsPanel value="image">
-                {imageItems.length === 0 ? (
-                  <EmptyState
-                    icon={<ImageIcon className="size-6" />}
-                    title="该收藏集没有静态卡片图片"
-                  />
-                ) : (
-                  <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-                    {imageItems.map((item, idx) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => setLightboxIdx(idx)}
-                        className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-card shadow-black/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-float"
-                      >
-                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
-                          <img
-                            src={item.url}
-                            alt={item.name}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
-                            draggable={false}
-                          />
-                          <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/25 group-hover:opacity-100">
-                            <span className="flex size-9 items-center justify-center rounded-full bg-black/55 text-white shadow-sm backdrop-blur">
-                              <Eye className="size-4" />
-                            </span>
-                          </span>
-                        </div>
-                        <div className="truncate border-t border-border/60 px-3 py-2 text-[11px] font-medium">
-                          {item.name}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </TabsPanel>
-
-              <TabsPanel value="video">
-                {videoItems.length === 0 ? (
-                  <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
-                ) : (
-                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
-                    {/* 左侧原生 HTML5 播放器：尺寸随视口高度收敛，避免竖向视频撑满 */}
-                    <Surface className="mx-auto flex w-full max-w-[520px] flex-col gap-3 p-3.5 lg:sticky lg:top-4 lg:max-w-none">
-                      <div className="flex w-full justify-center overflow-hidden rounded-2xl bg-black p-1 ring-1 ring-black/20">
-                        <div className="flex aspect-[3/4] w-full max-w-[45vh] items-center justify-center">
-                          {currentVideo && (
-                            <video
-                              ref={videoRef}
-                              key={currentVideo.videoUrl}
-                              src={currentVideo.videoUrl}
-                              poster={currentVideo.poster}
-                              controls
-                              autoPlay
-                              loop
-                              playsInline
-                              className="size-full rounded-xl object-contain"
-                            />
-                          )}
-                        </div>
+            {/* 详情独立滚动区：静态卡片与动态视频切换带平滑过渡 */}
+            <div ref={detailScrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
+              <AnimatePresence mode="wait" initial={false}>
+                {detailTab === 'image' ? (
+                  <motion.div
+                    key="dress-tab-image"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: EASE_OUT }}
+                  >
+                    {imageItems.length === 0 ? (
+                      <EmptyState icon={<ImageIcon className="size-6" />} title="该收藏集没有静态卡片" />
+                    ) : (
+                      <div className={cn('grid', CARD_GRID_CLASS[density])}>
+                        {imageItems.map((item, idx) => (
+                          <motion.button
+                            key={item.key}
+                            layout
+                            type="button"
+                            transition={{ layout: { type: 'spring', stiffness: 400, damping: 34 } }}
+                            onClick={() => setLightboxIdx(idx)}
+                            className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
+                          >
+                            <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+                              <img
+                                src={item.url}
+                                alt={item.name}
+                                loading="lazy"
+                                referrerPolicy="no-referrer"
+                                className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                                draggable={false}
+                              />
+                              <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/25 group-hover:opacity-100">
+                                <span className="flex size-8 items-center justify-center rounded-full bg-black/60 text-white shadow-sm backdrop-blur-xs">
+                                  <Eye className="size-4" />
+                                </span>
+                              </span>
+                            </div>
+                            <div className="truncate border-t border-border/50 px-2.5 py-2 text-[11px] font-medium text-foreground">
+                              {item.name}
+                            </div>
+                          </motion.button>
+                        ))}
                       </div>
+                    )}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="dress-tab-video"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.16, ease: EASE_OUT }}
+                    className="h-full"
+                  >
+                    {videoItems.length === 0 ? (
+                      <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
+                    ) : (
+                <div className="grid h-full min-h-[380px] grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+                  {/* 左侧主播放器 */}
+                  <div className="flex min-h-0 flex-col items-center justify-center rounded-2xl border border-border/75 bg-neutral-950 p-3">
+                    <div className="relative flex aspect-[3/4] max-h-[62vh] w-full max-w-[46vh] items-center justify-center">
                       {currentVideo && (
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <span className="truncate font-medium">{currentVideo.name}</span>
-                          <span className="shrink-0 text-muted-foreground tabular-nums">
-                            {activeVideoIdx + 1} / {videoItems.length}
-                          </span>
-                        </div>
+                        <video
+                          ref={videoRef}
+                          key={currentVideo.videoUrl}
+                          src={currentVideo.videoUrl}
+                          poster={currentVideo.poster}
+                          controls
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          onError={() => {
+                            toast.error('视频流加载失败，可能受网络或代理影响')
+                          }}
+                          className="size-full rounded-xl bg-black object-contain"
+                        />
                       )}
-                    </Surface>
+                    </div>
+                    {currentVideo && (
+                      <div className="mt-2.5 flex w-full items-center justify-between gap-2 px-1 text-xs text-white/85">
+                        <span className="truncate font-medium">{currentVideo.name}</span>
+                        <span className="shrink-0 text-white/50 tabular-nums">
+                          {activeVideoIdx + 1} / {videoItems.length}
+                        </span>
+                      </div>
+                    )}
+                  </div>
 
-                    {/* 右侧视频选择网格：按可用宽度自动决定列数 */}
-                    <div className="grid max-h-[60vh] grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5 overflow-y-auto pr-1">
+                  {/* 右侧视频播放列表 */}
+                  <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-card">
+                    <div className="border-b border-border/60 px-3 py-2 text-[11px] font-semibold text-muted-foreground">
+                      视频列表 ({videoItems.length})
+                    </div>
+                    <div className="flex-1 space-y-1 overflow-y-auto p-2">
                       {videoItems.map((vid, idx) => {
                         const isActive = idx === activeVideoIdx
                         return (
@@ -695,42 +839,48 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                             type="button"
                             onClick={() => setActiveVideoIdx(idx)}
                             className={cn(
-                              'group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card text-left transition-all duration-200',
+                              'flex w-full cursor-pointer items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors',
                               isActive
-                                ? 'border-primary shadow-card ring-2 ring-primary/25'
-                                : 'border-border/80 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-float'
+                                ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
+                                : 'hover:bg-muted/60'
                             )}
                           >
-                            <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+                            <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded-lg bg-muted/50">
                               {vid.poster ? (
                                 <img
                                   src={vid.poster}
                                   alt={vid.name}
                                   loading="lazy"
                                   referrerPolicy="no-referrer"
-                                  className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
+                                  className="size-full object-cover"
                                   draggable={false}
                                 />
                               ) : (
                                 <div className="flex size-full items-center justify-center text-muted-foreground">
-                                  <Film className="size-6" />
+                                  <Film className="size-3.5" />
                                 </div>
                               )}
-                              <div className="pointer-events-none absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur">
-                                <Play className="size-3.5 fill-current" />
-                              </div>
+                              <span className="absolute right-0.5 bottom-0.5 flex size-4 items-center justify-center rounded-full bg-black/65 text-white">
+                                <Play className="size-2.5 fill-current" />
+                              </span>
                             </div>
-                            <div className="truncate border-t border-border/60 px-2.5 py-2 text-[11px] font-medium">
-                              {vid.name}
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-medium">{vid.name}</div>
+                              <div className="text-[10px] text-muted-foreground tabular-nums">
+                                #{idx + 1}
+                              </div>
                             </div>
                           </button>
                         )
                       })}
                     </div>
                   </div>
+                </div>
+                    )}
+                  </motion.div>
                 )}
-              </TabsPanel>
-            </TabsRoot>
+              </AnimatePresence>
+            </div>
 
             <ImageLightbox
               items={lightboxItems}
@@ -738,8 +888,26 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
               onIndexChange={setLightboxIdx}
               allowCopy={false}
             />
-          </div>
-        </div>
+          </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* 悬浮底部多选操作岛 */}
+      {!showingSplit && (
+        <SelectionDock
+          count={selectedKeys.size}
+          allSelected={allSelected}
+          selectAllLabel={allSelected ? '取消全选' : '全选结果'}
+          onToggleSelectAll={handleToggleAll}
+          onClear={() => setSelectedKeys(new Set())}
+          primaryAction={
+            <Button size="xs" variant="primary" onClick={handleAddSelected}>
+              <Plus className="size-3.5" />
+              加入下载队列
+            </Button>
+          }
+        />
       )}
     </div>
   )

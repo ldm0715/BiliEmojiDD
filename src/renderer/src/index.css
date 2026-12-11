@@ -290,25 +290,25 @@
   background-clip: padding-box;
 }
 
-/* 应用画布：极淡的双色光晕，避免大面积纯色显得死板 */
+/* 应用画布：桌面工作区极简微光底色 */
 @utility app-canvas {
   background-color: var(--background);
   background-image:
     radial-gradient(
-      880px 460px at 8% -12%,
-      color-mix(in oklab, var(--primary) 10%, transparent),
-      transparent 62%
+      720px 360px at 12% -18%,
+      color-mix(in oklab, var(--primary) 6%, transparent),
+      transparent 64%
     ),
     radial-gradient(
-      760px 420px at 98% -6%,
-      color-mix(in oklab, var(--brand-blue) 9%, transparent),
+      680px 340px at 96% -12%,
+      color-mix(in oklab, var(--brand-blue) 6%, transparent),
       transparent 60%
     );
 }
 
-/* 页面统一容器：内容宽度、留白与纵向节奏 */
+/* 独立页面内容容器（用于工作台与设置页） */
 @utility page-container {
-  @apply mx-auto flex w-full flex-col gap-6 px-8 py-7 pb-10;
+  @apply mx-auto flex w-full flex-col gap-5 px-6 py-5 pb-8;
 }
 
 /* 表情图片底板：透明棋盘格，暗示素材本身带透明通道 */
@@ -321,10 +321,61 @@
     linear-gradient(-45deg, transparent 75%, var(--stage-checker) 75%);
   background-position:
     0 0,
-    0 7px,
-    7px -7px,
-    -7px 0;
-  background-size: 14px 14px;
+    0 6px,
+    6px -6px,
+    -6px 0;
+  background-size: 12px 12px;
+}
+
+/* 灯箱专用暗色透明棋盘格 */
+@utility lightbox-checker-dark {
+  background-color: #1c1d22;
+  background-image:
+    linear-gradient(45deg, #262830 25%, transparent 25%),
+    linear-gradient(-45deg, #262830 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #262830 75%),
+    linear-gradient(-45deg, transparent 75%, #262830 75%);
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+  background-size: 16px 16px;
+}
+
+/* 隐藏滚动条但保持可滚（用于灯箱胶片轨等横向轨道） */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes bili-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* 骨架屏扫光层 */
+@utility skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in oklab, var(--foreground) 7%, transparent) 50%,
+      transparent 100%
+    );
+    animation: bili-shimmer 1.35s cubic-bezier(0.23, 1, 0.32, 1) infinite;
+  }
 }
 
 @utility focus-ring {
@@ -411,4 +462,27 @@
 [data-sonner-toast] {
   border-radius: 14px !important;
   font-family: inherit;
+}
+
+/* 主题切换 View Transition：暗→亮时新画面从按钮展开，亮→暗时旧亮色画面向按钮收起 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+.dark::view-transition-old(root) {
+  z-index: 9999;
+}
+
+.dark::view-transition-new(root) {
+  z-index: 1;
 }
