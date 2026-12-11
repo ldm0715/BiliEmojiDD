@@ -217,27 +217,27 @@ export function ImageLightbox({
           className="app-no-drag fixed inset-0 z-[100] flex flex-col bg-neutral-950/95 text-white"
           onClick={() => onIndexChange(null)}
         >
-          {/* 顶部工具栏 */}
+          {/* 顶部工具栏：三列对称网格，锁定中央控制区位置不受左侧标题/尺寸变化影响 */}
           <motion.header
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={spring.moderate}
             onClick={(e) => e.stopPropagation()}
-            className="app-no-drag relative z-20 flex h-13 shrink-0 items-center justify-between gap-4 border-b border-white/10 bg-black/40 px-4"
+            className="app-no-drag relative z-20 grid h-13 shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4 border-b border-white/10 bg-black/40 px-4"
           >
             {/* 左侧文件信息 */}
-            <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex max-w-full min-w-0 items-center gap-2.5 justify-self-start">
               <span className="max-w-[260px] truncate text-sm font-medium text-white">
                 {current.name}
               </span>
               {current.isGif && (
-                <span className="rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide">
+                <span className="shrink-0 rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide">
                   GIF
                 </span>
               )}
               {naturalSize && (
-                <span className="hidden rounded-md bg-white/8 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums sm:inline">
+                <span className="hidden shrink-0 rounded-md bg-white/8 px-2 py-0.5 font-mono text-[11px] text-white/65 tabular-nums sm:inline">
                   {naturalSize.w} × {naturalSize.h}
                 </span>
               )}
@@ -246,8 +246,8 @@ export function ImageLightbox({
               </span>
             </div>
 
-            {/* 中央画布与缩放控制 */}
-            <div className="flex items-center gap-1.5">
+            {/* 中央画布与缩放控制：固定居中且尺寸恒定，切图或缩放时不左右抽动 */}
+            <div className="flex items-center gap-1.5 justify-self-center">
               {/* 背景底色切换（方便看清黑字/白字透明表情） */}
               <div
                 role="group"
@@ -293,7 +293,7 @@ export function ImageLightbox({
                   type="button"
                   title="重置缩放 (0)"
                   onClick={resetView}
-                  className="min-w-[46px] cursor-pointer rounded-md px-1.5 py-1 text-center font-mono text-[11px] text-white/85 tabular-nums transition-colors hover:bg-white/10"
+                  className="w-[48px] cursor-pointer rounded-md px-1.5 py-1 text-center font-mono text-[11px] text-white/85 tabular-nums transition-colors hover:bg-white/10"
                 >
                   {Math.round(zoom * 100)}%
                 </button>
@@ -306,18 +306,20 @@ export function ImageLightbox({
                 >
                   <ZoomIn className="size-3.5" />
                 </button>
-                {zoom !== 1 && (
-                  <button
-                    type="button"
-                    title="适应窗口"
-                    onClick={resetView}
-                    className="flex size-7 cursor-pointer items-center justify-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    <Maximize2 className="size-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  title="适应窗口 (0)"
+                  disabled={zoom === 1}
+                  onClick={resetView}
+                  className="flex size-7 cursor-pointer items-center justify-center rounded-md text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-25"
+                >
+                  <Maximize2 className="size-3.5" />
+                </button>
               </div>
+            </div>
 
+            {/* 右侧静帧切换、复制与关闭 */}
+            <div className="flex items-center gap-1.5 justify-self-end">
               {canToggleStatic && (
                 <button
                   type="button"
@@ -338,10 +340,6 @@ export function ImageLightbox({
                   )}
                 </button>
               )}
-            </div>
-
-            {/* 右侧复制与关闭 */}
-            <div className="flex items-center gap-1.5">
               {allowCopy && (
                 <button
                   type="button"
