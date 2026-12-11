@@ -1,12 +1,112 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { IPC_CHANNELS } from '@shared/ipc'
-import type { AppInfo } from '@shared/types'
+import type {
+  AppConfigPatch,
+  AppInfo,
+  ConfigSnapshot,
+  DownloadedCheckItem,
+  IpcResult,
+  MixedBatchRequest,
+  SearchHistoryNamespace,
+  SerializedAppError
+} from '@shared/types'
+import {
+  AuthRequiredError,
+  BiliError,
+  collectionDownloadDir,
+  downloadedExists,
+  downloadMixedBatch,
+  fetchAccount,
+  fetchAllPackages,
+  fetchCertainEmoji,
+  fetchCertainLottery,
+  fetchLiveEmotes,
+  generateQrCode,
+  liveDownloadDir,
+  packageDownloadDir,
+  pollQrCode,
+  probeProxy,
+  redactProxy,
+  searchDress,
+  validateProxy
+} from './services/bili'
+import type { AppCacheManager } from './services/appCache'
+import { copyImageUrlToClipboard } from './services/clipboard'
+import type { ConfigStore } from './services/config'
+import type { CookieStatusManager } from './services/cookieStatus'
+import type { SearchHistoryStore } from './services/searchHistory'
+
+export interface MainServiceContainer {
+  config: ConfigStore
+  cache: AppCacheManager
+  cookieStatus: CookieStatusManager
+  history: SearchHistoryStore
+}
+
+function serializeError(err: unknown): SerializedAppError {
+  if (err instanceof BiliError) {
+    return {
+      code: err.code,
+      message: err.message,
+      statusCode: err.statusCode,
+      apiCode: err.apiCode,
+      url: err.url || undefined
+    }
+  }
+  if (err instanceof Error) {
+    return {
+      code: 'INTERNAL_ERROR',
+      message: err.message
+    }
+  }
+  return {
+    code: 'INTERNAL_ERROR',
+    message: String(err)
+  }
+}
+
+function handleSafe<TArgs extends unknown[], TResult>(
+  channel: string,
+  handler: (...args: TArgs) => Promise<TResult> | TResult
+): void {
+  ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<IpcResult<TResult>> => {
+    try {
+      const data = await handler(...(args as TArgs))
+      return { ok: true, data }
+    } catch (err) {
+      return { ok: false, error: serializeError(err) }
+    }
+  })
+}
+
+function buildConfigSnapshot(services: MainServiceContainer): ConfigSnapshot {
+  return {
+    config: services.config.get(),
+    effectiveProxyRedacted: services.config.effectiveProxyRedacted(),
+    cookieState: services.cookieStatus.currentState()
+  }
+}
 
 /**
- * 注册基础 IPC 通道（应用信息、窗口控制、外部链接）
+ * 注册应用全部 IPC 通道（基础窗口控制 + 配置/登录/查询/下载/缓存/剪贴板）
  */
-export function registerBaseIpc(getMainWindow: () => BrowserWindow | null): void {
-  ipcMain.handle(IPC_CHANNELS.APP_INFO, (): AppInfo => {
+export function registerAppIpc(
+  getMainWindow: () => BrowserWindow | null,
+  services: MainServiceContainer
+): void {
+  const { config, cache, cookieStatus, history } = services
+
+  // Cookie 状态变化时推送到主窗口渲染进程
+  cookieStatus.onChange((event) => {
+    const win = getMainWindow()
+    if (win && !win.isDestroyed()) {
+      win.webContents.send(IPC_CHANNELS.COOKIE_STATE_CHANGED, event)
+    }
+  })
+
+  // ---- 应用与窗口 ----
+
+  handleSafe(IPC_CHANNELS.APP_INFO, (): AppInfo => {
     return {
       name: app.getName(),
       version: app.getVersion(),
@@ -17,11 +117,11 @@ export function registerBaseIpc(getMainWindow: () => BrowserWindow | null): void
     }
   })
 
-  ipcMain.handle(IPC_CHANNELS.WINDOW_MINIMIZE, () => {
+  handleSafe(IPC_CHANNELS.WINDOW_MINIMIZE, () => {
     getMainWindow()?.minimize()
   })
 
-  ipcMain.handle(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE, (): boolean => {
+  handleSafe(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE, (): boolean => {
     const win = getMainWindow()
     if (!win) return false
     if (win.isMaximized()) {
@@ -32,19 +132,288 @@ export function registerBaseIpc(getMainWindow: () => BrowserWindow | null): void
     return true
   })
 
-  ipcMain.handle(IPC_CHANNELS.WINDOW_CLOSE, () => {
+  handleSafe(IPC_CHANNELS.WINDOW_CLOSE, () => {
     getMainWindow()?.close()
   })
 
-  ipcMain.handle(IPC_CHANNELS.WINDOW_IS_MAXIMIZED, (): boolean => {
+  handleSafe(IPC_CHANNELS.WINDOW_IS_MAXIMIZED, (): boolean => {
     return getMainWindow()?.isMaximized() ?? false
   })
 
-  ipcMain.handle(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, async (_event, url: string) => {
+  handleSafe(IPC_CHANNELS.SHELL_OPEN_EXTERNAL, async (url: string) => {
     const parsed = new URL(url)
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       throw new Error(`Unsupported protocol: ${parsed.protocol}`)
     }
     await shell.openExternal(parsed.toString())
   })
+
+  handleSafe(IPC_CHANNELS.SHELL_OPEN_PATH, async (targetPath: string) => {
+    const errMsg = await shell.openPath(targetPath)
+    if (errMsg) {
+      throw new Error(errMsg)
+    }
+  })
+
+  handleSafe(IPC_CHANNELS.DIALOG_SELECT_DIR, async (defaultPath?: string) => {
+    const win = getMainWindow()
+    const options: Electron.OpenDialogOptions = {
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: defaultPath || config.get().downloadDir
+    }
+    const res = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
+    if (res.canceled || res.filePaths.length === 0) return null
+    return res.filePaths[0]
+  })
+
+  // ---- 配置与代理 ----
+
+  handleSafe(IPC_CHANNELS.CONFIG_GET, () => buildConfigSnapshot(services))
+
+  handleSafe(IPC_CHANNELS.CONFIG_UPDATE, (patch: AppConfigPatch) => {
+    config.update(patch)
+    return buildConfigSnapshot(services)
+  })
+
+  handleSafe(IPC_CHANNELS.CONFIG_APPLY_COOKIE, async (cookie: string) => {
+    config.setCookie(cookie)
+    cookieStatus.invalidate()
+    const trimmed = config.get().cookie
+    if (trimmed) {
+      // 后台异步触发 nav 探针，立即返回最新配置快照
+      void cookieStatus.ensureChecked()
+    }
+    return buildConfigSnapshot(services)
+  })
+
+  handleSafe(IPC_CHANNELS.CONFIG_LOGOUT, () => {
+    config.setCookie('')
+    cookieStatus.invalidate()
+    return buildConfigSnapshot(services)
+  })
+
+  handleSafe(IPC_CHANNELS.CONFIG_PROBE_PROXY, async (proxyUrl: string) => {
+    const normalized = validateProxy(proxyUrl)
+    const { elapsedMs } = await probeProxy(normalized)
+    return {
+      ok: true as const,
+      elapsedMs,
+      redactedProxy: redactProxy(normalized)
+    }
+  })
+
+  // ---- Cookie 状态机 ----
+
+  handleSafe(IPC_CHANNELS.COOKIE_STATE, () => cookieStatus.currentState())
+
+  handleSafe(IPC_CHANNELS.COOKIE_ENSURE_CHECKED, () => cookieStatus.ensureChecked())
+
+  handleSafe(IPC_CHANNELS.COOKIE_VERIFY, async () => {
+    const cookieSnapshot = config.get().cookie
+    const proxy = config.effectiveProxy() || undefined
+    try {
+      const packages = await fetchAllPackages({ cookie: cookieSnapshot, proxy })
+      cache.putAllPackages(cookieSnapshot, packages)
+      cookieStatus.note('valid', cookieSnapshot)
+      // 顺手静默拉一次账号信息补齐展示
+      void fetchAccount(cookieSnapshot, { proxy })
+        .then((acc) => {
+          if (acc && config.get().cookie === cookieSnapshot) {
+            config.setAccount(acc)
+            cookieStatus.note('valid', cookieSnapshot)
+          }
+        })
+        .catch(() => undefined)
+      return { valid: true, packageCount: packages.length }
+    } catch (err) {
+      if (err instanceof AuthRequiredError) {
+        cookieStatus.invalidate()
+      }
+      throw err
+    }
+  })
+
+  // ---- 扫码登录 ----
+
+  handleSafe(IPC_CHANNELS.LOGIN_QR_GENERATE, () => {
+    const proxy = config.effectiveProxy() || undefined
+    return generateQrCode({ proxy })
+  })
+
+  handleSafe(IPC_CHANNELS.LOGIN_QR_POLL, (key: string) => {
+    const proxy = config.effectiveProxy() || undefined
+    return pollQrCode(key, { proxy })
+  })
+
+  handleSafe(IPC_CHANNELS.LOGIN_FETCH_ACCOUNT, (cookie?: string) => {
+    const targetCookie = (cookie ?? config.get().cookie).trim()
+    const proxy = config.effectiveProxy() || undefined
+    return fetchAccount(targetCookie, { proxy })
+  })
+
+  // ---- B 站数据查询（带磁盘 TTL 缓存） ----
+
+  handleSafe(IPC_CHANNELS.EMOJI_ALL_PACKAGES, async (forceRefresh = false) => {
+    const cookieSnapshot = config.get().cookie
+    if (!cookieSnapshot) {
+      throw new AuthRequiredError('未提供 Cookie，无法拉取全部表情包')
+    }
+    if (!forceRefresh) {
+      const cached = cache.getAllPackages(cookieSnapshot)
+      if (cached) {
+        return { packages: cached, fromCache: true }
+      }
+    }
+    const proxy = config.effectiveProxy() || undefined
+    try {
+      const packages = await fetchAllPackages({ cookie: cookieSnapshot, proxy })
+      cache.putAllPackages(cookieSnapshot, packages)
+      return { packages, fromCache: false }
+    } catch (err) {
+      if (err instanceof AuthRequiredError) {
+        cookieStatus.invalidate()
+      }
+      throw err
+    }
+  })
+
+  handleSafe(IPC_CHANNELS.EMOJI_CERTAIN, async (packageId: number, forceRefresh = false) => {
+    if (!forceRefresh) {
+      const cached = cache.getEmojiPackage(packageId)
+      if (cached) return cached
+    }
+    const proxy = config.effectiveProxy() || undefined
+    const pkg = await fetchCertainEmoji(packageId, {
+      cookie: config.get().cookie || undefined,
+      proxy
+    })
+    cache.putEmojiPackage(packageId, pkg)
+    return pkg
+  })
+
+  handleSafe(IPC_CHANNELS.EMOJI_LIVE, async (roomId: string) => {
+    const cookieSnapshot = config.get().cookie
+    const proxy = config.effectiveProxy() || undefined
+    try {
+      return await fetchLiveEmotes(roomId, { cookie: cookieSnapshot, proxy })
+    } catch (err) {
+      if (err instanceof AuthRequiredError) {
+        cookieStatus.invalidate()
+      }
+      throw err
+    }
+  })
+
+  handleSafe(
+    IPC_CHANNELS.DRESS_SEARCH,
+    async (keyword: string, limit: number = 50, forceRefresh: boolean = false) => {
+      const normalizedKeyword = (keyword ?? '').trim()
+      if (!forceRefresh) {
+        const cached = cache.getDressSearch(limit, normalizedKeyword)
+        if (cached) return cached
+      }
+      const proxy = config.effectiveProxy() || undefined
+      const list = await searchDress(normalizedKeyword, limit, {
+        cookie: config.get().cookie || undefined,
+        proxy
+      })
+      cache.putDressSearch(limit, normalizedKeyword, list)
+      return list
+    }
+  )
+
+  handleSafe(
+    IPC_CHANNELS.DRESS_DETAIL,
+    async (actId: string, lotteryId: string, forceRefresh: boolean = false) => {
+      if (!forceRefresh) {
+        const cached = cache.getDressCollection(actId, lotteryId)
+        if (cached) return cached
+      }
+      const proxy = config.effectiveProxy() || undefined
+      const coll = await fetchCertainLottery(actId, lotteryId, {
+        cookie: config.get().cookie || undefined,
+        proxy
+      })
+      cache.putDressCollection(actId, lotteryId, coll)
+      return coll
+    }
+  )
+
+  // ---- 下载与本地已下载检测 ----
+
+  handleSafe(IPC_CHANNELS.DOWNLOAD_MIXED_BATCH, async (req: MixedBatchRequest) => {
+    const cfg = config.get()
+    const destDir = req.destDir?.trim() || cfg.downloadDir
+    const proxy = config.effectiveProxy() || undefined
+
+    return downloadMixedBatch(
+      {
+        packageIds: req.packageIds,
+        collections: req.collections,
+        livePacks: req.livePacks
+      },
+      {
+        destDir,
+        gif: req.gif,
+        dressMode: req.dressMode,
+        overwrite: req.overwrite,
+        maxWorkers: req.maxWorkers ?? cfg.maxWorkers,
+        cookie: cfg.cookie || undefined,
+        proxy,
+        onProgress: (event) => {
+          const win = getMainWindow()
+          if (win && !win.isDestroyed()) {
+            win.webContents.send(IPC_CHANNELS.DOWNLOAD_PROGRESS, event)
+          }
+        }
+      }
+    )
+  })
+
+  handleSafe(
+    IPC_CHANNELS.DOWNLOAD_CHECK_EXISTS,
+    (items: DownloadedCheckItem[], destDir?: string): boolean[] => {
+      const base = destDir?.trim() || config.get().downloadDir
+      return items.map((item) => {
+        if (item.kind === 'pkg' && item.id !== undefined && item.text !== undefined) {
+          return downloadedExists(packageDownloadDir(base, { id: item.id, text: item.text }))
+        }
+        if (item.kind === 'coll') {
+          const hitMain = item.name ? downloadedExists(collectionDownloadDir(base, item.name)) : false
+          const hitAlt = item.altName
+            ? downloadedExists(collectionDownloadDir(base, item.altName))
+            : false
+          return hitMain || hitAlt
+        }
+        if (item.kind === 'live' && item.roomId) {
+          return downloadedExists(
+            liveDownloadDir(base, { roomId: item.roomId, roomName: item.roomName ?? '' })
+          )
+        }
+        return false
+      })
+    }
+  )
+
+  // ---- 缓存、搜索历史与剪贴板 ----
+
+  handleSafe(IPC_CHANNELS.CACHE_STATS, () => cache.stats())
+
+  handleSafe(IPC_CHANNELS.CACHE_CLEAR, () => cache.clearAll())
+
+  handleSafe(IPC_CHANNELS.HISTORY_LIST, (ns: SearchHistoryNamespace) => history.list(ns))
+
+  handleSafe(IPC_CHANNELS.HISTORY_ADD, (ns: SearchHistoryNamespace, query: string) =>
+    history.add(ns, query)
+  )
+
+  handleSafe(IPC_CHANNELS.HISTORY_REMOVE, (ns: SearchHistoryNamespace, query: string) =>
+    history.remove(ns, query)
+  )
+
+  handleSafe(IPC_CHANNELS.HISTORY_CLEAR, (ns: SearchHistoryNamespace) => history.clear(ns))
+
+  handleSafe(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, (url: string) =>
+    copyImageUrlToClipboard(url, config, cache)
+  )
 }

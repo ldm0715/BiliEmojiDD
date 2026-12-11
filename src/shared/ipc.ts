@@ -1,16 +1,79 @@
-import type { AppInfo } from './types'
+import type {
+  AppConfigPatch,
+  AppInfo,
+  BiliAccount,
+  CacheStats,
+  ConfigSnapshot,
+  CookieState,
+  CookieStateEvent,
+  CopyImageResult,
+  DownloadBatchReport,
+  DownloadedCheckItem,
+  DownloadProgressEvent,
+  DressCollection,
+  DressCollectionSummary,
+  EmotePackage,
+  LiveEmotePack,
+  MixedBatchRequest,
+  QrCodeInfo,
+  QrPollResult,
+  SearchHistoryNamespace
+} from './types'
 
 export const IPC_CHANNELS = {
+  // 应用与窗口
   APP_INFO: 'app:info',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
   WINDOW_CLOSE: 'window:close',
   WINDOW_IS_MAXIMIZED: 'window:is-maximized',
   WINDOW_MAXIMIZED_CHANGED: 'window:maximized-changed',
-  SHELL_OPEN_EXTERNAL: 'shell:open-external'
+  SHELL_OPEN_EXTERNAL: 'shell:open-external',
+  SHELL_OPEN_PATH: 'shell:open-path',
+  DIALOG_SELECT_DIR: 'dialog:select-dir',
+
+  // 配置与代理
+  CONFIG_GET: 'config:get',
+  CONFIG_UPDATE: 'config:update',
+  CONFIG_APPLY_COOKIE: 'config:apply-cookie',
+  CONFIG_LOGOUT: 'config:logout',
+  CONFIG_PROBE_PROXY: 'config:probe-proxy',
+
+  // Cookie 状态机
+  COOKIE_STATE: 'cookie:state',
+  COOKIE_ENSURE_CHECKED: 'cookie:ensure-checked',
+  COOKIE_VERIFY: 'cookie:verify',
+  COOKIE_STATE_CHANGED: 'cookie:state-changed',
+
+  // 扫码登录
+  LOGIN_QR_GENERATE: 'login:qr-generate',
+  LOGIN_QR_POLL: 'login:qr-poll',
+  LOGIN_FETCH_ACCOUNT: 'login:fetch-account',
+
+  // B 站数据查询
+  EMOJI_ALL_PACKAGES: 'emoji:all-packages',
+  EMOJI_CERTAIN: 'emoji:certain',
+  EMOJI_LIVE: 'emoji:live',
+  DRESS_SEARCH: 'dress:search',
+  DRESS_DETAIL: 'dress:detail',
+
+  // 下载与本地目录检测
+  DOWNLOAD_MIXED_BATCH: 'download:mixed-batch',
+  DOWNLOAD_CHECK_EXISTS: 'download:check-exists',
+  DOWNLOAD_PROGRESS: 'download:progress',
+
+  // 缓存、搜索历史与剪贴板
+  CACHE_STATS: 'cache:stats',
+  CACHE_CLEAR: 'cache:clear',
+  HISTORY_LIST: 'history:list',
+  HISTORY_ADD: 'history:add',
+  HISTORY_REMOVE: 'history:remove',
+  HISTORY_CLEAR: 'history:clear',
+  CLIPBOARD_COPY_IMAGE: 'clipboard:copy-image'
 } as const
 
 export interface ElectronAPI {
+  // 应用与窗口
   getAppInfo: () => Promise<AppInfo>
   windowMinimize: () => Promise<void>
   windowToggleMaximize: () => Promise<boolean>
@@ -18,4 +81,56 @@ export interface ElectronAPI {
   windowIsMaximized: () => Promise<boolean>
   onWindowMaximizedChange: (listener: (maximized: boolean) => void) => () => void
   openExternal: (url: string) => Promise<void>
+  openPath: (targetPath: string) => Promise<void>
+  selectDirectory: (defaultPath?: string) => Promise<string | null>
+
+  // 配置与代理
+  getConfig: () => Promise<ConfigSnapshot>
+  updateConfig: (patch: AppConfigPatch) => Promise<ConfigSnapshot>
+  applyCookie: (cookie: string) => Promise<ConfigSnapshot>
+  logout: () => Promise<ConfigSnapshot>
+  probeProxy: (proxyUrl: string) => Promise<{ ok: true; elapsedMs: number; redactedProxy: string }>
+
+  // Cookie 状态机
+  getCookieState: () => Promise<CookieState>
+  ensureCookieChecked: () => Promise<CookieState>
+  verifyCookie: () => Promise<{ valid: boolean; packageCount: number }>
+  onCookieStateChange: (listener: (event: CookieStateEvent) => void) => () => void
+
+  // 扫码登录
+  generateQrCode: () => Promise<QrCodeInfo>
+  pollQrCode: (key: string) => Promise<QrPollResult>
+  fetchAccount: (cookie?: string) => Promise<BiliAccount | null>
+
+  // B 站数据查询
+  getAllEmojiPackages: (forceRefresh?: boolean) => Promise<{
+    packages: EmotePackage[]
+    fromCache: boolean
+  }>
+  getCertainEmoji: (packageId: number, forceRefresh?: boolean) => Promise<EmotePackage>
+  getLiveEmotes: (roomId: string) => Promise<LiveEmotePack>
+  searchDress: (
+    keyword: string,
+    limit?: number,
+    forceRefresh?: boolean
+  ) => Promise<DressCollectionSummary[]>
+  getDressDetail: (
+    actId: string,
+    lotteryId: string,
+    forceRefresh?: boolean
+  ) => Promise<DressCollection>
+
+  // 下载
+  downloadMixedBatch: (req: MixedBatchRequest) => Promise<DownloadBatchReport>
+  checkDownloaded: (items: DownloadedCheckItem[], destDir?: string) => Promise<boolean[]>
+  onDownloadProgress: (listener: (event: DownloadProgressEvent) => void) => () => void
+
+  // 缓存、搜索历史与剪贴板
+  getCacheStats: () => Promise<CacheStats>
+  clearCache: () => Promise<CacheStats>
+  listSearchHistory: (ns: SearchHistoryNamespace) => Promise<string[]>
+  addSearchHistory: (ns: SearchHistoryNamespace, query: string) => Promise<string[]>
+  removeSearchHistory: (ns: SearchHistoryNamespace, query: string) => Promise<string[]>
+  clearSearchHistory: (ns: SearchHistoryNamespace) => Promise<string[]>
+  copyImageToClipboard: (url: string) => Promise<CopyImageResult>
 }

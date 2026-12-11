@@ -20,6 +20,18 @@ export function useTheme() {
 
   const [isDark, setIsDark] = useState<boolean>(() => resolveDark(mode))
 
+  // 启动时从主进程持久化配置同步主题
+  useEffect(() => {
+    void window.api
+      .getConfig()
+      .then((snap) => {
+        const persisted = snap.config.theme
+        localStorage.setItem(STORAGE_KEY, persisted)
+        setModeState(persisted)
+      })
+      .catch(() => undefined)
+  }, [])
+
   useEffect(() => {
     const apply = (nextMode: ThemeMode): void => {
       const dark = resolveDark(nextMode)
@@ -39,6 +51,7 @@ export function useTheme() {
   const setMode = useCallback((next: ThemeMode) => {
     localStorage.setItem(STORAGE_KEY, next)
     setModeState(next)
+    void window.api.updateConfig({ theme: next }).catch(() => undefined)
   }, [])
 
   const toggle = useCallback(() => {

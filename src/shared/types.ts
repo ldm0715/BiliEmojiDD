@@ -11,6 +11,62 @@ export interface AppInfo {
   nodeVersion: string
 }
 
+// ---- 应用配置、缓存、历史与状态 ----
+
+export type CookieState = 'no_cookie' | 'checking' | 'valid' | 'invalid' | 'unknown'
+
+export type PersistedCookieCheckState = 'valid' | 'invalid' | ''
+
+export type SearchHistoryNamespace = 'dress' | 'emoji_id' | 'emoji_filter' | 'live_room'
+
+export interface AppConfig {
+  theme: ThemeMode
+  downloadDir: string
+  maxWorkers: number
+  cacheLimitMb: number
+  proxyEnabled: boolean
+  proxyUrl: string
+  cookie: string
+  account: BiliAccount | null
+  cookieCheckedAt: number
+  cookieCheckedHash: string
+  cookieCheckedState: PersistedCookieCheckState
+  autoCheckUpdate: boolean
+}
+
+export type AppConfigPatch = Partial<
+  Pick<
+    AppConfig,
+    | 'theme'
+    | 'downloadDir'
+    | 'maxWorkers'
+    | 'cacheLimitMb'
+    | 'proxyEnabled'
+    | 'proxyUrl'
+    | 'autoCheckUpdate'
+  >
+>
+
+export interface ConfigSnapshot {
+  config: AppConfig
+  /** 当前实际生效的代理地址（已打码，直连时为空串） */
+  effectiveProxyRedacted: string
+  cookieState: CookieState
+}
+
+export interface CacheStats {
+  apiBytes: number
+  mediaBytes: number
+  totalBytes: number
+  fileCount: number
+  limitMb: number
+}
+
+export interface CookieStateEvent {
+  state: CookieState
+  account: BiliAccount | null
+}
+
 // ---- B 站业务领域模型 ----
 
 export type BiliBusiness = 'reply' | 'dynamic'
@@ -26,6 +82,19 @@ export type BiliErrorCode =
   | 'VALIDATION_ERROR'
   | 'LOGIN_ERROR'
   | 'LIVE_ERROR'
+  | 'INTERNAL_ERROR'
+
+export interface SerializedAppError {
+  code: BiliErrorCode
+  message: string
+  statusCode?: number
+  apiCode?: number
+  url?: string
+}
+
+export type IpcResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: SerializedAppError }
 
 export interface Emote {
   id: number
@@ -152,4 +221,31 @@ export interface DownloadBatchReport {
   skipped: number
   failed: number
   outcomes: Record<string, ItemOutcome>
+}
+
+export interface MixedBatchRequest {
+  packageIds?: number[]
+  collections?: DressCollectionSummary[]
+  livePacks?: LiveEmotePack[]
+  destDir?: string
+  gif?: boolean
+  dressMode?: DressDownloadMode
+  overwrite?: boolean
+  maxWorkers?: number
+}
+
+export interface DownloadedCheckItem {
+  kind: 'pkg' | 'coll' | 'live'
+  id?: number
+  text?: string
+  name?: string
+  altName?: string
+  roomId?: string
+  roomName?: string
+}
+
+export interface CopyImageResult {
+  copied: boolean
+  animated: boolean
+  filePath?: string
 }

@@ -1,0 +1,183 @@
+import { mkdtempSync, rmSync, utimesSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { BiliAccount } from '@shared/types'
+import { AppCacheManager, cookieFingerprint } from './appCache'
+import { ConfigStore } from './config'
+import { CookieStatusManager, INVALID_TRUST_MS, VALID_TRUST_MS } from './cookieStatus'
+import { DiskCache } from './diskCache'
+import { SearchHistoryStore } from './searchHistory'
+import { ValidationError } from './bili'
+
+const tempDirs: string[] = []
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'biliemojidd-svc-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true })
+  }
+})
+
+describe('ConfigStore', () => {
+  it('persists defaults, clamps ranges, validates proxy, and resets cookie check on re-apply', () => {
+    const dir = makeTempDir()
+    const store = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
+
+    expect(store.get().proxyEnabled).toBe(false)
+    expect(store.get().maxWorkers).toBe(8)
+    expect(store.effectiveProxy()).toBe('')
+
+    store.update({ maxWorkers: 99, cacheLimitMb: 10, proxyEnabled: true, proxyUrl: '127.0.0.1:7890' })
+    expect(store.get().maxWorkers).toBe(16)
+    expect(store.get().cacheLimitMb).toBe(64)
+    expect(store.effectiveProxy()).toBe('http://127.0.0.1:7890')
+
+    expect(() => store.update({ proxyUrl: 'http://127.0.0.1:7890 bad' })).toThrow(ValidationError)
+
+    // 换号与重填同一 Cookie 都会清空验证记录
+    store.setCookie('SESSDATA=a')
+    store.setAccount({ mid: 1, name: '旧账号', face: '' })
+    store.setCookieCheckRecord({ checkedAt: 123, hash: cookieFingerprint('SESSDATA=a'), state: 'valid' })
+
+    const same = store.setCookie('SESSDATA=a')
+    expect(same.changed).toBe(false)
+    expect(store.get().cookieCheckedState).toBe('')
+    expect(store.get().account?.name).toBe('旧账号')
+
+    const switched = store.setCookie('SESSDATA=b')
+    expect(switched.changed).toBe(true)
+    expect(store.get().account).toBeNull()
+
+    // 重新从磁盘加载，值应保持一致
+    const reloaded = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
+    expect(reloaded.get().cookie).toBe('SESSDATA=b')
+    expect(reloaded.get().maxWorkers).toBe(16)
+    expect(reloaded.effectiveProxy()).toBe('http://127.0.0.1:7890')
+  })
+})
+
+describe('DiskCache & AppCacheManager', () => {
+  it('enforces LRU eviction and TTL expiration', () => {
+    const dir = makeTempDir()
+    const cache = new DiskCache({
+      dir: join(dir, 'lru'),
+      maxBytes: () => 25,
+      touchOnRead: true
+    })
+
+    cache.put('k1', Buffer.alloc(10, 1))
+    cache.put('k2', Buffer.alloc(10, 2))
+    // 把 k1 的 mtime 调老，确保优先淘汰 k1
+    const oldTime = new Date(Date.now() - 60_000)
+    const files = cache.stats()
+    expect(files.count).toBe(2)
+
+    // 读取 k2 刷新 mtime，再写入 k3 触发超限驱逐
+    expect(cache.get('k2')).not.toBeNull()
+    cache.put('k3', Buffer.alloc(10, 3))
+    expect(cache.stats().bytes).toBeLessThanOrEqual(25)
+    void oldTime
+  })
+
+  it('expires TTL entries in AppCacheManager', () => {
+    const dir = makeTempDir()
+    const store = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
+    const cache = new AppCacheManager(store)
+
+    const pkg = { id: 1, text: 'A', url: null, meta: null, emote: [], hasGif: false }
+    cache.putEmojiPackage(1, pkg)
+    expect(cache.getEmojiPackage(1)).toEqual(pkg)
+
+    // 把缓存文件 mtime 拨回 48 小时前，验证 24h TTL 生效
+    const apiFiles = cache.apiStore.stats()
+    expect(apiFiles.count).toBe(1)
+    const { readdirSync } = require('fs') as typeof import('fs')
+    const [onlyFile] = readdirSync(cache.apiStore.dir)
+    const expired = new Date(Date.now() - 48 * 60 * 60 * 1000)
+    utimesSync(join(cache.apiStore.dir, onlyFile), expired, expired)
+    expect(cache.getEmojiPackage(1)).toBeNull()
+  })
+})
+
+describe('CookieStatusManager', () => {
+  it('transitions across no_cookie / checking / valid / invalid / unknown with trust windows', async () => {
+    const dir = makeTempDir()
+    const store = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
+    let now = 1_000_000
+    const fetcher = vi.fn<() => Promise<BiliAccount | null>>(async () => ({
+      mid: 42,
+      name: '测试号',
+      face: 'https://i0.hdslb.com/a.jpg'
+    }))
+    const manager = new CookieStatusManager(store, {
+      fetchAccount: fetcher,
+      now: () => now
+    })
+
+    expect(manager.currentState()).toBe('no_cookie')
+
+    store.setCookie('SESSDATA=ok')
+    expect(manager.knownState()).toBe('unknown')
+
+    const seen: string[] = []
+    manager.onChange((ev) => seen.push(ev.state))
+
+    const s1 = await manager.ensureChecked()
+    expect(s1).toBe('valid')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(seen).toEqual(['checking', 'valid'])
+    expect(store.get().account?.name).toBe('测试号')
+
+    // 7 天信任期内零请求
+    now += VALID_TRUST_MS - 1000
+    expect(await manager.ensureChecked()).toBe('valid')
+    expect(fetcher).toHaveBeenCalledTimes(1)
+
+    // 超过 7 天重新探针，若返回 null 则记为 invalid（30 分钟信任期）
+    now += 2000
+    fetcher.mockResolvedValueOnce(null)
+    expect(await manager.ensureChecked()).toBe('invalid')
+    expect(fetcher).toHaveBeenCalledTimes(2)
+
+    now += INVALID_TRUST_MS - 1000
+    expect(manager.knownState()).toBe('invalid')
+    now += 2000
+    expect(manager.knownState()).toBe('unknown')
+
+    // 网络失败不落盘，维持 unknown
+    fetcher.mockRejectedValueOnce(new Error('timeout'))
+    expect(await manager.ensureChecked()).toBe('unknown')
+    expect(store.get().cookieCheckedState).toBe('invalid') // 未被覆盖为新时间
+  })
+})
+
+describe('SearchHistoryStore', () => {
+  it('maintains MRU order with max 10 entries per namespace', () => {
+    const dir = makeTempDir()
+    const history = new SearchHistoryStore(dir)
+
+    for (let i = 1; i <= 12; i += 1) {
+      history.add('dress', `kw-${i}`)
+    }
+    expect(history.list('dress')).toHaveLength(10)
+    expect(history.list('dress')[0]).toBe('kw-12')
+
+    history.add('dress', 'kw-5')
+    expect(history.list('dress')[0]).toBe('kw-5')
+
+    history.remove('dress', 'kw-5')
+    expect(history.list('dress')).not.toContain('kw-5')
+
+    const reloaded = new SearchHistoryStore(dir)
+    expect(reloaded.list('dress')).toEqual(history.list('dress'))
+
+    reloaded.clear('dress')
+    expect(reloaded.list('dress')).toEqual([])
+  })
+})

@@ -2,7 +2,11 @@ import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { IPC_CHANNELS } from '@shared/ipc'
-import { registerBaseIpc } from './ipc'
+import { registerAppIpc } from './ipc'
+import { AppCacheManager } from './services/appCache'
+import { ConfigStore } from './services/config'
+import { CookieStatusManager } from './services/cookieStatus'
+import { SearchHistoryStore } from './services/searchHistory'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -14,7 +18,11 @@ function resolveAppIcon(): string | undefined {
   return candidates.find((p) => existsSync(p))
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(config: ConfigStore): BrowserWindow {
+  const theme = config.get().theme
+  const useDark =
+    theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
+
   const win = new BrowserWindow({
     width: 1120,
     height: 740,
@@ -24,7 +32,7 @@ function createWindow(): BrowserWindow {
     frame: false,
     autoHideMenuBar: true,
     icon: resolveAppIcon(),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
+    backgroundColor: useDark ? '#0a0a0a' : '#ffffff',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -77,12 +85,18 @@ if (!singleInstanceLock) {
 
   app.whenReady().then(() => {
     app.setAppUserModelId('com.gcnanmu.biliemojidd')
-    registerBaseIpc(() => mainWindow)
-    mainWindow = createWindow()
+
+    const config = new ConfigStore()
+    const cache = new AppCacheManager(config)
+    const cookieStatus = new CookieStatusManager(config)
+    const history = new SearchHistoryStore(config.baseDir)
+
+    registerAppIpc(() => mainWindow, { config, cache, cookieStatus, history })
+    mainWindow = createWindow(config)
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
-        mainWindow = createWindow()
+        mainWindow = createWindow(config)
       }
     })
   })
