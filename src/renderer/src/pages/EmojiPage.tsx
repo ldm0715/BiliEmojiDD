@@ -4,6 +4,7 @@ import {
   Check,
   Clock,
   Download,
+  FolderOpen,
   Hash,
   Loader2,
   Plus,
@@ -14,11 +15,17 @@ import {
   X
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ConfigSnapshot, EmotePackage, LiveEmotePack } from '@shared/types'
+import type {
+  ConfigSnapshot,
+  DownloadProgressEvent,
+  EmotePackage,
+  LiveEmotePack
+} from '@shared/types'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
 import { EASE_OUT, spring } from '@/components/smoothui/lib/animation'
+import Progress from '@/components/smoothui/progress'
 import { EmojiDetailPanel } from '@/components/EmojiDetailPanel'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
 import { PaginationBar } from '@/components/PaginationBar'
@@ -121,6 +128,9 @@ export function EmojiPage({
   const [livePack, setLivePack] = useState<LiveEmotePack | null>(null)
   const [liveDownloaded, setLiveDownloaded] = useState(false)
   const [liveDownloading, setLiveDownloading] = useState(false)
+  const [liveProgress, setLiveProgress] = useState<DownloadProgressEvent | null>(null)
+  const [liveFilter, setLiveFilter] = useState('')
+  const liveScrollRef = useRef<HTMLDivElement | null>(null)
 
   const hasCookie = Boolean(snapshot?.config.cookie)
   const downloadDir = snapshot?.config.downloadDir
@@ -206,6 +216,9 @@ export function EmojiPage({
       try {
         const pack = await window.api.getLiveEmotes(raw)
         setLivePack(pack)
+        setLiveFilter('')
+        setLiveProgress(null)
+        liveScrollRef.current?.scrollTo({ top: 0 })
         const nextHist = await window.api.addSearchHistory('live_room', raw).catch(() => null)
         if (nextHist) setRoomHistory(nextHist)
         const [exists] = await window.api
@@ -336,13 +349,42 @@ export function EmojiPage({
     if (next) setFilterHistory(next)
   }
 
+  useEffect(() => {
+    if (!liveDownloading) return
+    return window.api.onDownloadProgress((ev) => {
+      setLiveProgress(ev)
+    })
+  }, [liveDownloading])
+
+  useEffect(() => {
+    if (!active || !livePack) return
+    let cancelled = false
+    void window.api
+      .checkDownloaded([{ kind: 'live', roomId: livePack.roomId, roomName: livePack.roomName }])
+      .then(([exists]) => {
+        if (!cancelled) setLiveDownloaded(Boolean(exists))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [active, livePack, downloadDir])
+
   const handleDownloadLiveNow = async (): Promise<void> => {
     if (!livePack || livePack.emotes.length === 0) return
     setLiveDownloading(true)
+    setLiveProgress({
+      done: 0,
+      total: Math.max(livePack.emotes.length, 1),
+      result: null,
+      phase: 'prepare'
+    })
     try {
       const report = await window.api.downloadMixedBatch({ livePacks: [livePack] })
       if (report.failed === 0) {
-        toast.success(`下载完成：成功 ${report.ok}，跳过 ${report.skipped}`)
+        toast.success(
+          `下载完成：成功 ${report.ok}，跳过 ${report.skipped}（耗时 ${(report.elapsedMs / 1000).toFixed(1)}s）`
+        )
         setLiveDownloaded(true)
       } else {
         toast.warning(`部分失败：成功 ${report.ok}，跳过 ${report.skipped}，失败 ${report.failed}`)
@@ -351,6 +393,15 @@ export function EmojiPage({
       toast.error(errorMessage(err, '下载直播间表情失败'))
     } finally {
       setLiveDownloading(false)
+    }
+  }
+
+  const handleOpenDownloadDir = async (): Promise<void> => {
+    if (!downloadDir) return
+    try {
+      await window.api.openPath(downloadDir)
+    } catch (err) {
+      toast.error(errorMessage(err, '打开下载目录失败'))
     }
   }
 
@@ -364,6 +415,18 @@ export function EmojiPage({
       isGif: em.isGif
     }))
   }, [livePack])
+
+  const visibleLiveTiles = useMemo(() => {
+    const kw = liveFilter.trim().toLowerCase()
+    if (!kw) return liveTiles
+    return liveTiles.filter((t) => t.name.toLowerCase().includes(kw))
+  }, [liveTiles, liveFilter])
+
+  const liveHasGif = useMemo(() => liveTiles.some((t) => t.isGif), [liveTiles])
+  const liveProgressPct =
+    liveProgress && liveProgress.total > 0
+      ? Math.round((liveProgress.done / liveProgress.total) * 100)
+      : null
 
   const liveInQueue = livePack ? queue.contains(liveQueueKey(livePack.roomId)) : false
   const selectionMode = selectedIds.size > 0
@@ -849,6 +912,7 @@ export function EmojiPage({
                     queue={queue}
                     density={density}
                     onDensityChange={setDensity}
+                    onClose={() => setQueriedPkg(null)}
                   />
                 </motion.div>
               ) : (
@@ -903,94 +967,165 @@ export function EmojiPage({
                   transition={spring.moderate}
                   className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
-                  {/* 固定直播间信息顶栏 */}
-                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-card px-4 py-2.5">
-                    <div className="flex min-w-0 items-center gap-3">
-                      {livePack.anchorFace ? (
-                        <AvatarRoot size="md" className="ring-1 ring-border">
-                          <AvatarImage
-                            src={livePack.anchorFace}
-                            alt={livePack.roomName}
-                            referrerPolicy="no-referrer"
-                          />
-                          <AvatarFallback>{livePack.roomName.slice(0, 1)}</AvatarFallback>
-                        </AvatarRoot>
-                      ) : (
-                        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                          <Radio className="size-4" />
-                        </div>
-                      )}
+                  {/* 固定直播间详情控制条：与表情包详情页保持一致 */}
+                  <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {livePack.anchorFace ? (
+                          <AvatarRoot size="md" className="ring-1 ring-border">
+                            <AvatarImage
+                              src={livePack.anchorFace}
+                              alt={livePack.roomName}
+                              referrerPolicy="no-referrer"
+                            />
+                            <AvatarFallback>{livePack.roomName.slice(0, 1)}</AvatarFallback>
+                          </AvatarRoot>
+                        ) : (
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                            <Radio className="size-4" />
+                          </div>
+                        )}
 
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h2 className="truncate text-sm font-semibold">{livePack.roomName}</h2>
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            房间 {livePack.roomId}
-                          </span>
-                          {liveDownloaded && (
-                            <Badge variant="success" size="sm">
-                              已下载
-                            </Badge>
-                          )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h2 className="truncate text-sm font-semibold text-foreground">
+                              {livePack.roomName}
+                            </h2>
+                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                              房间 {livePack.roomId}
+                            </span>
+                            {liveDownloaded && (
+                              <Badge variant="success" size="sm">
+                                已下载
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-muted-foreground tabular-nums">
+                            {liveTiles.length > 0
+                              ? `${liveTiles.length} 个专属表情${liveHasGif ? ' · 含 GIF 动图' : ''} · 点击大图预览，右键复制`
+                              : '该直播间没有专属表情'}
+                          </p>
                         </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          {livePack.emotes.length > 0
-                            ? `共 ${livePack.emotes.length} 个专属表情`
-                            : '该直播间没有专属表情'}
-                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {liveTiles.length > 0 && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={liveInQueue || liveDownloading}
+                              onClick={() => {
+                                if (queue.addLivePack(livePack)) {
+                                  toast.success(`已将「${livePack.roomName}」加入下载队列`)
+                                }
+                              }}
+                            >
+                              {liveInQueue ? (
+                                <Check className="size-3.5" />
+                              ) : (
+                                <Plus className="size-3.5" />
+                              )}
+                              {liveInQueue ? '已在队列' : '加入队列'}
+                            </Button>
+
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              loading={liveDownloading}
+                              onClick={() => void handleDownloadLiveNow()}
+                            >
+                              <Download className="size-3.5" />
+                              立即下载
+                            </Button>
+
+                            {liveDownloaded && downloadDir && (
+                              <Button
+                                size="icon"
+                                variant="secondary"
+                                onClick={() => void handleOpenDownloadDir()}
+                                title="打开下载目录"
+                              >
+                                <FolderOpen className="size-3.5" />
+                              </Button>
+                            )}
+                          </>
+                        )}
+
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          title="关闭当前结果"
+                          aria-label="关闭当前结果"
+                          onClick={() => {
+                            setLivePack(null)
+                            setLiveFilter('')
+                            setLiveProgress(null)
+                          }}
+                        >
+                          <X className="size-3.5" />
+                        </Button>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <DensityToggle value={density} onChange={setDensity} />
-                      {livePack.emotes.length > 0 && (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={liveInQueue}
-                            onClick={() => {
-                              if (queue.addLivePack(livePack)) {
-                                toast.success(`已将「${livePack.roomName}」加入下载队列`)
-                              }
-                            }}
+                    {/* 二级轻工具条：包内过滤与视图密度 */}
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                      <div className="relative w-56">
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <input
+                          type="text"
+                          value={liveFilter}
+                          onChange={(e) => setLiveFilter(e.target.value)}
+                          placeholder="在当前直播间表情中筛选…"
+                          className="h-7 w-full rounded-lg border border-border/70 bg-background/70 pr-6 pl-7.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-primary/50"
+                        />
+                        {liveFilter && (
+                          <button
+                            type="button"
+                            onClick={() => setLiveFilter('')}
+                            className="absolute top-1/2 right-1.5 flex size-4 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
                           >
-                            {liveInQueue ? (
-                              <Check className="size-3.5" />
-                            ) : (
-                              <Plus className="size-3.5" />
-                            )}
-                            {liveInQueue ? '已在队列' : '加入队列'}
-                          </Button>
+                            <X className="size-3" />
+                          </button>
+                        )}
+                      </div>
 
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            loading={liveDownloading}
-                            onClick={() => void handleDownloadLiveNow()}
-                          >
-                            <Download className="size-3.5" />
-                            立即下载
-                          </Button>
-                        </>
-                      )}
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        title="关闭当前结果"
-                        onClick={() => setLivePack(null)}
-                      >
-                        <X className="size-3.5" />
-                      </Button>
+                      <div className="flex items-center gap-2">
+                        {liveFilter && (
+                          <span className="text-[11px] text-muted-foreground tabular-nums">
+                            匹配 {visibleLiveTiles.length} / {liveTiles.length}
+                          </span>
+                        )}
+                        <DensityToggle value={density} onChange={setDensity} />
+                      </div>
                     </div>
+
+                    {liveDownloading && (
+                      <div className="mt-2.5 border-t border-border/60 pt-2.5">
+                        <Progress
+                          value={liveProgress?.phase === 'prepare' ? null : liveProgressPct}
+                          label={
+                            liveProgress?.phase === 'prepare'
+                              ? '正在准备下载任务…'
+                              : `正在下载 (${liveProgress?.done ?? 0} / ${liveProgress?.total ?? 0})`
+                          }
+                          showValue={liveProgress?.phase !== 'prepare'}
+                          size="sm"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* 独立滚动表情网格 */}
-                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <div ref={liveScrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
                     <EmoteGrid
-                      items={liveTiles}
+                      items={visibleLiveTiles}
                       density={density}
-                      emptyText="该直播间没有专属表情"
+                      emptyText={
+                        liveFilter
+                          ? `没有匹配「${liveFilter}」的表情`
+                          : '该直播间没有专属表情'
+                      }
                     />
                   </div>
                 </motion.div>

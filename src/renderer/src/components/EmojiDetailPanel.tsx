@@ -20,6 +20,7 @@ interface EmojiDetailPanelProps {
   onDensityChange: (next: GridDensity) => void
   onDownloaded?: (pkgId: number) => void
   onBack?: () => void
+  onClose?: () => void
 }
 
 /**
@@ -33,7 +34,8 @@ export function EmojiDetailPanel({
   density,
   onDensityChange,
   onDownloaded,
-  onBack
+  onBack,
+  onClose
 }: EmojiDetailPanelProps) {
   const hasRealGif = pkg.emote.some((em) => Boolean(em.gifUrl))
   const [downloadGif, setDownloadGif] = useState<boolean>(hasRealGif)
@@ -219,6 +221,18 @@ export function EmojiDetailPanel({
                 title="打开下载目录"
               >
                 <FolderOpen className="size-3.5" />
+              </Button>
+            )}
+
+            {onClose && (
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={onClose}
+                title="关闭当前结果"
+                aria-label="关闭当前结果"
+              >
+                <X className="size-3.5" />
               </Button>
             )}
           </div>
