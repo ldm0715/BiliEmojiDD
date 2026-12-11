@@ -348,14 +348,27 @@ export function ImageLightbox({
                   onClick={() => void handleCopy()}
                   title="复制到剪贴板 (C)"
                   className={cn(
-                    'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors',
+                    'inline-flex h-8 min-w-[76px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-[background-color,color,transform,box-shadow] duration-200 ease-out active:scale-95',
                     copied
-                      ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40'
-                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(0,0,0,0.08),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-primary/90'
                   )}
                 >
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                  {copied ? '已复制' : '复制'}
+                  <span className="relative flex size-3.5 items-center justify-center">
+                    <Copy
+                      className={cn(
+                        'absolute size-3.5 transition-[opacity,transform] duration-200 ease-out',
+                        copied ? 'scale-50 -rotate-45 opacity-0' : 'scale-100 rotate-0 opacity-100'
+                      )}
+                    />
+                    <Check
+                      className={cn(
+                        'absolute size-3.5 transition-[opacity,transform] duration-200 ease-out',
+                        copied ? 'scale-100 rotate-0 opacity-100' : 'scale-50 rotate-45 opacity-0'
+                      )}
+                    />
+                  </span>
+                  <span>{copied ? '已复制' : '复制'}</span>
                 </button>
               )}
 

@@ -86,6 +86,7 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
       >
         {items.map((item, idx) => {
           const isHovering = hoveredKey === item.key
+          const isCopied = copiedKey === item.key
           const displaySrc =
             isHovering && item.animatedUrl
               ? item.animatedUrl
@@ -130,19 +131,29 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
                 <button
                   type="button"
                   onClick={(e) => void handleCopy(item, e)}
-                  title={copiedKey === item.key ? '已复制' : '复制到剪贴板'}
+                  title={isCopied ? '已复制' : '复制到剪贴板'}
+                  aria-label={isCopied ? '已复制' : `复制 ${item.name}`}
                   className={cn(
-                    'absolute top-1.5 right-1.5 flex size-6.5 cursor-pointer items-center justify-center rounded-lg border shadow-xs transition-opacity duration-150',
-                    copiedKey === item.key
-                      ? 'border-success/50 bg-success/20 text-success opacity-100'
-                      : 'border-border/70 bg-background/95 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100'
+                    'absolute top-1.5 right-1.5 flex size-7 cursor-pointer items-center justify-center rounded-lg border shadow-xs transition-[opacity,transform,background-color,border-color,color,box-shadow] duration-200 ease-out active:scale-95',
+                    isCopied
+                      ? 'scale-100 border-success/50 bg-card text-success opacity-100 ring-1 ring-success/25'
+                      : 'scale-95 border-border bg-card/95 text-muted-foreground opacity-0 hover:border-foreground/20 hover:bg-card hover:text-foreground group-hover:scale-100 group-hover:opacity-100'
                   )}
                 >
-                  {copiedKey === item.key ? (
-                    <Check className="size-3.5" />
-                  ) : (
-                    <Copy className="size-3.5" />
-                  )}
+                  <span className="relative flex size-3.5 items-center justify-center">
+                    <Copy
+                      className={cn(
+                        'absolute size-3.5 transition-[opacity,transform] duration-200 ease-out',
+                        isCopied ? 'scale-50 -rotate-45 opacity-0' : 'scale-100 rotate-0 opacity-100'
+                      )}
+                    />
+                    <Check
+                      className={cn(
+                        'absolute size-3.5 transition-[opacity,transform] duration-200 ease-out',
+                        isCopied ? 'scale-100 rotate-0 opacity-100' : 'scale-50 rotate-45 opacity-0'
+                      )}
+                    />
+                  </span>
                 </button>
               </div>
 
