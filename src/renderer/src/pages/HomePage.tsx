@@ -2,11 +2,13 @@ import type { AppPage, ConfigSnapshot } from '@shared/types'
 import { ArrowRight, Download, Settings, Smile, Sparkles } from 'lucide-react'
 import Badge, { StatusDot } from '@/components/smoothui/badge'
 import SmoothButton from '@/components/smoothui/smooth-button'
+import { queueItemCover, queueItemTitle, type QueueItem } from '@/hooks/useDownloadQueue'
 import { getCookieLight } from '@/lib/format'
 
 interface HomePageProps {
   onNavigate: (page: AppPage) => void
   snapshot: ConfigSnapshot | null
+  queueItems: QueueItem[]
 }
 
 const QUICK_ENTRIES: Array<{
@@ -36,17 +38,19 @@ const QUICK_ENTRIES: Array<{
   {
     page: 'setting',
     title: '设置',
-    description: '扫码登录 B 站账号、配置下载目录、并发数、代理与缓存',
+    description: '扫码登录 B 站账号、配置下载目录、并发数、三档代理与缓存',
     icon: Settings
   }
 ]
 
-export function HomePage({ onNavigate, snapshot }: HomePageProps) {
+export function HomePage({ onNavigate, snapshot, queueItems }: HomePageProps) {
   const light = getCookieLight(snapshot?.cookieState ?? 'no_cookie')
   const accountName = snapshot?.config.account?.name
+  const previewItems = queueItems.slice(0, 4)
+  const extraCount = Math.max(0, queueItems.length - previewItems.length)
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+    <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
       <section className="rounded-2xl border bg-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-2">
@@ -75,6 +79,54 @@ export function HomePage({ onNavigate, snapshot }: HomePageProps) {
           </SmoothButton>
         </div>
       </section>
+
+      {/* 下载队列摘要条 */}
+      {queueItems.length > 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card px-5 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center -space-x-2">
+              {previewItems.map((item) => {
+                const cover = queueItemCover(item)
+                return (
+                  <div
+                    key={item.key}
+                    title={queueItemTitle(item)}
+                    className="flex size-10 items-center justify-center overflow-hidden rounded-lg border-2 border-card bg-muted"
+                  >
+                    {cover ? (
+                      <img
+                        src={cover}
+                        alt={queueItemTitle(item)}
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover"
+                        draggable={false}
+                      />
+                    ) : (
+                      <Download className="size-4 text-muted-foreground" />
+                    )}
+                  </div>
+                )
+              })}
+              {extraCount > 0 && (
+                <div className="flex size-10 items-center justify-center rounded-lg border-2 border-card bg-muted text-xs font-semibold text-muted-foreground">
+                  +{extraCount}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-0.5">
+              <div className="text-sm font-semibold">下载队列中有 {queueItems.length} 个待下载项</div>
+              <div className="text-xs text-muted-foreground">
+                点击右侧前往下载页一键批量下载
+              </div>
+            </div>
+          </div>
+
+          <SmoothButton size="sm" variant="outline" onClick={() => onNavigate('download')}>
+            查看队列
+          </SmoothButton>
+        </section>
+      )}
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {QUICK_ENTRIES.map((item) => {

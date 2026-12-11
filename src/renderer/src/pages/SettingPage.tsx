@@ -27,6 +27,7 @@ import { errorMessage, formatBytes, getCookieLight } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 interface SettingPageProps {
+  active: boolean
   themeMode: ThemeMode
   onThemeModeChange: (mode: ThemeMode) => void
   snapshot: ConfigSnapshot | null
@@ -98,6 +99,7 @@ function SettingRow({
 }
 
 export function SettingPage({
+  active,
   themeMode,
   onThemeModeChange,
   snapshot,
@@ -125,8 +127,10 @@ export function SettingPage({
   }, [])
 
   useEffect(() => {
-    void refreshCacheStats()
-  }, [refreshCacheStats])
+    if (active) {
+      void refreshCacheStats()
+    }
+  }, [active, refreshCacheStats])
 
   useEffect(() => {
     if (!snapshot) return

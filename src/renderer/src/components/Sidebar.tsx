@@ -21,15 +21,18 @@ const BOTTOM_ITEMS: NavItem[] = [{ id: 'setting', label: '设置', icon: Setting
 interface SidebarProps {
   activePage: AppPage
   onSelect: (page: AppPage) => void
+  queueCount?: number
 }
 
 function SidebarButton({
   item,
   active,
+  badgeCount,
   onClick
 }: {
   item: NavItem
   active: boolean
+  badgeCount?: number
   onClick: () => void
 }) {
   const Icon = item.icon
@@ -39,7 +42,7 @@ function SidebarButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+        'relative flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
         active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
       )}
     >
@@ -50,13 +53,20 @@ function SidebarButton({
           className="absolute inset-0 rounded-lg bg-accent"
         />
       )}
-      <Icon className={cn('relative z-10 size-4 shrink-0', active && 'text-primary')} />
-      <span className="relative z-10">{item.label}</span>
+      <span className="relative z-10 flex items-center gap-2.5">
+        <Icon className={cn('size-4 shrink-0', active && 'text-primary')} />
+        <span>{item.label}</span>
+      </span>
+      {badgeCount !== undefined && badgeCount > 0 && (
+        <span className="relative z-10 rounded-full bg-primary px-1.5 py-0.5 text-[10px] leading-none font-semibold text-primary-foreground tabular-nums">
+          {badgeCount > 99 ? '99+' : badgeCount}
+        </span>
+      )}
     </button>
   )
 }
 
-export function Sidebar({ activePage, onSelect }: SidebarProps) {
+export function Sidebar({ activePage, onSelect, queueCount = 0 }: SidebarProps) {
   return (
     <aside className="flex w-44 shrink-0 flex-col justify-between border-r bg-background/60 p-2.5">
       <nav className="flex flex-col gap-1">
@@ -65,6 +75,7 @@ export function Sidebar({ activePage, onSelect }: SidebarProps) {
             key={item.id}
             item={item}
             active={activePage === item.id}
+            badgeCount={item.id === 'download' ? queueCount : undefined}
             onClick={() => onSelect(item.id)}
           />
         ))}
