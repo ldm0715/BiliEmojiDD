@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { existsSync } from 'fs'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type {
   AppConfigPatch,
@@ -34,6 +35,11 @@ import type { AppCacheManager } from './services/appCache'
 import { copyImageUrlToClipboard } from './services/clipboard'
 import type { ConfigStore } from './services/config'
 import type { CookieStatusManager } from './services/cookieStatus'
+import {
+  resolveRuntimeProxy,
+  resolveRuntimeProxyRedacted,
+  syncSessionProxy
+} from './services/proxyRuntime'
 import type { SearchHistoryStore } from './services/searchHistory'
 
 export interface MainServiceContainer {
@@ -79,10 +85,10 @@ function handleSafe<TArgs extends unknown[], TResult>(
   })
 }
 
-function buildConfigSnapshot(services: MainServiceContainer): ConfigSnapshot {
+async function buildConfigSnapshot(services: MainServiceContainer): Promise<ConfigSnapshot> {
   return {
     config: services.config.get(),
-    effectiveProxyRedacted: services.config.effectiveProxyRedacted(),
+    effectiveProxyRedacted: await resolveRuntimeProxyRedacted(services.config),
     cookieState: services.cookieStatus.currentState()
   }
 }
@@ -149,9 +155,16 @@ export function registerAppIpc(
   })
 
   handleSafe(IPC_CHANNELS.SHELL_OPEN_PATH, async (targetPath: string) => {
-    const errMsg = await shell.openPath(targetPath)
+    const trimmed = (targetPath ?? '').trim()
+    if (!trimmed) {
+      throw new Error('目标路径为空')
+    }
+    if (!existsSync(trimmed)) {
+      throw new Error(`目录不存在：${trimmed}`)
+    }
+    const errMsg = await shell.openPath(trimmed)
     if (errMsg) {
-      throw new Error(errMsg)
+      throw new Error(`无法打开路径：${errMsg}`)
     }
   })
 
@@ -170,8 +183,11 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.CONFIG_GET, () => buildConfigSnapshot(services))
 
-  handleSafe(IPC_CHANNELS.CONFIG_UPDATE, (patch: AppConfigPatch) => {
+  handleSafe(IPC_CHANNELS.CONFIG_UPDATE, async (patch: AppConfigPatch) => {
     config.update(patch)
+    if (patch.proxyMode !== undefined || patch.proxyUrl !== undefined) {
+      await syncSessionProxy(config)
+    }
     return buildConfigSnapshot(services)
   })
 
@@ -192,13 +208,16 @@ export function registerAppIpc(
     return buildConfigSnapshot(services)
   })
 
-  handleSafe(IPC_CHANNELS.CONFIG_PROBE_PROXY, async (proxyUrl: string) => {
-    const normalized = validateProxy(proxyUrl)
-    const { elapsedMs } = await probeProxy(normalized)
+  handleSafe(IPC_CHANNELS.CONFIG_PROBE_PROXY, async (proxyUrl?: string) => {
+    const targetProxy =
+      proxyUrl !== undefined && proxyUrl.trim()
+        ? validateProxy(proxyUrl)
+        : await resolveRuntimeProxy(config)
+    const { elapsedMs } = await probeProxy(targetProxy)
     return {
       ok: true as const,
       elapsedMs,
-      redactedProxy: redactProxy(normalized)
+      redactedProxy: redactProxy(targetProxy)
     }
   })
 
@@ -210,7 +229,7 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.COOKIE_VERIFY, async () => {
     const cookieSnapshot = config.get().cookie
-    const proxy = config.effectiveProxy() || undefined
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
     try {
       const packages = await fetchAllPackages({ cookie: cookieSnapshot, proxy })
       cache.putAllPackages(cookieSnapshot, packages)
@@ -235,19 +254,19 @@ export function registerAppIpc(
 
   // ---- 扫码登录 ----
 
-  handleSafe(IPC_CHANNELS.LOGIN_QR_GENERATE, () => {
-    const proxy = config.effectiveProxy() || undefined
+  handleSafe(IPC_CHANNELS.LOGIN_QR_GENERATE, async () => {
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
     return generateQrCode({ proxy })
   })
 
-  handleSafe(IPC_CHANNELS.LOGIN_QR_POLL, (key: string) => {
-    const proxy = config.effectiveProxy() || undefined
+  handleSafe(IPC_CHANNELS.LOGIN_QR_POLL, async (key: string) => {
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
     return pollQrCode(key, { proxy })
   })
 
-  handleSafe(IPC_CHANNELS.LOGIN_FETCH_ACCOUNT, (cookie?: string) => {
+  handleSafe(IPC_CHANNELS.LOGIN_FETCH_ACCOUNT, async (cookie?: string) => {
     const targetCookie = (cookie ?? config.get().cookie).trim()
-    const proxy = config.effectiveProxy() || undefined
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
     return fetchAccount(targetCookie, { proxy })
   })
 
@@ -264,7 +283,7 @@ export function registerAppIpc(
         return { packages: cached, fromCache: true }
       }
     }
-    const proxy = config.effectiveProxy() || undefined
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
     try {
       const packages = await fetchAllPackages({ cookie: cookieSnapshot, proxy })
       cache.putAllPackages(cookieSnapshot, packages)
@@ -282,7 +301,7 @@ export function registerAppIpc(
       const cached = cache.getEmojiPackage(packageId)
       if (cached) return cached
     }
-    const proxy = config.effectiveProxy() || undefined
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
     const pkg = await fetchCertainEmoji(packageId, {
       cookie: config.get().cookie || undefined,
       proxy
@@ -293,7 +312,7 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.EMOJI_LIVE, async (roomId: string) => {
     const cookieSnapshot = config.get().cookie
-    const proxy = config.effectiveProxy() || undefined
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
     try {
       return await fetchLiveEmotes(roomId, { cookie: cookieSnapshot, proxy })
     } catch (err) {
@@ -312,7 +331,7 @@ export function registerAppIpc(
         const cached = cache.getDressSearch(limit, normalizedKeyword)
         if (cached) return cached
       }
-      const proxy = config.effectiveProxy() || undefined
+      const proxy = (await resolveRuntimeProxy(config)) || undefined
       const list = await searchDress(normalizedKeyword, limit, {
         cookie: config.get().cookie || undefined,
         proxy
@@ -329,7 +348,7 @@ export function registerAppIpc(
         const cached = cache.getDressCollection(actId, lotteryId)
         if (cached) return cached
       }
-      const proxy = config.effectiveProxy() || undefined
+      const proxy = (await resolveRuntimeProxy(config)) || undefined
       const coll = await fetchCertainLottery(actId, lotteryId, {
         cookie: config.get().cookie || undefined,
         proxy
@@ -344,7 +363,7 @@ export function registerAppIpc(
   handleSafe(IPC_CHANNELS.DOWNLOAD_MIXED_BATCH, async (req: MixedBatchRequest) => {
     const cfg = config.get()
     const destDir = req.destDir?.trim() || cfg.downloadDir
-    const proxy = config.effectiveProxy() || undefined
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
 
     return downloadMixedBatch(
       {
@@ -413,7 +432,8 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.HISTORY_CLEAR, (ns: SearchHistoryNamespace) => history.clear(ns))
 
-  handleSafe(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, (url: string) =>
-    copyImageUrlToClipboard(url, config, cache)
-  )
+  handleSafe(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, async (url: string) => {
+    const proxy = await resolveRuntimeProxy(config)
+    return copyImageUrlToClipboard(url, config, cache, proxy)
+  })
 }

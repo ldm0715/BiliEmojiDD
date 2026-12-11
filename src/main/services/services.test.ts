@@ -29,14 +29,19 @@ describe('ConfigStore', () => {
     const dir = makeTempDir()
     const store = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
 
-    expect(store.get().proxyEnabled).toBe(false)
+    expect(store.get().proxyMode).toBe('off')
     expect(store.get().maxWorkers).toBe(8)
-    expect(store.effectiveProxy()).toBe('')
+    expect(store.customProxy()).toBe('')
 
-    store.update({ maxWorkers: 99, cacheLimitMb: 10, proxyEnabled: true, proxyUrl: '127.0.0.1:7890' })
+    store.update({ maxWorkers: 99, cacheLimitMb: 10, proxyMode: 'custom', proxyUrl: '127.0.0.1:7890' })
     expect(store.get().maxWorkers).toBe(16)
     expect(store.get().cacheLimitMb).toBe(64)
-    expect(store.effectiveProxy()).toBe('http://127.0.0.1:7890')
+    expect(store.customProxy()).toBe('http://127.0.0.1:7890')
+
+    store.update({ proxyMode: 'system' })
+    expect(store.get().proxyMode).toBe('system')
+    expect(store.customProxy()).toBe('')
+    store.update({ proxyMode: 'custom' })
 
     expect(() => store.update({ proxyUrl: 'http://127.0.0.1:7890 bad' })).toThrow(ValidationError)
 
@@ -58,7 +63,7 @@ describe('ConfigStore', () => {
     const reloaded = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
     expect(reloaded.get().cookie).toBe('SESSDATA=b')
     expect(reloaded.get().maxWorkers).toBe(16)
-    expect(reloaded.effectiveProxy()).toBe('http://127.0.0.1:7890')
+    expect(reloaded.customProxy()).toBe('http://127.0.0.1:7890')
   })
 })
 

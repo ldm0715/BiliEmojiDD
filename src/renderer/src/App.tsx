@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import type { AppInfo, AppPage } from '@shared/types'
+import { Toaster } from 'sonner'
+import type { AppInfo, AppPage, ConfigSnapshot } from '@shared/types'
 import { useTheme } from '@/hooks/useTheme'
 import { Sidebar } from '@/components/Sidebar'
 import { TitleBar } from '@/components/TitleBar'
@@ -13,16 +14,45 @@ import { SettingPage } from '@/pages/SettingPage'
 export function App() {
   const [page, setPage] = useState<AppPage>('home')
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
+  const [configSnapshot, setConfigSnapshot] = useState<ConfigSnapshot | null>(null)
   const { mode, isDark, setMode, toggle } = useTheme()
+
+  const reloadConfig = useCallback(async () => {
+    try {
+      const snap = await window.api.getConfig()
+      setConfigSnapshot(snap)
+    } catch {
+      // ignore
+    }
+  }, [])
 
   useEffect(() => {
     void window.api.getAppInfo().then(setAppInfo)
-  }, [])
+    void reloadConfig().then(() => {
+      // 启动时按需触发一次 Cookie 状态检查（本地记录新鲜时零网络请求）
+      void window.api.ensureCookieChecked().catch(() => undefined)
+    })
+
+    const unsubCookie = window.api.onCookieStateChange((ev) => {
+      setConfigSnapshot((prev) =>
+        prev
+          ? {
+              ...prev,
+              cookieState: ev.state,
+              config: { ...prev.config, account: ev.account }
+            }
+          : prev
+      )
+    })
+    return () => {
+      unsubCookie()
+    }
+  }, [reloadConfig])
 
   const renderPage = () => {
     switch (page) {
       case 'home':
-        return <HomePage onNavigate={setPage} />
+        return <HomePage onNavigate={setPage} snapshot={configSnapshot} />
       case 'emoji':
         return <EmojiPage />
       case 'dress':
@@ -30,7 +60,15 @@ export function App() {
       case 'download':
         return <DownloadPage />
       case 'setting':
-        return <SettingPage themeMode={mode} onThemeModeChange={setMode} />
+        return (
+          <SettingPage
+            themeMode={mode}
+            onThemeModeChange={setMode}
+            snapshot={configSnapshot}
+            onSnapshotChange={setConfigSnapshot}
+            appInfo={appInfo}
+          />
+        )
     }
   }
 
@@ -55,6 +93,13 @@ export function App() {
           </AnimatePresence>
         </main>
       </div>
+
+      <Toaster
+        theme={isDark ? 'dark' : 'light'}
+        position="bottom-right"
+        richColors
+        closeButton
+      />
     </div>
   )
 }

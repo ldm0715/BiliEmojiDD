@@ -96,7 +96,8 @@ function persistClipboardFile(dir: string, data: Buffer, ext: string): string | 
 export async function copyImageUrlToClipboard(
   url: string,
   config: ConfigStore,
-  cache: AppCacheManager
+  cache: AppCacheManager,
+  proxyUrl?: string
 ): Promise<CopyImageResult> {
   const trimmedUrl = (url ?? '').trim()
   if (!trimmedUrl) {
@@ -106,7 +107,7 @@ export async function copyImageUrlToClipboard(
   let data = cache.mediaStore.get(trimmedUrl)
   if (!data) {
     const client = new BiliClient({
-      proxy: config.effectiveProxy() || undefined,
+      proxy: (proxyUrl ?? config.customProxy()) || undefined,
       timeoutMs: 15_000
     })
     try {

@@ -7,10 +7,12 @@ export const VALID_TRUST_MS = 7 * 24 * 60 * 60 * 1000
 export const INVALID_TRUST_MS = 30 * 60 * 1000
 
 type AccountFetcher = (cookie: string, proxy: string) => Promise<BiliAccount | null>
+type ProxyResolver = () => Promise<string>
 type StateListener = (event: CookieStateEvent) => void
 
 export interface CookieStatusOptions {
   fetchAccount?: AccountFetcher
+  resolveProxy?: ProxyResolver
   now?: () => number
 }
 
@@ -22,6 +24,7 @@ export interface CookieStatusOptions {
 export class CookieStatusManager {
   private readonly config: ConfigStore
   private readonly accountFetcher: AccountFetcher
+  private readonly resolveProxy: ProxyResolver
   private readonly now: () => number
   private readonly listeners = new Set<StateListener>()
   private inflight: Promise<CookieState> | null = null
@@ -31,6 +34,7 @@ export class CookieStatusManager {
     this.accountFetcher =
       options.fetchAccount ??
       ((cookie, proxy) => defaultFetchAccount(cookie, { proxy: proxy || undefined }))
+    this.resolveProxy = options.resolveProxy ?? (async () => this.config.customProxy())
     this.now = options.now ?? (() => Date.now())
   }
 
@@ -126,11 +130,11 @@ export class CookieStatusManager {
     }
 
     const cookieSnapshot = this.config.get().cookie
-    const proxySnapshot = this.config.effectiveProxy()
 
     const run = (async (): Promise<CookieState> => {
       this.emit('checking')
       try {
+        const proxySnapshot = await this.resolveProxy()
         const account = await this.accountFetcher(cookieSnapshot, proxySnapshot)
         // 核对期间 Cookie 没有被替换或退出登录
         if (this.config.get().cookie !== cookieSnapshot) {

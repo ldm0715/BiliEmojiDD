@@ -1,8 +1,12 @@
-import type { AppPage } from '@shared/types'
+import type { AppPage, ConfigSnapshot } from '@shared/types'
 import { ArrowRight, Download, Settings, Smile, Sparkles } from 'lucide-react'
+import Badge, { StatusDot } from '@/components/smoothui/badge'
+import SmoothButton from '@/components/smoothui/smooth-button'
+import { getCookieLight } from '@/lib/format'
 
 interface HomePageProps {
   onNavigate: (page: AppPage) => void
+  snapshot: ConfigSnapshot | null
 }
 
 const QUICK_ENTRIES: Array<{
@@ -32,23 +36,43 @@ const QUICK_ENTRIES: Array<{
   {
     page: 'setting',
     title: '设置',
-    description: '扫码登录 B 站账号、配置下载目录、并发数、代理与更新源',
+    description: '扫码登录 B 站账号、配置下载目录、并发数、代理与缓存',
     icon: Settings
   }
 ]
 
-export function HomePage({ onNavigate }: HomePageProps) {
+export function HomePage({ onNavigate, snapshot }: HomePageProps) {
+  const light = getCookieLight(snapshot?.cookieState ?? 'no_cookie')
+  const accountName = snapshot?.config.account?.name
+
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <section className="rounded-2xl border bg-card p-6">
-        <div className="flex flex-col gap-2">
-          <span className="w-fit rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-            Electron + React + SmoothUI 脚手架就绪
-          </span>
-          <h1 className="text-2xl font-bold tracking-tight">B 站表情包与收藏集下载器</h1>
-          <p className="text-sm text-muted-foreground">
-            已脱离 PySide6 / QFluentWidgets，进入纯 Web GPU 合成架构。后续将按模块迁移 B 站接口、并发下载器、动图剪贴板与设置页。
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={light.badgeVariant} size="md">
+                <StatusDot status={light.dotStatus} size="sm" pulse={light.pulse} />
+                {light.label}
+              </Badge>
+              {accountName && (
+                <span className="text-xs text-muted-foreground">当前账号：{accountName}</span>
+              )}
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight">B 站表情包与收藏集下载器</h1>
+            <p className="text-sm text-muted-foreground">
+              支持全量表情包检索、按包 ID 查询、直播间专属表情、收藏集静动态卡片下载与动图剪贴板复制。
+            </p>
+          </div>
+
+          <SmoothButton
+            size="sm"
+            variant="solid"
+            color="accent"
+            onClick={() => onNavigate(snapshot?.config.cookie ? 'emoji' : 'setting')}
+          >
+            {snapshot?.config.cookie ? '前往表情包' : '去登录账号'}
+          </SmoothButton>
         </div>
       </section>
 

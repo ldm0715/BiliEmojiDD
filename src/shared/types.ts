@@ -2,6 +2,8 @@ export type AppPage = 'home' | 'emoji' | 'dress' | 'download' | 'setting'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
+export type ProxyMode = 'off' | 'system' | 'custom'
+
 export interface AppInfo {
   name: string
   version: string
@@ -24,7 +26,7 @@ export interface AppConfig {
   downloadDir: string
   maxWorkers: number
   cacheLimitMb: number
-  proxyEnabled: boolean
+  proxyMode: ProxyMode
   proxyUrl: string
   cookie: string
   account: BiliAccount | null
@@ -41,7 +43,7 @@ export type AppConfigPatch = Partial<
     | 'downloadDir'
     | 'maxWorkers'
     | 'cacheLimitMb'
-    | 'proxyEnabled'
+    | 'proxyMode'
     | 'proxyUrl'
     | 'autoCheckUpdate'
   >

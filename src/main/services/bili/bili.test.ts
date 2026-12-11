@@ -28,6 +28,7 @@ import {
   normalizeHdSlbUrl,
   normalizeProxy,
   packageFolderName,
+  parseChromiumProxyResult,
   parseDressSummary,
   parseLiveEmoticons,
   parsePollState,
@@ -104,6 +105,9 @@ describe('proxy utilities', () => {
     expect(redactProxy('http://user:p@ss@word@127.0.0.1:8080')).toBe(
       'http://user:***@127.0.0.1:8080'
     )
+    expect(parseChromiumProxyResult('PROXY 127.0.0.1:7890; DIRECT')).toBe('http://127.0.0.1:7890')
+    expect(parseChromiumProxyResult('SOCKS5 127.0.0.1:7891')).toBe('socks5://127.0.0.1:7891')
+    expect(parseChromiumProxyResult('DIRECT')).toBe('')
   })
 })
 

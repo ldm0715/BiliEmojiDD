@@ -89,7 +89,9 @@ export interface ElectronAPI {
   updateConfig: (patch: AppConfigPatch) => Promise<ConfigSnapshot>
   applyCookie: (cookie: string) => Promise<ConfigSnapshot>
   logout: () => Promise<ConfigSnapshot>
-  probeProxy: (proxyUrl: string) => Promise<{ ok: true; elapsedMs: number; redactedProxy: string }>
+  probeProxy: (
+    proxyUrl?: string
+  ) => Promise<{ ok: true; elapsedMs: number; redactedProxy: string }>
 
   // Cookie 状态机
   getCookieState: () => Promise<CookieState>

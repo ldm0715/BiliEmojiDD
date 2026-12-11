@@ -6,6 +6,7 @@ import type {
   AppConfigPatch,
   BiliAccount,
   PersistedCookieCheckState,
+  ProxyMode,
   ThemeMode
 } from '@shared/types'
 import { normalizeProxy, redactProxy, validateProxy } from './bili'
@@ -13,6 +14,7 @@ import { normalizeProxy, redactProxy, validateProxy } from './bili'
 const CONFIG_FILENAME = 'config.json'
 
 const VALID_THEMES = new Set<ThemeMode>(['system', 'light', 'dark'])
+const VALID_PROXY_MODES = new Set<ProxyMode>(['off', 'system', 'custom'])
 const VALID_CHECK_STATES = new Set<PersistedCookieCheckState>(['valid', 'invalid', ''])
 
 export interface ConfigStoreOptions {
@@ -94,7 +96,7 @@ export class ConfigStore {
       downloadDir: this.defaultDownloadDir,
       maxWorkers: 8,
       cacheLimitMb: 512,
-      proxyEnabled: false,
+      proxyMode: 'off',
       proxyUrl: '',
       cookie: '',
       account: null,
@@ -117,12 +119,20 @@ export class ConfigStore {
       ? (raw.cookieCheckedState as PersistedCookieCheckState)
       : ''
 
+    let proxyMode: ProxyMode = def.proxyMode
+    if (VALID_PROXY_MODES.has(raw.proxyMode as ProxyMode)) {
+      proxyMode = raw.proxyMode as ProxyMode
+    } else if (raw.proxyEnabled === true) {
+      // 兼容旧配置中的布尔开关
+      proxyMode = 'custom'
+    }
+
     return {
       theme,
       downloadDir,
       maxWorkers: clampInt(raw.maxWorkers, 1, 16, def.maxWorkers),
       cacheLimitMb: clampInt(raw.cacheLimitMb, 64, 8192, def.cacheLimitMb),
-      proxyEnabled: strictBool(raw.proxyEnabled, def.proxyEnabled),
+      proxyMode,
       proxyUrl,
       cookie: typeof raw.cookie === 'string' ? raw.cookie.trim() : '',
       account: parseAccount(raw.account),
@@ -177,10 +187,10 @@ export class ConfigStore {
   }
 
   /**
-   * 返回当前实际生效的代理地址（关闭或为空时返回空串，表示直连）
+   * 返回自定义模式下校验通过的代理地址；其他模式或地址为空时返回空串
    */
-  effectiveProxy(): string {
-    if (!this.state.proxyEnabled) return ''
+  customProxy(): string {
+    if (this.state.proxyMode !== 'custom') return ''
     const trimmed = this.state.proxyUrl.trim()
     if (!trimmed) return ''
     try {
@@ -190,8 +200,8 @@ export class ConfigStore {
     }
   }
 
-  effectiveProxyRedacted(): string {
-    return redactProxy(this.effectiveProxy())
+  customProxyRedacted(): string {
+    return redactProxy(this.customProxy())
   }
 
   update(patch: AppConfigPatch): AppConfig {
@@ -209,8 +219,8 @@ export class ConfigStore {
     if (patch.cacheLimitMb !== undefined) {
       next.cacheLimitMb = clampInt(patch.cacheLimitMb, 64, 8192, next.cacheLimitMb)
     }
-    if (patch.proxyEnabled !== undefined) {
-      next.proxyEnabled = Boolean(patch.proxyEnabled)
+    if (patch.proxyMode !== undefined && VALID_PROXY_MODES.has(patch.proxyMode)) {
+      next.proxyMode = patch.proxyMode
     }
     if (patch.proxyUrl !== undefined) {
       const trimmed = patch.proxyUrl.trim()
