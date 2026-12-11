@@ -125,7 +125,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        'flex shrink-0 flex-col border-r border-border/70 bg-surface/85 backdrop-blur-xl transition-[width] duration-200 ease-out',
+        'flex shrink-0 flex-col border-r border-border/70 bg-surface transition-[width] duration-200 ease-out',
         collapsed ? 'w-[60px]' : 'w-[204px]'
       )}
     >

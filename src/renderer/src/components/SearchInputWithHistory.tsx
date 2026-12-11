@@ -151,7 +151,7 @@ export function SearchInputWithHistory({
                 exit={{ opacity: 0, y: -4, scale: 0.99 }}
                 transition={{ duration: 0.12 }}
                 style={{ top: rect.top, left: rect.left, width: rect.width }}
-                className="fixed z-50 overflow-hidden rounded-xl border border-border/90 bg-popover/98 p-1.5 shadow-float backdrop-blur-xl"
+                className="fixed z-50 overflow-hidden rounded-xl border border-border/90 bg-popover p-1.5 shadow-float"
               >
                 <div className="flex items-center justify-between px-2 py-1 text-[10px] font-medium text-muted-foreground">
                   <span className="inline-flex items-center gap-1">

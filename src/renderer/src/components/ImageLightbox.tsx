@@ -214,7 +214,7 @@ export function ImageLightbox({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16, ease: EASE_OUT }}
-          className="app-no-drag fixed inset-0 z-[100] flex flex-col bg-neutral-950/92 text-white backdrop-blur-xl"
+          className="app-no-drag fixed inset-0 z-[100] flex flex-col bg-neutral-950/95 text-white"
           onClick={() => onIndexChange(null)}
         >
           {/* 顶部工具栏 */}
@@ -382,7 +382,7 @@ export function ImageLightbox({
                   if (index > 0) onIndexChange(index - 1)
                 }}
                 title="上一张 (←)"
-                className="absolute left-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 disabled:pointer-events-none disabled:opacity-20"
+                className="absolute left-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/65 text-white shadow-lg transition-all hover:scale-105 hover:bg-black/85 disabled:pointer-events-none disabled:opacity-20"
               >
                 <ChevronLeft className="size-5" />
               </button>
@@ -419,6 +419,7 @@ export function ImageLightbox({
                   <img
                     src={displayUrl}
                     alt={current.name}
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     onLoad={(e) => {
                       const img = e.currentTarget
@@ -437,7 +438,7 @@ export function ImageLightbox({
               </AnimatePresence>
 
               {/* 底部极轻操作提示 */}
-              <div className="pointer-events-none absolute right-3 bottom-2.5 rounded-md bg-black/50 px-2 py-0.5 text-[10px] text-white/60 backdrop-blur-xs">
+              <div className="pointer-events-none absolute right-3 bottom-2.5 rounded-md bg-black/60 px-2 py-0.5 text-[10px] text-white/65">
                 滚轮缩放 · 双击放大 · ←/→ 切换{allowCopy ? ' · C 复制' : ''}
               </div>
             </motion.div>
@@ -452,7 +453,7 @@ export function ImageLightbox({
                   if (index < items.length - 1) onIndexChange(index + 1)
                 }}
                 title="下一张 (→)"
-                className="absolute right-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/55 text-white shadow-lg backdrop-blur-md transition-all hover:scale-105 hover:bg-black/75 disabled:pointer-events-none disabled:opacity-20"
+                className="absolute right-4 z-10 flex size-11 cursor-pointer items-center justify-center rounded-full border border-white/15 bg-black/65 text-white shadow-lg transition-all hover:scale-105 hover:bg-black/85 disabled:pointer-events-none disabled:opacity-20"
               >
                 <ChevronRight className="size-5" />
               </button>
@@ -502,6 +503,7 @@ export function ImageLightbox({
                           src={thumb}
                           alt={item.name}
                           loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           className="max-h-full max-w-full object-contain p-1"
                           draggable={false}

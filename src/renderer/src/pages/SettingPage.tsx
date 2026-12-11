@@ -339,7 +339,6 @@ export function SettingPage({
     <div className="page-container max-w-[920px]">
       {/* 账号 */}
       <Surface className="relative overflow-hidden">
-        <div className="pointer-events-none absolute -top-20 right-0 size-56 rounded-full bg-primary/10 blur-3xl" />
         <div className="relative p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3.5">

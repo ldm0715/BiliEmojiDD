@@ -32,12 +32,12 @@ function KeepAlivePane({
     <motion.div
       aria-hidden={!active}
       initial={false}
-      animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }}
-      transition={{ duration: 0.2, ease: EASE_OUT }}
+      animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
+      transition={{ duration: 0.16, ease: EASE_OUT }}
       className={cn(
         'h-full',
         scrollable ? 'overflow-y-auto' : 'overflow-hidden',
-        active ? 'block' : 'hidden'
+        active ? 'block' : 'hidden [content-visibility:hidden]'
       )}
     >
       {children}

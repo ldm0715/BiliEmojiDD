@@ -372,7 +372,7 @@ export function EmojiPage({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* 顶部固定统一工具栏 */}
-      <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface/80 px-4 py-2 backdrop-blur-md">
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface px-4 py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
           <Segmented
             ariaLabel="表情包来源"
@@ -550,16 +550,9 @@ export function EmojiPage({
                 />
               </div>
             ) : (
-              <div className="flex min-h-0 flex-1 overflow-hidden">
-                {/* 左侧：详情打开时收缩为紧凑快速切换栏；未打开时全宽展示网格 */}
-                <div
-                  className={cn(
-                    'flex min-h-0 flex-col overflow-hidden transition-[width] duration-200',
-                    showingSplitDetail
-                      ? 'hidden w-[256px] shrink-0 border-r border-border/65 bg-surface/40 lg:flex'
-                      : 'flex-1'
-                  )}
-                >
+              <div className="relative flex min-h-0 flex-1 overflow-hidden">
+                {/* 底层常驻全宽网格：进入/退出详情时零重排、零卸载，滚动位置自然保留 */}
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
                     {loadingAll && allPackages.length === 0 ? (
                       <SkeletonGrid density={density} />
@@ -573,107 +566,29 @@ export function EmojiPage({
                         }
                         description="调整关键词或关闭「仅看 GIF」后再试。"
                       />
-                    ) : showingSplitDetail ? (
-                      /* 宽屏分栏时的左侧快速切换列表 */
-                      <div className="flex flex-col gap-1">
+                    ) : (
+                      /* 全宽网格模式：原生节点 + 单层 CSS GPU 合成动画，避免挂载 48 个 JS 动画实例 */
+                      <div
+                        key={`pkg-${currentPage}-${density}-${onlyGif ? 'g' : 'a'}-${filterText.trim() ? 'f' : 'n'}`}
+                        className={cn('grid-enter grid pb-14', PACKAGE_GRID_CLASS[density])}
+                      >
                         {pageItems.map((pkg) => {
-                          const active = detailPkg?.id === pkg.id
+                          const checked = selectedIds.has(pkg.id)
                           const isDone = downloadedSet.has(pkg.id)
                           const inQ = queue.contains(packageQueueKey(pkg.id))
+                          const isLoadingThis = loadingDetailId === pkg.id
+
                           return (
-                            <button
+                            <div
                               key={pkg.id}
-                              type="button"
                               onClick={() => void handleOpenPackageDetail(pkg)}
                               className={cn(
-                                'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
-                                active
-                                  ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
-                                  : 'hover:bg-muted/60'
+                                'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
+                                checked
+                                  ? 'border-primary ring-2 ring-primary/25'
+                                  : 'border-border/75'
                               )}
                             >
-                              <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60">
-                                {pkg.url ? (
-                                  <img
-                                    src={pkg.url}
-                                    alt={pkg.text}
-                                    loading="lazy"
-                                    referrerPolicy="no-referrer"
-                                    className="max-h-full max-w-full object-contain p-0.5"
-                                    draggable={false}
-                                  />
-                                ) : (
-                                  <span className="text-[9px] text-muted-foreground">无</span>
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-xs font-medium text-foreground">
-                                  {pkg.text}
-                                </div>
-                                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                                  <span className="font-mono">#{pkg.id}</span>
-                                  {pkg.hasGif && <span className="text-primary">GIF</span>}
-                                  {isDone && <span className="text-success">已下</span>}
-                                  {inQ && <span className="text-brand-blue">队列</span>}
-                                </div>
-                              </div>
-                              {loadingDetailId === pkg.id && (
-                                <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
-                              )}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    ) : (
-                      /* 全宽网格模式：筛选、切页与密度切换时自动平滑重排 */
-                      <motion.div
-                        layout
-                        className={cn('relative grid pb-14', PACKAGE_GRID_CLASS[density])}
-                      >
-                        <AnimatePresence mode="popLayout" initial={false}>
-                          {pageItems.map((pkg, idx) => {
-                            const checked = selectedIds.has(pkg.id)
-                            const isDone = downloadedSet.has(pkg.id)
-                            const inQ = queue.contains(packageQueueKey(pkg.id))
-                            const isLoadingThis = loadingDetailId === pkg.id
-
-                            return (
-                              <motion.div
-                                key={pkg.id}
-                                layout="position"
-                                initial={{ opacity: 0, y: 12, scale: 0.94 }}
-                                animate={{ opacity: 1, y: 0, scale: 1 }}
-                                exit={{
-                                  opacity: 0,
-                                  scale: 0.86,
-                                  transition: { duration: 0.16, ease: EASE_OUT }
-                                }}
-                                transition={{
-                                  layout: { type: 'spring', stiffness: 360, damping: 32 },
-                                  opacity: {
-                                    duration: 0.22,
-                                    delay: Math.min(idx, 16) * 0.014,
-                                    ease: EASE_OUT
-                                  },
-                                  y: {
-                                    duration: 0.24,
-                                    delay: Math.min(idx, 16) * 0.014,
-                                    ease: EASE_OUT
-                                  },
-                                  scale: {
-                                    duration: 0.22,
-                                    delay: Math.min(idx, 16) * 0.014,
-                                    ease: EASE_OUT
-                                  }
-                                }}
-                                onClick={() => void handleOpenPackageDetail(pkg)}
-                                className={cn(
-                                  'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-card active:scale-[0.98]',
-                                  checked
-                                    ? 'border-primary ring-2 ring-primary/25'
-                                    : 'border-border/75'
-                                )}
-                              >
                               {/* 选择框：hover 或进入多选态时显示 */}
                               <div
                                 onClick={(e) => e.stopPropagation()}
@@ -697,7 +612,7 @@ export function EmojiPage({
                                 {isDone && (
                                   <span
                                     title="已下载"
-                                    className="inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs"
+                                    className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white"
                                   >
                                     <Check className="size-2.5 text-emerald-400" />
                                     已下
@@ -706,7 +621,7 @@ export function EmojiPage({
                                 {inQ && (
                                   <span
                                     title="已在下载队列"
-                                    className="inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs"
+                                    className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white"
                                   >
                                     <Clock className="size-2.5 text-sky-300" />
                                     队列
@@ -726,8 +641,9 @@ export function EmojiPage({
                                     src={pkg.url}
                                     alt={pkg.text}
                                     loading="lazy"
+                                    decoding="async"
                                     referrerPolicy="no-referrer"
-                                    className="max-h-full max-w-full object-contain drop-shadow-xs transition-transform duration-150 group-hover:scale-105"
+                                    className="max-h-full max-w-full object-contain transition-transform duration-150 group-hover:scale-105"
                                     draggable={false}
                                   />
                                 ) : (
@@ -735,13 +651,13 @@ export function EmojiPage({
                                 )}
 
                                 {pkg.hasGif && (
-                                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-primary/90 px-1.5 py-0.5 text-[9px] leading-none font-bold text-primary-foreground shadow-2xs">
+                                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-primary/90 px-1.5 py-0.5 text-[9px] leading-none font-bold text-primary-foreground">
                                     GIF
                                   </span>
                                 )}
 
                                 {isLoadingThis && (
-                                  <div className="absolute inset-0 flex items-center justify-center bg-background/55 backdrop-blur-[1px]">
+                                  <div className="absolute inset-0 flex items-center justify-center bg-background/65">
                                     <Loader2 className="size-5 animate-spin text-primary" />
                                   </div>
                                 )}
@@ -755,11 +671,10 @@ export function EmojiPage({
                                   #{pkg.id}
                                 </span>
                               </div>
-                            </motion.div>
+                            </div>
                           )
                         })}
-                        </AnimatePresence>
-                      </motion.div>
+                      </div>
                     )}
                   </div>
 
@@ -769,9 +684,8 @@ export function EmojiPage({
                     totalPages={totalPages}
                     totalItems={filteredPackages.length}
                     onPageChange={handlePageChange}
-                    compact={showingSplitDetail}
                     leftExtra={
-                      !showingSplitDetail && pageItems.length > 0 ? (
+                      pageItems.length > 0 ? (
                         <button
                           type="button"
                           onClick={handleSelectPageAll}
@@ -784,28 +698,95 @@ export function EmojiPage({
                   />
                 </div>
 
-                {/* 右侧详情主工作区：带平滑滑入/滑出过渡 */}
-                <AnimatePresence mode="wait">
+                {/* 独立覆盖式分栏详情层：进出全程纯 GPU 合成，不挤压底层网格 */}
+                <AnimatePresence>
                   {showingSplitDetail && detailPkg && (
                     <motion.div
-                      key={detailPkg.id}
+                      key="emoji-split-overlay"
                       initial={{ opacity: 0, x: 24 }}
                       animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 18 }}
-                      transition={spring.moderate}
-                      className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background/40"
+                      exit={{ opacity: 0, x: 24 }}
+                      transition={{ duration: 0.18, ease: EASE_OUT }}
+                      className="absolute inset-0 z-10 flex overflow-hidden bg-background"
                     >
-                      <EmojiDetailPanel
-                        pkg={detailPkg}
-                        downloadDir={downloadDir}
-                        queue={queue}
-                        density={density}
-                        onDensityChange={setDensity}
-                        onDownloaded={(pkgId) => {
-                          setDownloadedSet((prev) => new Set(prev).add(pkgId))
-                        }}
-                        onBack={() => setDetailPkg(null)}
-                      />
+                      {/* 左侧宽屏快速切换栏 */}
+                      <div className="hidden w-[256px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
+                        <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+                          <div key={`sidebar-page-${currentPage}`} className="grid-enter flex flex-col gap-1">
+                            {pageItems.map((pkg) => {
+                              const isCurrent = detailPkg.id === pkg.id
+                              const isDone = downloadedSet.has(pkg.id)
+                              const inQ = queue.contains(packageQueueKey(pkg.id))
+                              return (
+                                <button
+                                  key={pkg.id}
+                                  type="button"
+                                  onClick={() => void handleOpenPackageDetail(pkg)}
+                                  className={cn(
+                                    'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
+                                    isCurrent
+                                      ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
+                                      : 'hover:bg-muted/60'
+                                  )}
+                                >
+                                  <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60">
+                                    {pkg.url ? (
+                                      <img
+                                        src={pkg.url}
+                                        alt={pkg.text}
+                                        loading="lazy"
+                                        decoding="async"
+                                        referrerPolicy="no-referrer"
+                                        className="max-h-full max-w-full object-contain p-0.5"
+                                        draggable={false}
+                                      />
+                                    ) : (
+                                      <span className="text-[9px] text-muted-foreground">无</span>
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-xs font-medium text-foreground">
+                                      {pkg.text}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                      <span className="font-mono">#{pkg.id}</span>
+                                      {pkg.hasGif && <span className="text-primary">GIF</span>}
+                                      {isDone && <span className="text-success">已下</span>}
+                                      {inQ && <span className="text-brand-blue">队列</span>}
+                                    </div>
+                                  </div>
+                                  {loadingDetailId === pkg.id && (
+                                    <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+
+                        <PaginationBar
+                          page={currentPage}
+                          totalPages={totalPages}
+                          totalItems={filteredPackages.length}
+                          onPageChange={handlePageChange}
+                          compact
+                        />
+                      </div>
+
+                      {/* 右侧详情工作区 */}
+                      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+                        <EmojiDetailPanel
+                          pkg={detailPkg}
+                          downloadDir={downloadDir}
+                          queue={queue}
+                          density={density}
+                          onDensityChange={setDensity}
+                          onDownloaded={(pkgId) => {
+                            setDownloadedSet((prev) => new Set(prev).add(pkgId))
+                          }}
+                          onBack={() => setDetailPkg(null)}
+                        />
+                      </div>
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -923,7 +904,7 @@ export function EmojiPage({
                   className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
                   {/* 固定直播间信息顶栏 */}
-                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-card/75 px-4 py-2.5 backdrop-blur-md">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-card px-4 py-2.5">
                     <div className="flex min-w-0 items-center gap-3">
                       {livePack.anchorFace ? (
                         <AvatarRoot size="md" className="ring-1 ring-border">

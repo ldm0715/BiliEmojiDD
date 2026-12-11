@@ -24,7 +24,7 @@ import type {
 } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
-import { EASE_OUT, spring } from '@/components/smoothui/lib/animation'
+import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
 import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
@@ -287,7 +287,7 @@ export function DressPage({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* 顶部固定工具栏 */}
-      <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface/80 px-4 py-2 backdrop-blur-md">
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface px-4 py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
           <SearchInputWithHistory
             value={keyword}
@@ -351,15 +351,8 @@ export function DressPage({
 
       {/* 主工作区 */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* 左侧搜索结果列表：详情打开时在宽屏下自动收缩为快速切换栏 */}
-        <div
-          className={cn(
-            'flex min-h-0 flex-col overflow-hidden transition-[width] duration-200',
-            showingSplit
-              ? 'hidden w-[264px] shrink-0 border-r border-border/65 bg-surface/40 lg:flex'
-              : 'flex-1'
-          )}
-        >
+        {/* 底层常驻全宽搜索网格：进出详情时零重排、零卸载 */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="min-h-0 flex-1 overflow-y-auto p-4">
             {searching && visibleResults.length === 0 ? (
               <div className={cn('grid', CARD_GRID_CLASS[density])}>
@@ -393,105 +386,27 @@ export function DressPage({
                   className="max-w-md"
                 />
               </div>
-            ) : showingSplit ? (
-              /* 分栏态左侧快速切换列表 */
-              <div className="flex flex-col gap-1">
+            ) : (
+              /* 全宽卡片网格：原生节点 + 单层 CSS GPU 合成动画 */
+              <div
+                key={`dress-${density}-${onlyCollections ? 'c' : 'a'}-${visibleResults.length}`}
+                className={cn('grid-enter grid pb-16', CARD_GRID_CLASS[density])}
+              >
                 {visibleResults.map((item) => {
-                  const isActive = detail?.summary.key === item.key
+                  const checked = selectedKeys.has(item.key)
                   const isDone = downloadedKeys.has(item.key)
                   const inQ = queue.contains(collectionQueueKey(item))
+                  const isLoadingThis = loadingDetailKey === item.key
+
                   return (
-                    <button
+                    <div
                       key={item.key}
-                      type="button"
                       onClick={() => void handleOpenDetail(item)}
                       className={cn(
-                        'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
-                        isActive
-                          ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
-                          : 'hover:bg-muted/60',
-                        !item.isCollection && 'opacity-55'
+                        'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
+                        checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/75'
                       )}
                     >
-                      <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
-                        {item.imageCover ? (
-                          <img
-                            src={item.imageCover}
-                            alt={item.name}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            className="size-full object-cover"
-                            draggable={false}
-                          />
-                        ) : null}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="line-clamp-2 text-xs leading-snug font-medium text-foreground">
-                          {item.name}
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                          {item.salePriceYuan !== null && (
-                            <span className="text-primary">¥{item.salePriceYuan}</span>
-                          )}
-                          {isDone && <span className="text-success">已下</span>}
-                          {inQ && <span className="text-brand-blue">队列</span>}
-                        </div>
-                      </div>
-                      {loadingDetailKey === item.key && (
-                        <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              /* 全宽卡片网格：密度切换与「仅看收藏集」筛选时平滑重排 */
-              <motion.div
-                layout
-                className={cn('relative grid pb-16', CARD_GRID_CLASS[density])}
-              >
-                <AnimatePresence mode="popLayout" initial={false}>
-                  {visibleResults.map((item, idx) => {
-                    const checked = selectedKeys.has(item.key)
-                    const isDone = downloadedKeys.has(item.key)
-                    const inQ = queue.contains(collectionQueueKey(item))
-                    const isLoadingThis = loadingDetailKey === item.key
-
-                    return (
-                      <motion.div
-                        key={item.key}
-                        layout="position"
-                        initial={{ opacity: 0, y: 12, scale: 0.94 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{
-                          opacity: 0,
-                          scale: 0.86,
-                          transition: { duration: 0.16, ease: EASE_OUT }
-                        }}
-                        transition={{
-                          layout: { type: 'spring', stiffness: 360, damping: 32 },
-                          opacity: {
-                            duration: 0.22,
-                            delay: Math.min(idx, 16) * 0.014,
-                            ease: EASE_OUT
-                          },
-                          y: {
-                            duration: 0.24,
-                            delay: Math.min(idx, 16) * 0.014,
-                            ease: EASE_OUT
-                          },
-                          scale: {
-                            duration: 0.22,
-                            delay: Math.min(idx, 16) * 0.014,
-                            ease: EASE_OUT
-                          }
-                        }}
-                        onClick={() => void handleOpenDetail(item)}
-                        className={cn(
-                          'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-card active:scale-[0.98]',
-                          checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/75'
-                        )}
-                      >
                       {item.isCollection && (
                         <div
                           onClick={(e) => e.stopPropagation()}
@@ -512,17 +427,17 @@ export function DressPage({
                       )}
 
                       <div className="pointer-events-none absolute top-2 right-2 z-10 flex flex-wrap items-center justify-end gap-1">
-                        <span className="rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                        <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
                           {item.categoryName}
                         </span>
                         {isDone && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
                             <Check className="size-2.5 text-emerald-400" />
                             已下
                           </span>
                         )}
                         {inQ && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
                             <Clock className="size-2.5 text-sky-300" />
                             队列
                           </span>
@@ -535,6 +450,7 @@ export function DressPage({
                             src={item.imageCover}
                             alt={item.name}
                             loading="lazy"
+                            decoding="async"
                             referrerPolicy="no-referrer"
                             className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                             draggable={false}
@@ -545,7 +461,7 @@ export function DressPage({
                           </div>
                         )}
                         {isLoadingThis && (
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/45 backdrop-blur-[1px]">
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/50">
                             <Loader2 className="size-6 animate-spin text-white" />
                           </div>
                         )}
@@ -567,30 +483,90 @@ export function DressPage({
                           )}
                         </div>
                       </div>
-                    </motion.div>
+                    </div>
                   )
                 })}
-                </AnimatePresence>
-              </motion.div>
+              </div>
             )}
           </div>
         </div>
 
-        {/* 右侧收藏集详情工作区：带平滑滑入/滑出过渡 */}
-        <AnimatePresence mode="wait">
+        {/* 独立覆盖式分栏详情层：进出全程纯 GPU 合成，不挤压底层网格 */}
+        <AnimatePresence>
           {detail && (
             <motion.div
-              key={detail.summary.key}
+              key="dress-split-overlay"
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 18 }}
-              transition={spring.moderate}
-              className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background/40"
+              exit={{ opacity: 0, x: 24 }}
+              transition={{ duration: 0.18, ease: EASE_OUT }}
+              className="absolute inset-0 z-10 flex overflow-hidden bg-background"
             >
-            {/* 固定顶部详情栏 */}
-            <div className="shrink-0 border-b border-border/70 bg-card/80 px-4 py-2.5 backdrop-blur-md">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-2.5">
+              {/* 左侧宽屏快速切换栏 */}
+              <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
+                <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+                  <div className="flex flex-col gap-1">
+                    {visibleResults.map((item) => {
+                      const isActive = detail.summary.key === item.key
+                      const isDone = downloadedKeys.has(item.key)
+                      const inQ = queue.contains(collectionQueueKey(item))
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => void handleOpenDetail(item)}
+                          className={cn(
+                            'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
+                            isActive
+                              ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
+                              : 'hover:bg-muted/60',
+                            !item.isCollection && 'opacity-55'
+                          )}
+                        >
+                          <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
+                            {item.imageCover ? (
+                              <img
+                                src={item.imageCover}
+                                alt={item.name}
+                                loading="lazy"
+                                decoding="async"
+                                referrerPolicy="no-referrer"
+                                className="size-full object-cover"
+                                draggable={false}
+                              />
+                            ) : null}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="line-clamp-2 text-xs leading-snug font-medium text-foreground">
+                              {item.name}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                              {item.salePriceYuan !== null && (
+                                <span className="text-primary">¥{item.salePriceYuan}</span>
+                              )}
+                              {isDone && <span className="text-success">已下</span>}
+                              {inQ && <span className="text-brand-blue">队列</span>}
+                            </div>
+                          </div>
+                          {loadingDetailKey === item.key && (
+                            <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* 右侧详情工作区 */}
+              <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+                {/* 固定顶部详情栏 */}
+                <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div
+                      key={`dress-head-${detail.summary.key}`}
+                      className="grid-enter flex min-w-0 items-center gap-2.5"
+                    >
                   <Button
                     size="xs"
                     variant="secondary"
@@ -738,36 +714,38 @@ export function DressPage({
               <AnimatePresence mode="wait" initial={false}>
                 {detailTab === 'image' ? (
                   <motion.div
-                    key="dress-tab-image"
-                    initial={{ opacity: 0, y: 6 }}
+                    key={`dress-tab-image-${detail.summary.key}`}
+                    initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: EASE_OUT }}
+                    transition={{ duration: 0.18, ease: EASE_OUT }}
                   >
                     {imageItems.length === 0 ? (
                       <EmptyState icon={<ImageIcon className="size-6" />} title="该收藏集没有静态卡片" />
                     ) : (
-                      <div className={cn('grid', CARD_GRID_CLASS[density])}>
+                      <div
+                        key={`dress-imgs-${detail.summary.key}-${density}`}
+                        className={cn('grid-enter grid', CARD_GRID_CLASS[density])}
+                      >
                         {imageItems.map((item, idx) => (
-                          <motion.button
+                          <button
                             key={item.key}
-                            layout
                             type="button"
-                            transition={{ layout: { type: 'spring', stiffness: 400, damping: 34 } }}
                             onClick={() => setLightboxIdx(idx)}
-                            className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
+                            className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint] hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
                           >
                             <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
                               <img
                                 src={item.url}
                                 alt={item.name}
                                 loading="lazy"
+                                decoding="async"
                                 referrerPolicy="no-referrer"
                                 className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                                 draggable={false}
                               />
                               <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/25 group-hover:opacity-100">
-                                <span className="flex size-8 items-center justify-center rounded-full bg-black/60 text-white shadow-sm backdrop-blur-xs">
+                                <span className="flex size-8 items-center justify-center rounded-full bg-black/70 text-white shadow-sm">
                                   <Eye className="size-4" />
                                 </span>
                               </span>
@@ -775,18 +753,18 @@ export function DressPage({
                             <div className="truncate border-t border-border/50 px-2.5 py-2 text-[11px] font-medium text-foreground">
                               {item.name}
                             </div>
-                          </motion.button>
+                          </button>
                         ))}
                       </div>
                     )}
                   </motion.div>
                 ) : (
                   <motion.div
-                    key="dress-tab-video"
-                    initial={{ opacity: 0, y: 6 }}
+                    key={`dress-tab-video-${detail.summary.key}`}
+                    initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: EASE_OUT }}
+                    transition={{ duration: 0.18, ease: EASE_OUT }}
                     className="h-full"
                   >
                     {videoItems.length === 0 ? (
@@ -795,7 +773,10 @@ export function DressPage({
                 <div className="grid h-full min-h-[380px] grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
                   {/* 左侧主播放器 */}
                   <div className="flex min-h-0 flex-col items-center justify-center rounded-2xl border border-border/75 bg-neutral-950 p-3">
-                    <div className="relative flex aspect-[3/4] max-h-[62vh] w-full max-w-[46vh] items-center justify-center">
+                    <div
+                      key={currentVideo?.videoUrl ?? 'empty'}
+                      className="grid-enter relative flex aspect-[3/4] max-h-[62vh] w-full max-w-[46vh] items-center justify-center"
+                    >
                       {currentVideo && (
                         <video
                           ref={videoRef}
@@ -882,13 +863,14 @@ export function DressPage({
               </AnimatePresence>
             </div>
 
-            <ImageLightbox
-              items={lightboxItems}
-              index={lightboxIdx}
-              onIndexChange={setLightboxIdx}
-              allowCopy={false}
-            />
-          </motion.div>
+                <ImageLightbox
+                  items={lightboxItems}
+                  index={lightboxIdx}
+                  onIndexChange={setLightboxIdx}
+                  allowCopy={false}
+                />
+              </div>
+            </motion.div>
           )}
         </AnimatePresence>
       </div>

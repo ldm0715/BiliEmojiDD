@@ -323,7 +323,7 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* 顶部固定筛选栏 */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface/75 px-4 py-2 backdrop-blur-md">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface px-4 py-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <Segmented
             ariaLabel="队列类型筛选"
@@ -502,7 +502,7 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
       </div>
 
       {/* 底部固定执行控制栏：无论列表多长，操作永远触手可及 */}
-      <div className="shrink-0 border-t border-border/70 bg-card/85 px-4 py-2.5 backdrop-blur-md">
+      <div className="shrink-0 border-t border-border/70 bg-card px-4 py-2.5">
         {downloading && (
           <div className="mb-2.5">
             <Progress

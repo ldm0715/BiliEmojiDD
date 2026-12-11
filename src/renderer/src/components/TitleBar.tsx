@@ -63,7 +63,7 @@ export function TitleBar({ activePage, isDark, onToggleTheme, onOpenCommand }: T
   const meta = PAGE_LABELS[activePage]
 
   return (
-    <header className="app-drag relative z-20 flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background/75 px-4 backdrop-blur-xl">
+    <header className="app-drag relative z-20 flex h-11 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-background/95 px-4">
       {/* 左侧当前模块上下文 */}
       <div className="flex min-w-0 items-center gap-2">
         <span className="truncate text-[13px] font-semibold text-foreground">{meta.title}</span>

@@ -44,7 +44,7 @@ export function PaginationBar({
     return (
       <div
         className={cn(
-          'flex h-10 shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-surface/85 px-2.5 text-[11px] text-muted-foreground backdrop-blur-md',
+          'flex h-10 shrink-0 items-center justify-between gap-2 border-t border-border/60 bg-surface px-2.5 text-[11px] text-muted-foreground',
           className
         )}
       >
@@ -84,7 +84,7 @@ export function PaginationBar({
   return (
     <div
       className={cn(
-        'flex h-10 shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-surface/80 px-4 text-[11px] text-muted-foreground backdrop-blur-md',
+        'flex h-10 shrink-0 items-center justify-between gap-3 border-t border-border/60 bg-surface px-4 text-[11px] text-muted-foreground',
         className
       )}
     >

@@ -58,7 +58,7 @@ export function useTheme() {
     return () => media.removeEventListener('change', onChange)
   }, [mode])
 
-  const setMode = useCallback((next: ThemeMode, origin?: ThemeTransitionOrigin) => {
+  const setMode = useCallback((next: ThemeMode, _origin?: ThemeTransitionOrigin) => {
     const nextDark = resolveDark(next)
     const currentDark = document.documentElement.classList.contains('dark')
     localStorage.setItem(STORAGE_KEY, next)
@@ -66,10 +66,9 @@ export function useTheme() {
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { ready: Promise<void> }
+      startViewTransition?: (cb: () => void) => unknown
     }
 
-    // 实际明暗没有变化、或系统开启减少动效时直接更新
     if (nextDark === currentDark || reducedMotion || !doc.startViewTransition) {
       setModeState(next)
       setIsDark(nextDark)
@@ -77,40 +76,13 @@ export function useTheme() {
       return
     }
 
-    const x = origin?.x ?? window.innerWidth - 132
-    const y = origin?.y ?? 22
-    const maxRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    )
-
-    const transition = doc.startViewTransition(() => {
+    // 交由 CSS ::view-transition-new(root) 纯 GPU 合成淡入，避免首帧闪烁与光栅化卡顿
+    doc.startViewTransition(() => {
       flushSync(() => {
         setModeState(next)
         setIsDark(nextDark)
       })
       applyDarkClass(nextDark)
-    })
-
-    void transition.ready.then(() => {
-      const clipPath = [
-        `circle(0px at ${x}px ${y}px)`,
-        `circle(${maxRadius}px at ${x}px ${y}px)`
-      ]
-      // 亮→暗：旧亮色画面向按钮中心收起；暗→亮：新亮色画面从按钮中心展开
-      document.documentElement.animate(
-        {
-          clipPath: nextDark ? [...clipPath].reverse() : clipPath
-        },
-        {
-          duration: 440,
-          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-          fill: 'both',
-          pseudoElement: nextDark
-            ? '::view-transition-old(root)'
-            : '::view-transition-new(root)'
-        }
-      )
     })
   }, [])
 

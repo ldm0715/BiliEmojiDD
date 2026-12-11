@@ -57,7 +57,7 @@ export function SelectionDock({
             className
           )}
         >
-          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-border/80 bg-card/95 py-2 pr-2 pl-3.5 shadow-[0_18px_44px_-16px_rgba(0,0,0,0.38)] backdrop-blur-xl dark:border-white/12 dark:bg-card/92">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-border/90 bg-card py-2 pr-2 pl-3.5 shadow-[0_18px_44px_-16px_rgba(0,0,0,0.38)] dark:border-white/12">
             <div className="flex items-center gap-2">
               <span className="flex size-5 items-center justify-center rounded-md bg-primary text-[11px] font-bold text-primary-foreground tabular-nums">
                 {count}

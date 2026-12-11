@@ -238,7 +238,7 @@ export function CommandPalette({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.12 }}
           onClick={() => onOpenChange(false)}
-          className="app-no-drag fixed inset-0 z-[100] flex items-start justify-center bg-black/45 px-4 pt-[14vh] backdrop-blur-xs"
+          className="app-no-drag fixed inset-0 z-[100] flex items-start justify-center bg-black/55 px-4 pt-[14vh]"
         >
           <motion.div
             initial={{ opacity: 0, y: -10, scale: 0.98 }}
@@ -246,7 +246,7 @@ export function CommandPalette({
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.14 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-border/90 bg-popover/98 shadow-float backdrop-blur-xl"
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-border/90 bg-popover shadow-float"
           >
             <div className="flex items-center gap-2.5 border-b border-border/70 px-3.5 py-3">
               <Search className="size-4 shrink-0 text-muted-foreground" />

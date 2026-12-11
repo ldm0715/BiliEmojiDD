@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
 import { Check, Copy, ImageOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import type { GridDensity } from '@/types/navigation'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -78,49 +76,31 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
     isGif: it.isGif
   }))
 
+  const listSignature = `${density}-${items.length}-${items[0]?.key ?? ''}`
+
   return (
     <>
-      <motion.div layout className={cn('relative grid', GRID_CLASS[density])}>
-        <AnimatePresence mode="popLayout" initial={false}>
-          {items.map((item, idx) => {
-            const isHovering = hoveredKey === item.key
-            const displaySrc =
-              isHovering && item.animatedUrl
-                ? item.animatedUrl
-                : item.staticUrl || item.animatedUrl || ''
+      <div
+        key={listSignature}
+        className={cn('grid-enter grid', GRID_CLASS[density])}
+      >
+        {items.map((item, idx) => {
+          const isHovering = hoveredKey === item.key
+          const displaySrc =
+            isHovering && item.animatedUrl
+              ? item.animatedUrl
+              : item.staticUrl || item.animatedUrl || ''
 
-            return (
-              <motion.div
-                key={item.key}
-                layout="position"
-                initial={{ opacity: 0, y: 10, scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.86, transition: { duration: 0.15, ease: EASE_OUT } }}
-                transition={{
-                  layout: { type: 'spring', stiffness: 360, damping: 32 },
-                  opacity: {
-                    duration: 0.2,
-                    delay: Math.min(idx, 16) * 0.012,
-                    ease: EASE_OUT
-                  },
-                  y: {
-                    duration: 0.22,
-                    delay: Math.min(idx, 16) * 0.012,
-                    ease: EASE_OUT
-                  },
-                  scale: {
-                    duration: 0.2,
-                    delay: Math.min(idx, 16) * 0.012,
-                    ease: EASE_OUT
-                  }
-                }}
-                onMouseEnter={() => setHoveredKey(item.key)}
-                onMouseLeave={() => setHoveredKey((prev) => (prev === item.key ? null : prev))}
-                onClick={() => setLightboxIdx(idx)}
-                onContextMenu={(e) => void handleCopy(item, e)}
-                title={`${item.name}（点击进画廊预览，右键复制）`}
-                className="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card transition-[border-color,box-shadow] duration-150 hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
-              >
+          return (
+            <div
+              key={item.key}
+              onMouseEnter={() => setHoveredKey(item.key)}
+              onMouseLeave={() => setHoveredKey((prev) => (prev === item.key ? null : prev))}
+              onClick={() => setLightboxIdx(idx)}
+              onContextMenu={(e) => void handleCopy(item, e)}
+              title={`${item.name}（点击进画廊预览，右键复制）`}
+              className="group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]"
+            >
               <div
                 className={cn(
                   'sticker-stage relative flex aspect-square w-full items-center justify-center overflow-hidden',
@@ -132,8 +112,9 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
                     src={displaySrc}
                     alt={item.name}
                     loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
-                    className="max-h-full max-w-full object-contain drop-shadow-xs transition-transform duration-150 group-hover:scale-105"
+                    className="max-h-full max-w-full object-contain transition-transform duration-150 group-hover:scale-105"
                     draggable={false}
                   />
                 ) : (
@@ -141,7 +122,7 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
                 )}
 
                 {item.isGif && (
-                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-primary/90 px-1 py-0.5 text-[9px] leading-none font-bold text-primary-foreground shadow-2xs">
+                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-primary/90 px-1 py-0.5 text-[9px] leading-none font-bold text-primary-foreground">
                     GIF
                   </span>
                 )}
@@ -151,10 +132,10 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
                   onClick={(e) => void handleCopy(item, e)}
                   title={copiedKey === item.key ? '已复制' : '复制到剪贴板'}
                   className={cn(
-                    'absolute top-1.5 right-1.5 flex size-6.5 cursor-pointer items-center justify-center rounded-lg border shadow-xs backdrop-blur-md transition-all duration-150',
+                    'absolute top-1.5 right-1.5 flex size-6.5 cursor-pointer items-center justify-center rounded-lg border shadow-xs transition-opacity duration-150',
                     copiedKey === item.key
                       ? 'border-success/50 bg-success/20 text-success opacity-100'
-                      : 'border-border/70 bg-background/85 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100'
+                      : 'border-border/70 bg-background/95 text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100'
                   )}
                 >
                   {copiedKey === item.key ? (
@@ -170,11 +151,10 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
                   {item.name}
                 </span>
               </div>
-            </motion.div>
+            </div>
           )
         })}
-        </AnimatePresence>
-      </motion.div>
+      </div>
 
       <ImageLightbox items={lightboxItems} index={lightboxIdx} onIndexChange={setLightboxIdx} />
     </>
