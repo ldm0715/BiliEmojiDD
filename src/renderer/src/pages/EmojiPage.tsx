@@ -120,6 +120,7 @@ export function EmojiPage({
   const [idHistory, setIdHistory] = useState<string[]>([])
   const [loadingId, setLoadingId] = useState(false)
   const [queriedPkg, setQueriedPkg] = useState<EmotePackage | null>(null)
+  const [queriedDownloaded, setQueriedDownloaded] = useState(false)
 
   // ---- Tab 3: 直播间专属表情 ----
   const [roomQuery, setRoomQuery] = useState('')
@@ -191,6 +192,10 @@ export function EmojiPage({
       setLoadingId(true)
       try {
         const pkg = await window.api.getCertainEmoji(id)
+        const [exists] = await window.api
+          .checkDownloaded([{ kind: 'pkg', id: pkg.id, text: pkg.text }])
+          .catch(() => [false])
+        setQueriedDownloaded(Boolean(exists))
         setQueriedPkg(pkg)
         const nextHist = await window.api.addSearchHistory('emoji_id', raw).catch(() => null)
         if (nextHist) setIdHistory(nextHist)
@@ -215,16 +220,16 @@ export function EmojiPage({
       setLoadingLive(true)
       try {
         const pack = await window.api.getLiveEmotes(raw)
+        const [exists] = await window.api
+          .checkDownloaded([{ kind: 'live', roomId: pack.roomId, roomName: pack.roomName }])
+          .catch(() => [false])
+        setLiveDownloaded(Boolean(exists))
         setLivePack(pack)
         setLiveFilter('')
         setLiveProgress(null)
         liveScrollRef.current?.scrollTo({ top: 0 })
         const nextHist = await window.api.addSearchHistory('live_room', raw).catch(() => null)
         if (nextHist) setRoomHistory(nextHist)
-        const [exists] = await window.api
-          .checkDownloaded([{ kind: 'live', roomId: pack.roomId, roomName: pack.roomName }])
-          .catch(() => [false])
-        setLiveDownloaded(Boolean(exists))
       } catch (err) {
         toast.error(errorMessage(err, '获取直播间表情失败'))
       } finally {
@@ -276,14 +281,29 @@ export function EmojiPage({
       .checkDownloaded(pageItems.map((p) => ({ kind: 'pkg' as const, id: p.id, text: p.text })))
       .then((flags) => {
         if (cancelled) return
+        const doneInPage = new Set<number>()
         setDownloadedSet((prev) => {
           const next = new Set(prev)
           pageItems.forEach((p, idx) => {
-            if (flags[idx]) next.add(p.id)
-            else next.delete(p.id)
+            if (flags[idx]) {
+              next.add(p.id)
+              doneInPage.add(p.id)
+            } else {
+              next.delete(p.id)
+            }
           })
           return next
         })
+        if (doneInPage.size > 0) {
+          setSelectedIds((prev) => {
+            let changed = false
+            const next = new Set(prev)
+            for (const id of doneInPage) {
+              if (next.delete(id)) changed = true
+            }
+            return changed ? next : prev
+          })
+        }
       })
       .catch(() => undefined)
     return () => {
@@ -291,10 +311,33 @@ export function EmojiPage({
     }
   }, [active, pageItems, downloadDir])
 
+  const handlePkgDownloadedChange = useCallback((pkgId: number, isDownloaded: boolean) => {
+    setDownloadedSet((prev) => {
+      const has = prev.has(pkgId)
+      if (has === isDownloaded) return prev
+      const next = new Set(prev)
+      if (isDownloaded) next.add(pkgId)
+      else next.delete(pkgId)
+      return next
+    })
+    if (isDownloaded) {
+      setSelectedIds((prev) => {
+        if (!prev.has(pkgId)) return prev
+        const next = new Set(prev)
+        next.delete(pkgId)
+        return next
+      })
+    }
+  }, [])
+
   const handleOpenPackageDetail = async (pkg: EmotePackage): Promise<void> => {
     setLoadingDetailId(pkg.id)
     try {
       const full = await window.api.getCertainEmoji(pkg.id)
+      const [exists] = await window.api
+        .checkDownloaded([{ kind: 'pkg', id: full.id, text: full.text }])
+        .catch(() => [downloadedSet.has(pkg.id)])
+      handlePkgDownloadedChange(full.id, Boolean(exists))
       setDetailPkg(full)
     } catch (err) {
       toast.error(errorMessage(err, `读取表情包 ${pkg.id} 详情失败`))
@@ -309,6 +352,7 @@ export function EmojiPage({
   }, [])
 
   const toggleSelectId = (id: number, checked: boolean): void => {
+    if (checked && downloadedSet.has(id)) return
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (checked) next.add(id)
@@ -317,12 +361,18 @@ export function EmojiPage({
     })
   }
 
-  const pageAllSelected = pageItems.length > 0 && pageItems.every((p) => selectedIds.has(p.id))
+  const selectablePageItems = useMemo(
+    () => pageItems.filter((p) => !downloadedSet.has(p.id)),
+    [pageItems, downloadedSet]
+  )
+
+  const pageAllSelected =
+    selectablePageItems.length > 0 && selectablePageItems.every((p) => selectedIds.has(p.id))
 
   const handleSelectPageAll = (): void => {
     setSelectedIds((prev) => {
       const next = new Set(prev)
-      for (const p of pageItems) {
+      for (const p of selectablePageItems) {
         if (pageAllSelected) next.delete(p.id)
         else next.add(p.id)
       }
@@ -331,7 +381,7 @@ export function EmojiPage({
   }
 
   const handleAddSelectedToQueue = (): void => {
-    const chosen = allPackages.filter((p) => selectedIds.has(p.id))
+    const chosen = allPackages.filter((p) => selectedIds.has(p.id) && !downloadedSet.has(p.id))
     if (chosen.length === 0) return
     const added = queue.addPackages(chosen)
     if (added > 0) {
@@ -371,7 +421,7 @@ export function EmojiPage({
   }, [active, livePack, downloadDir])
 
   const handleDownloadLiveNow = async (): Promise<void> => {
-    if (!livePack || livePack.emotes.length === 0) return
+    if (!livePack || livePack.emotes.length === 0 || liveDownloaded) return
     setLiveDownloading(true)
     setLiveProgress({
       done: 0,
@@ -381,11 +431,14 @@ export function EmojiPage({
     })
     try {
       const report = await window.api.downloadMixedBatch({ livePacks: [livePack] })
-      if (report.failed === 0) {
+      if (report.failed === 0 && report.ok + report.skipped > 0) {
         toast.success(
           `下载完成：成功 ${report.ok}，跳过 ${report.skipped}（耗时 ${(report.elapsedMs / 1000).toFixed(1)}s）`
         )
         setLiveDownloaded(true)
+        queue.removeByKeys([liveQueueKey(livePack.roomId)])
+      } else if (report.failed === 0) {
+        toast.info('该直播间没有可下载的表情文件')
       } else {
         toast.warning(`部分失败：成功 ${report.ok}，跳过 ${report.skipped}，失败 ${report.failed}`)
       }
@@ -396,12 +449,21 @@ export function EmojiPage({
     }
   }
 
-  const handleOpenDownloadDir = async (): Promise<void> => {
-    if (!downloadDir) return
+  const handleOpenLiveFolder = async (): Promise<void> => {
+    if (!livePack) return
     try {
-      await window.api.openPath(downloadDir)
+      await window.api.openDownloadedDir({
+        kind: 'live',
+        roomId: livePack.roomId,
+        roomName: livePack.roomName
+      })
     } catch (err) {
-      toast.error(errorMessage(err, '打开下载目录失败'))
+      toast.error(errorMessage(err, '打开文件夹失败'))
+      // 若本地文件夹已被手动删除，同步回未下载状态以便重新下载
+      void window.api
+        .checkDownloaded([{ kind: 'live', roomId: livePack.roomId, roomName: livePack.roomName }])
+        .then(([exists]) => setLiveDownloaded(Boolean(exists)))
+        .catch(() => undefined)
     }
   }
 
@@ -652,23 +714,25 @@ export function EmojiPage({
                                   : 'border-border/75'
                               )}
                             >
-                              {/* 选择框：hover 或进入多选态时显示 */}
-                              <div
-                                onClick={(e) => e.stopPropagation()}
-                                className={cn(
-                                  'absolute top-2 left-2 z-10 flex transition-opacity duration-150',
-                                  checked || selectionMode
-                                    ? 'opacity-100'
-                                    : 'opacity-0 group-hover:opacity-100'
-                                )}
-                              >
-                                <Checkbox
-                                  checked={checked}
-                                  onCheckedChange={(v) => toggleSelectId(pkg.id, v)}
-                                  aria-label={`选择 ${pkg.text}`}
-                                  className="size-[18px] rounded-md border-white/80 bg-white/95 shadow-sm data-unchecked:border-white/80 data-unchecked:bg-white/95"
-                                />
-                              </div>
+                              {/* 选择框：已下载项不可勾选加入队列 */}
+                              {!isDone && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  className={cn(
+                                    'absolute top-2 left-2 z-10 flex transition-opacity duration-150',
+                                    checked || selectionMode
+                                      ? 'opacity-100'
+                                      : 'opacity-0 group-hover:opacity-100'
+                                  )}
+                                >
+                                  <Checkbox
+                                    checked={checked}
+                                    onCheckedChange={(v) => toggleSelectId(pkg.id, v)}
+                                    aria-label={`选择 ${pkg.text}`}
+                                    className="size-[18px] rounded-md border-white/80 bg-white/95 shadow-sm data-unchecked:border-white/80 data-unchecked:bg-white/95"
+                                  />
+                                </div>
+                              )}
 
                               {/* 状态标签 */}
                               <div className="pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1">
@@ -748,7 +812,7 @@ export function EmojiPage({
                     totalItems={filteredPackages.length}
                     onPageChange={handlePageChange}
                     leftExtra={
-                      pageItems.length > 0 ? (
+                      selectablePageItems.length > 0 ? (
                         <button
                           type="button"
                           onClick={handleSelectPageAll}
@@ -840,13 +904,13 @@ export function EmojiPage({
                       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
                         <EmojiDetailPanel
                           pkg={detailPkg}
+                          active={active && tab === 'all'}
                           downloadDir={downloadDir}
                           queue={queue}
                           density={density}
                           onDensityChange={setDensity}
-                          onDownloaded={(pkgId) => {
-                            setDownloadedSet((prev) => new Set(prev).add(pkgId))
-                          }}
+                          initialDownloaded={downloadedSet.has(detailPkg.id)}
+                          onDownloadedChange={handlePkgDownloadedChange}
                           onBack={() => setDetailPkg(null)}
                         />
                       </div>
@@ -908,10 +972,16 @@ export function EmojiPage({
                 >
                   <EmojiDetailPanel
                     pkg={queriedPkg}
+                    active={active && tab === 'id'}
                     downloadDir={downloadDir}
                     queue={queue}
                     density={density}
                     onDensityChange={setDensity}
+                    initialDownloaded={queriedDownloaded}
+                    onDownloadedChange={(pkgId, isDone) => {
+                      setQueriedDownloaded(isDone)
+                      handlePkgDownloadedChange(pkgId, isDone)
+                    }}
                     onClose={() => setQueriedPkg(null)}
                   />
                 </motion.div>
@@ -1010,46 +1080,65 @@ export function EmojiPage({
 
                       <div className="flex flex-wrap items-center gap-2">
                         {liveTiles.length > 0 && (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={liveInQueue || liveDownloading}
-                              onClick={() => {
-                                if (queue.addLivePack(livePack)) {
-                                  toast.success(`已将「${livePack.roomName}」加入下载队列`)
-                                }
-                              }}
-                            >
-                              {liveInQueue ? (
-                                <Check className="size-3.5" />
-                              ) : (
-                                <Plus className="size-3.5" />
-                              )}
-                              {liveInQueue ? '已在队列' : '加入队列'}
-                            </Button>
-
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              loading={liveDownloading}
-                              onClick={() => void handleDownloadLiveNow()}
-                            >
-                              <Download className="size-3.5" />
-                              立即下载
-                            </Button>
-
-                            {liveDownloaded && downloadDir && (
-                              <Button
-                                size="icon"
-                                variant="secondary"
-                                onClick={() => void handleOpenDownloadDir()}
-                                title="打开下载目录"
+                          <AnimatePresence mode="wait" initial={false}>
+                            {liveDownloaded ? (
+                              <motion.div
+                                key="live-downloaded"
+                                initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                                transition={{ duration: 0.15, ease: EASE_OUT }}
+                                className="flex items-center gap-2"
                               >
-                                <FolderOpen className="size-3.5" />
-                              </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => void handleOpenLiveFolder()}
+                                  title="打开该直播间表情所在文件夹"
+                                >
+                                  <FolderOpen className="size-3.5" />
+                                  打开文件夹
+                                </Button>
+                              </motion.div>
+                            ) : (
+                              <motion.div
+                                key="live-download"
+                                initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                                transition={{ duration: 0.15, ease: EASE_OUT }}
+                                className="flex flex-wrap items-center gap-2"
+                              >
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={liveInQueue || liveDownloading}
+                                  onClick={() => {
+                                    if (queue.addLivePack(livePack)) {
+                                      toast.success(`已将「${livePack.roomName}」加入下载队列`)
+                                    }
+                                  }}
+                                >
+                                  {liveInQueue ? (
+                                    <Check className="size-3.5" />
+                                  ) : (
+                                    <Plus className="size-3.5" />
+                                  )}
+                                  {liveInQueue ? '已在队列' : '加入队列'}
+                                </Button>
+
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  loading={liveDownloading}
+                                  onClick={() => void handleDownloadLiveNow()}
+                                >
+                                  <Download className="size-3.5" />
+                                  立即下载
+                                </Button>
+                              </motion.div>
                             )}
-                          </>
+                          </AnimatePresence>
                         )}
 
                         <Button

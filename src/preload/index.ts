@@ -90,6 +90,8 @@ const api: ElectronAPI = {
   // 下载
   downloadMixedBatch: (req) => invoke(IPC_CHANNELS.DOWNLOAD_MIXED_BATCH, req),
   checkDownloaded: (items, destDir) => invoke(IPC_CHANNELS.DOWNLOAD_CHECK_EXISTS, items, destDir),
+  openDownloadedDir: (item, destDir) =>
+    invoke(IPC_CHANNELS.DOWNLOAD_OPEN_ITEM_DIR, item, destDir),
   onDownloadProgress: (listener) =>
     subscribe<DownloadProgressEvent>(IPC_CHANNELS.DOWNLOAD_PROGRESS, listener),
 

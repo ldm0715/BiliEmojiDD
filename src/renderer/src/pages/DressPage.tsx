@@ -127,12 +127,49 @@ export function DressPage({
           if (flags[idx]) next.add(item.key)
         })
         setDownloadedKeys(next)
+        if (next.size > 0) {
+          setSelectedKeys((prev) => {
+            let changed = false
+            const copy = new Set(prev)
+            for (const key of next) {
+              if (copy.delete(key)) changed = true
+            }
+            return changed ? copy : prev
+          })
+        }
       })
       .catch(() => undefined)
     return () => {
       cancelled = true
     }
   }, [active, visibleResults, downloadDir])
+
+  // 页面切回前台或下载目录变化时同步复检当前详情收藏集的本地存在状态
+  useEffect(() => {
+    if (!active || !detail) return
+    let cancelled = false
+    void window.api
+      .checkDownloaded([
+        { kind: 'coll', name: detail.summary.name, altName: detail.collection.name }
+      ])
+      .then(([exists]) => {
+        if (cancelled) return
+        const isDone = Boolean(exists)
+        setDetailDownloaded(isDone)
+        setDownloadedKeys((prev) => {
+          const has = prev.has(detail.summary.key)
+          if (has === isDone) return prev
+          const next = new Set(prev)
+          if (isDone) next.add(detail.summary.key)
+          else next.delete(detail.summary.key)
+          return next
+        })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [active, detail, downloadDir])
 
   const handleSearch = useCallback(
     async (override?: string) => {
@@ -175,14 +212,15 @@ export function DressPage({
     setLoadingDetailKey(summary.key)
     try {
       const collection = await window.api.getDressDetail(summary.dlcActId, summary.dlcLotteryId)
+      const [exists] = await window.api
+        .checkDownloaded([{ kind: 'coll', name: summary.name, altName: collection.name }])
+        .catch(() => [false])
+      const isDone = Boolean(exists)
+      setDetailDownloaded(isDone)
       setDetail({ summary, collection })
       setDetailTab('image')
       setActiveVideoIdx(0)
       setProgress(null)
-      const [exists] = await window.api
-        .checkDownloaded([{ kind: 'coll', name: summary.name, altName: collection.name }])
-        .catch(() => [false])
-      setDetailDownloaded(Boolean(exists))
     } catch (err) {
       toast.error(errorMessage(err, '获取收藏集详情失败'))
     } finally {
@@ -191,6 +229,7 @@ export function DressPage({
   }
 
   const toggleSelect = (key: string, checked: boolean): void => {
+    if (checked && downloadedKeys.has(key)) return
     setSelectedKeys((prev) => {
       const next = new Set(prev)
       if (checked) next.add(key)
@@ -200,8 +239,8 @@ export function DressPage({
   }
 
   const selectableVisible = useMemo(
-    () => visibleResults.filter((item) => item.isCollection),
-    [visibleResults]
+    () => visibleResults.filter((item) => item.isCollection && !downloadedKeys.has(item.key)),
+    [visibleResults, downloadedKeys]
   )
 
   const allSelected =
@@ -224,7 +263,7 @@ export function DressPage({
   }
 
   const handleDownloadDetail = async (mode: DressDownloadMode): Promise<void> => {
-    if (!detail) return
+    if (!detail || detailDownloaded) return
     setDownloading(true)
     setProgress({ done: 0, total: 1, result: null, phase: 'prepare' })
     try {
@@ -232,12 +271,21 @@ export function DressPage({
         collections: [detail.summary],
         dressMode: mode
       })
-      if (report.failed === 0) {
+      if (report.failed === 0 && report.ok + report.skipped > 0) {
         toast.success(
           `下载完成：成功 ${report.ok}，跳过 ${report.skipped}（耗时 ${(report.elapsedMs / 1000).toFixed(1)}s）`
         )
         setDetailDownloaded(true)
         setDownloadedKeys((prev) => new Set(prev).add(detail.summary.key))
+        setSelectedKeys((prev) => {
+          if (!prev.has(detail.summary.key)) return prev
+          const next = new Set(prev)
+          next.delete(detail.summary.key)
+          return next
+        })
+        queue.removeByKeys([collectionQueueKey(detail.summary)])
+      } else if (report.failed === 0) {
+        toast.info('当前模式下没有可下载的收藏集素材')
       } else {
         toast.warning(`部分失败：成功 ${report.ok}，跳过 ${report.skipped}，失败 ${report.failed}`)
       }
@@ -245,6 +293,37 @@ export function DressPage({
       toast.error(errorMessage(err, '下载收藏集失败'))
     } finally {
       setDownloading(false)
+    }
+  }
+
+  const handleOpenDetailFolder = async (): Promise<void> => {
+    if (!detail) return
+    try {
+      await window.api.openDownloadedDir({
+        kind: 'coll',
+        name: detail.summary.name,
+        altName: detail.collection.name
+      })
+    } catch (err) {
+      toast.error(errorMessage(err, '打开文件夹失败'))
+      // 若本地文件夹已被手动删除，同步回未下载状态以便重新下载
+      void window.api
+        .checkDownloaded([
+          { kind: 'coll', name: detail.summary.name, altName: detail.collection.name }
+        ])
+        .then(([exists]) => {
+          const isDone = Boolean(exists)
+          setDetailDownloaded(isDone)
+          setDownloadedKeys((prev) => {
+            const has = prev.has(detail.summary.key)
+            if (has === isDone) return prev
+            const next = new Set(prev)
+            if (isDone) next.add(detail.summary.key)
+            else next.delete(detail.summary.key)
+            return next
+          })
+        })
+        .catch(() => undefined)
     }
   }
 
@@ -407,7 +486,7 @@ export function DressPage({
                         checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/75'
                       )}
                     >
-                      {item.isCollection && (
+                      {item.isCollection && !isDone && (
                         <div
                           onClick={(e) => e.stopPropagation()}
                           className={cn(
@@ -615,64 +694,81 @@ export function DressPage({
                   </div>
                 </div>
 
-                {/* 右侧收拢后的操作组：加入队列 + 拆分下载按钮 + 打开目录 */}
+                {/* 右侧操作区：未下载显示队列与下载按钮，已下载平滑切换为打开对应文件夹 */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={detailInQueue || downloading}
-                    onClick={() => {
-                      const added = queue.addCollection(detail.summary, {
-                        imageCount: imageItems.length,
-                        videoCount: videoItems.length
-                      })
-                      if (added) toast.success(`已将「${detail.summary.name}」加入下载队列`)
-                    }}
-                  >
-                    {detailInQueue ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
-                    {detailInQueue ? '已在队列' : '加入队列'}
-                  </Button>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {detailDownloaded ? (
+                      <motion.div
+                        key="dress-downloaded"
+                        initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                        transition={{ duration: 0.15, ease: EASE_OUT }}
+                        className="flex items-center gap-2"
+                      >
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          title="打开该收藏集所在文件夹"
+                          onClick={() => void handleOpenDetailFolder()}
+                        >
+                          <FolderOpen className="size-3.5" />
+                          打开文件夹
+                        </Button>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="dress-download"
+                        initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                        transition={{ duration: 0.15, ease: EASE_OUT }}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          disabled={detailInQueue || downloading}
+                          onClick={() => {
+                            const added = queue.addCollection(detail.summary, {
+                              imageCount: imageItems.length,
+                              videoCount: videoItems.length
+                            })
+                            if (added) toast.success(`已将「${detail.summary.name}」加入下载队列`)
+                          }}
+                        >
+                          {detailInQueue ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+                          {detailInQueue ? '已在队列' : '加入队列'}
+                        </Button>
 
-                  <SplitButton
-                    label="全部下载"
-                    icon={<Download className="size-3.5" />}
-                    loading={downloading}
-                    disabled={imageItems.length === 0 && videoItems.length === 0}
-                    onPrimaryClick={() => void handleDownloadDetail('both')}
-                    options={[
-                      {
-                        key: 'image',
-                        label: '仅下载静态图片',
-                        description: `${imageItems.length} 张卡片`,
-                        icon: <ImageIcon className="size-3.5" />,
-                        disabled: imageItems.length === 0,
-                        onSelect: () => void handleDownloadDetail('image')
-                      },
-                      {
-                        key: 'video',
-                        label: '仅下载动态视频',
-                        description: `${videoItems.length} 个视频`,
-                        icon: <Film className="size-3.5" />,
-                        disabled: videoItems.length === 0,
-                        onSelect: () => void handleDownloadDetail('video')
-                      }
-                    ]}
-                  />
-
-                  {detailDownloaded && downloadDir && (
-                    <Button
-                      size="icon"
-                      variant="secondary"
-                      title="打开下载目录"
-                      onClick={() =>
-                        void window.api
-                          .openPath(downloadDir)
-                          .catch((err) => toast.error(errorMessage(err, '打开目录失败')))
-                      }
-                    >
-                      <FolderOpen className="size-3.5" />
-                    </Button>
-                  )}
+                        <SplitButton
+                          label="全部下载"
+                          icon={<Download className="size-3.5" />}
+                          loading={downloading}
+                          disabled={imageItems.length === 0 && videoItems.length === 0}
+                          onPrimaryClick={() => void handleDownloadDetail('both')}
+                          options={[
+                            {
+                              key: 'image',
+                              label: '仅下载静态图片',
+                              description: `${imageItems.length} 张卡片`,
+                              icon: <ImageIcon className="size-3.5" />,
+                              disabled: imageItems.length === 0,
+                              onSelect: () => void handleDownloadDetail('image')
+                            },
+                            {
+                              key: 'video',
+                              label: '仅下载动态视频',
+                              description: `${videoItems.length} 个视频`,
+                              icon: <Film className="size-3.5" />,
+                              disabled: videoItems.length === 0,
+                              onSelect: () => void handleDownloadDetail('video')
+                            }
+                          ]}
+                        />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
 

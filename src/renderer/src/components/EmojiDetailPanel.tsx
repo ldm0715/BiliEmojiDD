@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Check, Download, FolderOpen, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DownloadProgressEvent, EmotePackage } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
+import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
 import { Button } from '@/components/ui/button'
@@ -14,11 +16,13 @@ import { errorMessage } from '@/lib/format'
 
 interface EmojiDetailPanelProps {
   pkg: EmotePackage
+  active?: boolean
   downloadDir?: string
   queue: DownloadQueueActions
   density: GridDensity
   onDensityChange: (next: GridDensity) => void
-  onDownloaded?: (pkgId: number) => void
+  initialDownloaded?: boolean
+  onDownloadedChange?: (pkgId: number, downloaded: boolean) => void
   onBack?: () => void
   onClose?: () => void
 }
@@ -29,34 +33,58 @@ interface EmojiDetailPanelProps {
  */
 export function EmojiDetailPanel({
   pkg,
+  active = true,
   downloadDir,
   queue,
   density,
   onDensityChange,
-  onDownloaded,
+  initialDownloaded,
+  onDownloadedChange,
   onBack,
   onClose
 }: EmojiDetailPanelProps) {
   const hasRealGif = pkg.emote.some((em) => Boolean(em.gifUrl))
   const [downloadGif, setDownloadGif] = useState<boolean>(hasRealGif)
-  const [downloaded, setDownloaded] = useState(false)
+  const [downloaded, setDownloaded] = useState<boolean | null>(initialDownloaded ?? null)
   const [downloading, setDownloading] = useState(false)
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [emoteFilter, setEmoteFilter] = useState('')
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   const inQueue = queue.contains(packageQueueKey(pkg.id))
+  const initialDownloadedRef = useRef(initialDownloaded)
+  initialDownloadedRef.current = initialDownloaded
+  const onDownloadedChangeRef = useRef(onDownloadedChange)
+  onDownloadedChangeRef.current = onDownloadedChange
 
+  // 切换表情包时重置包内状态并同步初始已下载状态，避免首帧闪烁
   useEffect(() => {
     setDownloadGif(pkg.emote.some((em) => Boolean(em.gifUrl)))
     setProgress(null)
     setEmoteFilter('')
+    setDownloaded(initialDownloadedRef.current ?? null)
     scrollRef.current?.scrollTo({ top: 0 })
+  }, [pkg])
+
+  // 页面切回前台、切换表情包或下载目录变化时实时校验本地文件夹是否存在
+  useEffect(() => {
+    if (!active) return
+    let cancelled = false
     void window.api
       .checkDownloaded([{ kind: 'pkg', id: pkg.id, text: pkg.text }])
-      .then(([exists]) => setDownloaded(Boolean(exists)))
-      .catch(() => setDownloaded(false))
-  }, [pkg])
+      .then(([exists]) => {
+        if (cancelled) return
+        const next = Boolean(exists)
+        setDownloaded(next)
+        onDownloadedChangeRef.current?.(pkg.id, next)
+      })
+      .catch(() => {
+        if (!cancelled) setDownloaded(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [active, pkg.id, pkg.text, downloadDir])
 
   useEffect(() => {
     if (!downloading) return
@@ -66,6 +94,7 @@ export function EmojiDetailPanel({
   }, [downloading])
 
   const handleDownloadNow = useCallback(async () => {
+    if (downloaded) return
     setDownloading(true)
     setProgress({ done: 0, total: Math.max(pkg.emote.length, 1), result: null, phase: 'prepare' })
     try {
@@ -73,12 +102,15 @@ export function EmojiDetailPanel({
         packageIds: [pkg.id],
         gif: hasRealGif ? downloadGif : false
       })
-      if (report.failed === 0) {
+      if (report.failed === 0 && report.ok + report.skipped > 0) {
         toast.success(
           `下载完成：成功 ${report.ok}，跳过 ${report.skipped}（耗时 ${(report.elapsedMs / 1000).toFixed(1)}s）`
         )
         setDownloaded(true)
-        onDownloaded?.(pkg.id)
+        queue.removeByKeys([packageQueueKey(pkg.id)])
+        onDownloadedChange?.(pkg.id, true)
+      } else if (report.failed === 0) {
+        toast.info('该表情包没有可下载的图片文件')
       } else {
         toast.warning(`部分失败：成功 ${report.ok}，跳过 ${report.skipped}，失败 ${report.failed}`)
       }
@@ -87,9 +119,10 @@ export function EmojiDetailPanel({
     } finally {
       setDownloading(false)
     }
-  }, [pkg.id, pkg.emote.length, hasRealGif, downloadGif, onDownloaded])
+  }, [downloaded, pkg.id, pkg.emote.length, hasRealGif, downloadGif, queue, onDownloadedChange])
 
   const handleAddToQueue = (): void => {
+    if (downloaded) return
     const added = queue.addPackage(pkg, hasRealGif ? downloadGif : false)
     if (added) {
       toast.success(`已将「${pkg.text}」加入下载队列`)
@@ -97,11 +130,19 @@ export function EmojiDetailPanel({
   }
 
   const handleOpenFolder = async (): Promise<void> => {
-    if (!downloadDir) return
     try {
-      await window.api.openPath(downloadDir)
+      await window.api.openDownloadedDir({ kind: 'pkg', id: pkg.id, text: pkg.text })
     } catch (err) {
-      toast.error(errorMessage(err, '打开下载目录失败'))
+      toast.error(errorMessage(err, '打开文件夹失败'))
+      // 若本地文件夹已被手动删除，自动同步回未下载状态以便重新下载
+      void window.api
+        .checkDownloaded([{ kind: 'pkg', id: pkg.id, text: pkg.text }])
+        .then(([exists]) => {
+          const next = Boolean(exists)
+          setDownloaded(next)
+          onDownloadedChange?.(pkg.id, next)
+        })
+        .catch(() => undefined)
     }
   }
 
@@ -167,7 +208,7 @@ export function EmojiDetailPanel({
                 <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
                   #{pkg.id}
                 </span>
-                {downloaded && (
+                {downloaded === true && (
                   <Badge variant="success" size="sm">
                     已下载
                   </Badge>
@@ -179,50 +220,73 @@ export function EmojiDetailPanel({
             </div>
           </div>
 
-          {/* 右侧：操作区 */}
+          {/* 右侧：未下载显示下载操作，已下载平滑切换为打开对应文件夹 */}
           <div className="flex flex-wrap items-center gap-2">
-            {hasRealGif && (
-              <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-muted/40 px-2.5 text-xs text-foreground transition-colors hover:bg-muted/70">
-                <Checkbox
-                  checked={downloadGif}
-                  onCheckedChange={setDownloadGif}
-                  disabled={downloading}
-                />
-                <span>下载 GIF</span>
-              </label>
-            )}
+            <AnimatePresence mode="wait" initial={false}>
+              {downloaded === true ? (
+                <motion.div
+                  key="downloaded"
+                  initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                  transition={{ duration: 0.15, ease: EASE_OUT }}
+                  className="flex items-center gap-2"
+                >
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void handleOpenFolder()}
+                    title="打开该表情包所在文件夹"
+                  >
+                    <FolderOpen className="size-3.5" />
+                    打开文件夹
+                  </Button>
+                </motion.div>
+              ) : downloaded === false ? (
+                <motion.div
+                  key="download"
+                  initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                  transition={{ duration: 0.15, ease: EASE_OUT }}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  {hasRealGif && (
+                    <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-muted/40 px-2.5 text-xs text-foreground transition-colors hover:bg-muted/70">
+                      <Checkbox
+                        checked={downloadGif}
+                        onCheckedChange={setDownloadGif}
+                        disabled={downloading}
+                      />
+                      <span>下载 GIF</span>
+                    </label>
+                  )}
 
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={inQueue || downloading}
-              onClick={handleAddToQueue}
-            >
-              {inQueue ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
-              {inQueue ? '已在队列' : '加入队列'}
-            </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={inQueue || downloading}
+                    onClick={handleAddToQueue}
+                  >
+                    {inQueue ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
+                    {inQueue ? '已在队列' : '加入队列'}
+                  </Button>
 
-            <Button
-              size="sm"
-              variant="primary"
-              loading={downloading}
-              disabled={allTiles.length === 0}
-              onClick={() => void handleDownloadNow()}
-            >
-              <Download className="size-3.5" />
-              立即下载
-            </Button>
-
-            {downloaded && downloadDir && (
-              <Button
-                size="icon"
-                variant="secondary"
-                onClick={() => void handleOpenFolder()}
-                title="打开下载目录"
-              >
-                <FolderOpen className="size-3.5" />
-              </Button>
-            )}
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    loading={downloading}
+                    disabled={allTiles.length === 0}
+                    onClick={() => void handleDownloadNow()}
+                  >
+                    <Download className="size-3.5" />
+                    立即下载
+                  </Button>
+                </motion.div>
+              ) : (
+                <div key="checking" className="h-8" />
+              )}
+            </AnimatePresence>
 
             {onClose && (
               <Button

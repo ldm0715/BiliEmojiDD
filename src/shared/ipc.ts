@@ -63,6 +63,7 @@ export const IPC_CHANNELS = {
   // 下载与本地目录检测
   DOWNLOAD_MIXED_BATCH: 'download:mixed-batch',
   DOWNLOAD_CHECK_EXISTS: 'download:check-exists',
+  DOWNLOAD_OPEN_ITEM_DIR: 'download:open-item-dir',
   DOWNLOAD_PROGRESS: 'download:progress',
 
   // 缓存、搜索历史与剪贴板
@@ -131,6 +132,7 @@ export interface ElectronAPI {
   // 下载
   downloadMixedBatch: (req: MixedBatchRequest) => Promise<DownloadBatchReport>
   checkDownloaded: (items: DownloadedCheckItem[], destDir?: string) => Promise<boolean[]>
+  openDownloadedDir: (item: DownloadedCheckItem, destDir?: string) => Promise<void>
   onDownloadProgress: (listener: (event: DownloadProgressEvent) => void) => () => void
 
   // 缓存、搜索历史与剪贴板

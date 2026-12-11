@@ -98,6 +98,29 @@ async function buildConfigSnapshot(services: MainServiceContainer): Promise<Conf
   }
 }
 
+function resolveDownloadedItemDir(base: string, item: DownloadedCheckItem): string | null {
+  if (item.kind === 'pkg' && item.id !== undefined && item.text !== undefined) {
+    const dir = packageDownloadDir(base, { id: item.id, text: item.text })
+    return downloadedExists(dir) ? dir : null
+  }
+  if (item.kind === 'coll') {
+    if (item.name) {
+      const mainDir = collectionDownloadDir(base, item.name)
+      if (downloadedExists(mainDir)) return mainDir
+    }
+    if (item.altName) {
+      const altDir = collectionDownloadDir(base, item.altName)
+      if (downloadedExists(altDir)) return altDir
+    }
+    return null
+  }
+  if (item.kind === 'live' && item.roomId) {
+    const dir = liveDownloadDir(base, { roomId: item.roomId, roomName: item.roomName ?? '' })
+    return downloadedExists(dir) ? dir : null
+  }
+  return null
+}
+
 /**
  * 注册应用全部 IPC 通道（基础窗口控制 + 配置/登录/查询/下载/缓存/剪贴板）
  */
@@ -408,24 +431,22 @@ export function registerAppIpc(
     IPC_CHANNELS.DOWNLOAD_CHECK_EXISTS,
     (items: DownloadedCheckItem[], destDir?: string): boolean[] => {
       const base = destDir?.trim() || config.get().downloadDir
-      return items.map((item) => {
-        if (item.kind === 'pkg' && item.id !== undefined && item.text !== undefined) {
-          return downloadedExists(packageDownloadDir(base, { id: item.id, text: item.text }))
-        }
-        if (item.kind === 'coll') {
-          const hitMain = item.name ? downloadedExists(collectionDownloadDir(base, item.name)) : false
-          const hitAlt = item.altName
-            ? downloadedExists(collectionDownloadDir(base, item.altName))
-            : false
-          return hitMain || hitAlt
-        }
-        if (item.kind === 'live' && item.roomId) {
-          return downloadedExists(
-            liveDownloadDir(base, { roomId: item.roomId, roomName: item.roomName ?? '' })
-          )
-        }
-        return false
-      })
+      return items.map((item) => resolveDownloadedItemDir(base, item) !== null)
+    }
+  )
+
+  handleSafe(
+    IPC_CHANNELS.DOWNLOAD_OPEN_ITEM_DIR,
+    async (item: DownloadedCheckItem, destDir?: string) => {
+      const base = destDir?.trim() || config.get().downloadDir
+      const targetDir = resolveDownloadedItemDir(base, item)
+      if (!targetDir) {
+        throw new Error('目标文件夹不存在，可能已被移动或删除')
+      }
+      const errMsg = await shell.openPath(targetDir)
+      if (errMsg) {
+        throw new Error(`无法打开目录：${errMsg}`)
+      }
     }
   )
 
