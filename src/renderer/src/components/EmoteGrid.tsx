@@ -35,8 +35,12 @@ export function EmoteGrid({ items, emptyText = '暂无表情' }: EmoteGridProps)
     e?.stopPropagation()
     const targetUrl = item.animatedUrl || item.staticUrl
     if (!targetUrl) return
+    const fallbackStaticUrl =
+      item.animatedUrl && item.staticUrl && item.staticUrl !== item.animatedUrl
+        ? item.staticUrl
+        : undefined
     try {
-      const res = await window.api.copyImageToClipboard(targetUrl)
+      const res = await window.api.copyImageToClipboard(targetUrl, fallbackStaticUrl)
       if (res.copied) {
         setCopiedKey(item.key)
         toast.success(res.animated ? `已复制动图「${item.name}」` : `已复制「${item.name}」`)
@@ -60,6 +64,7 @@ export function EmoteGrid({ items, emptyText = '暂无表情' }: EmoteGridProps)
   const lightboxItems: LightboxItem[] = items.map((it) => ({
     name: it.name,
     url: it.animatedUrl || it.staticUrl,
+    staticUrl: it.animatedUrl && it.staticUrl !== it.animatedUrl ? it.staticUrl : undefined,
     isGif: it.isGif
   }))
 

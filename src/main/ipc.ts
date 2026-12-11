@@ -447,8 +447,11 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.HISTORY_CLEAR, (ns: SearchHistoryNamespace) => history.clear(ns))
 
-  handleSafe(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, async (url: string) => {
-    const proxy = await resolveRuntimeProxy(config)
-    return copyImageUrlToClipboard(url, config, cache, proxy)
-  })
+  handleSafe(
+    IPC_CHANNELS.CLIPBOARD_COPY_IMAGE,
+    async (url: string, fallbackStaticUrl?: string) => {
+      const proxy = await resolveRuntimeProxy(config)
+      return copyImageUrlToClipboard(url, config, cache, proxy, fallbackStaticUrl)
+    }
+  )
 }

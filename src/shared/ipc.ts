@@ -140,5 +140,5 @@ export interface ElectronAPI {
   addSearchHistory: (ns: SearchHistoryNamespace, query: string) => Promise<string[]>
   removeSearchHistory: (ns: SearchHistoryNamespace, query: string) => Promise<string[]>
   clearSearchHistory: (ns: SearchHistoryNamespace) => Promise<string[]>
-  copyImageToClipboard: (url: string) => Promise<CopyImageResult>
+  copyImageToClipboard: (url: string, fallbackStaticUrl?: string) => Promise<CopyImageResult>
 }

@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 export interface LightboxItem {
   name: string
   url: string
+  staticUrl?: string
   isGif?: boolean
 }
 
@@ -56,7 +57,7 @@ export function ImageLightbox({
   const handleCopy = async (): Promise<void> => {
     if (!current) return
     try {
-      const res = await window.api.copyImageToClipboard(current.url)
+      const res = await window.api.copyImageToClipboard(current.url, current.staticUrl)
       if (res.copied) {
         setCopied(true)
         toast.success(res.animated ? '已复制动图到剪贴板' : '已复制图片到剪贴板')

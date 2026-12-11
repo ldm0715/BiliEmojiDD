@@ -100,7 +100,8 @@ const api: ElectronAPI = {
   addSearchHistory: (ns, query) => invoke(IPC_CHANNELS.HISTORY_ADD, ns, query),
   removeSearchHistory: (ns, query) => invoke(IPC_CHANNELS.HISTORY_REMOVE, ns, query),
   clearSearchHistory: (ns) => invoke(IPC_CHANNELS.HISTORY_CLEAR, ns),
-  copyImageToClipboard: (url) => invoke(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, url)
+  copyImageToClipboard: (url, fallbackStaticUrl) =>
+    invoke(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, url, fallbackStaticUrl)
 }
 
 contextBridge.exposeInMainWorld('api', api)
