@@ -8,6 +8,7 @@ import { ConfigStore } from './config'
 import { CookieStatusManager, INVALID_TRUST_MS, VALID_TRUST_MS } from './cookieStatus'
 import { DiskCache } from './diskCache'
 import { SearchHistoryStore } from './searchHistory'
+import { WindowStateStore, resolveWindowState } from './windowState'
 import { ValidationError } from './bili'
 
 const tempDirs: string[] = []
@@ -184,5 +185,50 @@ describe('SearchHistoryStore', () => {
 
     reloaded.clear('dress')
     expect(reloaded.list('dress')).toEqual([])
+  })
+})
+
+describe('WindowStateStore', () => {
+  it('persists size/position/maximized and resets off-screen coordinates safely', () => {
+    const dir = makeTempDir()
+    const store = new WindowStateStore(dir)
+    const primary = { x: 0, y: 0, width: 1920, height: 1040 }
+
+    // 首次无文件时回落默认尺寸
+    expect(store.load([primary])).toEqual({
+      width: 1120,
+      height: 740,
+      x: undefined,
+      y: undefined,
+      maximized: false
+    })
+
+    // 正常保存与读取
+    store.save({ width: 1360, height: 860, x: 120, y: 80, maximized: true })
+    expect(store.load([primary])).toEqual({
+      width: 1360,
+      height: 860,
+      x: 120,
+      y: 80,
+      maximized: true
+    })
+
+    // 模拟拔掉副屏后原坐标跑出屏幕外：自动丢弃 x/y 退回主屏居中，尺寸受工作区限制
+    const offscreen = resolveWindowState(
+      { width: 2400, height: 1400, x: 3000, y: 200, maximized: false },
+      [primary]
+    )
+    expect(offscreen).toEqual({
+      width: 1920,
+      height: 1040,
+      x: undefined,
+      y: undefined,
+      maximized: false
+    })
+
+    // 低于最小尺寸会被夹紧回 minWidth/minHeight
+    const tiny = resolveWindowState({ width: 200, height: 100, x: 50, y: 50 }, [primary])
+    expect(tiny.width).toBe(860)
+    expect(tiny.height).toBe(600)
   })
 })
