@@ -1,0 +1,31 @@
+appId: com.gcnanmu.biliemojidd
+productName: BiliEmojiDD
+directories:
+  buildResources: static
+  output: release
+files:
+  - 'out/**/*'
+  - 'static/logo.ico'
+  - 'static/showcase/**/*'
+  - '!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}'
+  - '!**/*.map'
+win:
+  icon: static/logo.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+nsis:
+  artifactName: BiliEmojiDD-Setup-${version}.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: BiliEmojiDD
+zip:
+  artifactName: BiliEmojiDD-${version}-win64.zip

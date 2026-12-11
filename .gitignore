@@ -1,0 +1,25 @@
+# Electron / Node
+node_modules/
+out/
+release/
+dist/
+.vite/
+*.log
+*.tsbuildinfo
+
+# 本地环境变量
+.env
+.env.*
+
+# 本地缓存与切换分支时残留的 Python 忽略目录
+.venv/
+.uv-cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+build/
+screenshots/
+
+# Claude Code 本地配置
+.claude/*
+!.claude/rules/
