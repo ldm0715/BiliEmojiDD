@@ -35,13 +35,11 @@ interface CheckboxOwnProps {
 }
 
 /**
- * Native `<button>` attributes forwarded to the control: `ref`, `aria-*`,
- * `data-*`, `onBlur`, `onFocus` and the rest, so form libraries and error
- * wiring (`aria-describedby`, `aria-invalid`) reach the element.
+ * 转发给 Root <span> 的原生属性（ref、aria-*、data-*、onBlur、onFocus 等）。
  */
 type CheckboxNativeProps = Omit<
-  ComponentPropsWithRef<"button">,
-  keyof CheckboxOwnProps | "children" | "defaultValue" | "onChange" | "type"
+  ComponentPropsWithRef<"span">,
+  keyof CheckboxOwnProps | "children" | "defaultValue" | "onChange"
 >;
 
 export type CheckboxProps = CheckboxOwnProps & CheckboxNativeProps;
@@ -81,7 +79,7 @@ export default function Checkbox({
       aria-labelledby={ariaLabelledBy}
       checked={checked}
       className={cn(
-        "peer state-transition focus-ring size-[15px] shrink-0 cursor-pointer appearance-none rounded-[5px] border border-border bg-card p-0 shadow-xs outline-none hover:border-primary/60 focus-visible:border-primary disabled:cursor-not-allowed disabled:border-border disabled:bg-muted aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-checked:border-primary data-indeterminate:border-primary data-checked:bg-primary data-indeterminate:bg-primary data-unchecked:bg-card data-checked:text-primary-foreground data-indeterminate:text-primary-foreground disabled:data-checked:border-muted-foreground disabled:data-indeterminate:border-muted-foreground disabled:data-checked:bg-muted-foreground disabled:data-indeterminate:bg-muted-foreground dark:data-unchecked:bg-card dark:aria-invalid:ring-destructive/40",
+        "peer state-transition focus-ring inline-flex size-[15px] shrink-0 cursor-pointer items-center justify-center appearance-none rounded-[5px] border border-border bg-card p-0 shadow-xs outline-none hover:border-primary/60 focus-visible:border-primary data-disabled:cursor-not-allowed data-disabled:border-border data-disabled:bg-muted aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-checked:border-primary data-indeterminate:border-primary data-checked:bg-primary data-indeterminate:bg-primary data-unchecked:bg-card data-checked:text-primary-foreground data-indeterminate:text-primary-foreground data-disabled:data-checked:border-muted-foreground data-disabled:data-indeterminate:border-muted-foreground data-disabled:data-checked:bg-muted-foreground data-disabled:data-indeterminate:bg-muted-foreground dark:data-unchecked:bg-card dark:aria-invalid:ring-destructive/40",
         className
       )}
       data-slot="checkbox"
@@ -89,14 +87,14 @@ export default function Checkbox({
       id={id}
       indeterminate={indeterminate}
       name={name}
-      nativeButton
       onCheckedChange={(next) => {
         setInternalChecked(next);
         onCheckedChange?.(next);
       }}
-      // Native props go on the rendered <button>: Base UI types the root as a
-      // span, and merges the render element's props and ref into it.
-      render={<button type="button" {...props} />}
+      // Base UI 默认将 Root 渲染为 <span> 并在其后挂载隐藏的 <input type="checkbox">。
+      // 不要传 nativeButton + <button>：否则被原生 <label> 包裹时，点击 <label> 文本会触发
+      // <button> 与隐藏 <input> 的双重激活导致状态无法切换。
+      {...props}
       required={required}
       value={value}
     >

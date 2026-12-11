@@ -456,6 +456,81 @@ describe('Downloader & downloadMixedBatch', () => {
     await mock.close()
   })
 
+  it('respects per-package gif preference in packageGifMap during mixed batch download', async () => {
+    const dir = makeTempDir()
+    const mock = new MockAgent()
+    mock.disableNetConnect()
+
+    const api = mock.get('https://api.bilibili.com')
+    api
+      .intercept({ path: '/x/emote/package?business=REPLY&ids=20', method: 'GET' })
+      .reply(200, {
+        code: 0,
+        data: {
+          packages: [
+            {
+              id: 20,
+              text: '动图包A',
+              emote: [
+                {
+                  id: 1,
+                  text: '跳跳',
+                  url: 'https://cdn.example.com/a.png',
+                  gif_url: 'https://cdn.example.com/a.gif'
+                }
+              ]
+            }
+          ]
+        }
+      })
+    api
+      .intercept({ path: '/x/emote/package?business=REPLY&ids=21', method: 'GET' })
+      .reply(200, {
+        code: 0,
+        data: {
+          packages: [
+            {
+              id: 21,
+              text: '动图包B',
+              emote: [
+                {
+                  id: 2,
+                  text: '跑跑',
+                  url: 'https://cdn.example.com/b.png',
+                  gif_url: 'https://cdn.example.com/b.gif'
+                }
+              ]
+            }
+          ]
+        }
+      })
+
+    const cdn = mock.get('https://cdn.example.com')
+    cdn.intercept({ path: '/a.png', method: 'GET' }).reply(200, PNG_BYTES)
+    cdn.intercept({ path: '/b.gif', method: 'GET' }).reply(200, GIF_BYTES)
+
+    const report = await downloadMixedBatch(
+      {
+        packageIds: [20, 21],
+        packageGifMap: { 20: false, 21: true }
+      },
+      {
+        destDir: dir,
+        maxWorkers: 2,
+        dispatcher: mock
+      }
+    )
+
+    expect(report.ok).toBe(2)
+    expect(report.failed).toBe(0)
+    expect(report.results.map((r) => r.url).sort()).toEqual([
+      'https://cdn.example.com/a.png',
+      'https://cdn.example.com/b.gif'
+    ])
+
+    await mock.close()
+  })
+
   it('supports fetchCertainLottery directly via shared BiliClient', async () => {
     const mock = new MockAgent()
     mock.disableNetConnect()

@@ -38,6 +38,7 @@ export interface BatchDownloadOptions {
 
 export interface MixedBatchInput {
   packageIds?: number[]
+  packageGifMap?: Record<number, boolean>
   collections?: DressCollectionSummary[]
   livePacks?: LiveEmotePack[]
 }
@@ -156,7 +157,7 @@ export async function downloadMixedBatch(
       opts.onProgress?.({ done: prepared, total: prepareTotal, result: null, phase: 'prepare' })
       try {
         const pkg = await fetchCertainEmoji(id, { client: apiClient })
-        const useGif = opts.gif ?? pkg.hasGif
+        const useGif = input.packageGifMap?.[id] ?? opts.gif ?? pkg.hasGif
         const folder = packageDownloadDir(opts.destDir, pkg)
         folderOwners.set(resolve(folder), ownerKey)
 

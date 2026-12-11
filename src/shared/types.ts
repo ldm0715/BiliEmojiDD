@@ -230,6 +230,8 @@ export interface DownloadBatchReport {
 
 export interface MixedBatchRequest {
   packageIds?: number[]
+  /** 按包 ID 覆盖是否下载 GIF；未指定的包回退到 gif 字段，再回退到包自身 hasGif */
+  packageGifMap?: Record<number, boolean>
   collections?: DressCollectionSummary[]
   livePacks?: LiveEmotePack[]
   destDir?: string

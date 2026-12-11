@@ -18,9 +18,11 @@ import { cn } from '@/lib/utils'
 
 function KeepAlivePane({
   active,
+  scrollable = true,
   children
 }: {
   active: boolean
+  scrollable?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -29,7 +31,11 @@ function KeepAlivePane({
       initial={false}
       animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 4 }}
       transition={{ duration: 0.16, ease: 'easeOut' }}
-      className={cn('h-full overflow-y-auto', active ? 'block' : 'hidden')}
+      className={cn(
+        'h-full',
+        scrollable ? 'overflow-y-auto' : 'overflow-hidden',
+        active ? 'block' : 'hidden'
+      )}
     >
       {children}
     </motion.div>
@@ -146,7 +152,7 @@ export function App() {
           )}
 
           {visitedPages.has('emoji') && (
-            <KeepAlivePane active={page === 'emoji'}>
+            <KeepAlivePane active={page === 'emoji'} scrollable={false}>
               <EmojiPage
                 snapshot={configSnapshot}
                 queue={queue}
@@ -156,7 +162,7 @@ export function App() {
           )}
 
           {visitedPages.has('dress') && (
-            <KeepAlivePane active={page === 'dress'}>
+            <KeepAlivePane active={page === 'dress'} scrollable={false}>
               <DressPage
                 active={page === 'dress'}
                 snapshot={configSnapshot}

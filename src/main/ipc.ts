@@ -382,6 +382,7 @@ export function registerAppIpc(
     return downloadMixedBatch(
       {
         packageIds: req.packageIds,
+        packageGifMap: req.packageGifMap,
         collections: req.collections,
         livePacks: req.livePacks
       },

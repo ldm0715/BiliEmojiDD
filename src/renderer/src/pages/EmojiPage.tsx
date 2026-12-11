@@ -78,6 +78,8 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
   const [detailPkg, setDetailPkg] = useState<EmotePackage | null>(null)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const loadedCookieRef = useRef<string>('')
+  const listScrollRef = useRef<HTMLDivElement | null>(null)
+  const detailScrollRef = useRef<HTMLDivElement | null>(null)
 
   // ---- Tab 2: 按 ID 查询 ----
   const [idQuery, setIdQuery] = useState('')
@@ -189,6 +191,18 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
       setLoadingDetail(false)
     }
   }
+
+  // 进入或切换表情包详情时独立滚动容器回到顶部
+  useEffect(() => {
+    if (detailPkg) {
+      detailScrollRef.current?.scrollTo({ top: 0 })
+    }
+  }, [detailPkg?.id])
+
+  const handlePageChange = useCallback((nextPage: number) => {
+    setPage(nextPage)
+    listScrollRef.current?.scrollTo({ top: 0 })
+  }, [])
 
   const toggleSelectId = (id: number, checked: boolean): void => {
     setSelectedIds((prev) => {
@@ -307,44 +321,45 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
   }, [livePack])
 
   const liveInQueue = livePack ? queue.contains(liveQueueKey(livePack.roomId)) : false
+  const showingAllDetail = tab === 'all' && Boolean(detailPkg)
 
   return (
-    <div className="page-container max-w-[1240px]">
-      <PageHeader
-        eyebrow="Emoji Library"
-        icon={<Smile className="size-5" />}
-        title="表情包"
-        actions={
-          hasCookie ? (
-            <Badge variant="success" size="md">
-              已连接 B 站账号
-            </Badge>
-          ) : (
-            <Badge variant="warning" size="md">
-              未登录 · 部分功能受限
-            </Badge>
-          )
-        }
-      />
+    <div className="relative h-full overflow-hidden">
+      {/* 列表与 Tab 主视图：独立滚动容器，进入详情时隐藏以保留当前滚动位置 */}
+      <div
+        ref={listScrollRef}
+        aria-hidden={showingAllDetail}
+        className={cn('h-full overflow-y-auto', showingAllDetail ? 'hidden' : 'block')}
+      >
+        <div className="page-container max-w-[1240px]">
+          <PageHeader
+            eyebrow="Emoji Library"
+            icon={<Smile className="size-5" />}
+            title="表情包"
+            actions={
+              hasCookie ? (
+                <Badge variant="success" size="md">
+                  已连接 B 站账号
+                </Badge>
+              ) : (
+                <Badge variant="warning" size="md">
+                  未登录 · 部分功能受限
+                </Badge>
+              )
+            }
+          />
 
-      <TabsRoot value={tab} onValueChange={(v) => setTab(v as EmojiTab)}>
-        <TabsList variant="pill" className="mb-1">
-          <TabsTab value="all">全部表情包</TabsTab>
-          <TabsTab value="id">按 ID 查询</TabsTab>
-          <TabsTab value="live">直播间表情</TabsTab>
-          <TabsIndicator />
-        </TabsList>
+          <TabsRoot value={tab} onValueChange={(v) => setTab(v as EmojiTab)}>
+            <TabsList variant="pill" className="mb-1">
+              <TabsTab value="all">全部表情包</TabsTab>
+              <TabsTab value="id">按 ID 查询</TabsTab>
+              <TabsTab value="live">直播间表情</TabsTab>
+              <TabsIndicator />
+            </TabsList>
 
-        {/* Tab 1: 全部表情包 */}
-        <TabsPanel value="all" keepMounted className="space-y-4">
-          {detailPkg ? (
-            <EmojiDetailPanel
-              pkg={detailPkg}
-              downloadDir={downloadDir}
-              queue={queue}
-              onBack={() => setDetailPkg(null)}
-            />
-          ) : !hasCookie ? (
+            {/* Tab 1: 全部表情包 */}
+            <TabsPanel value="all" keepMounted className="space-y-4">
+              {!hasCookie ? (
             <EmptyState
               icon={<Sparkles className="size-6" />}
               title="需要登录 B 站账号才能拉取「全部表情包」"
@@ -533,7 +548,7 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
                     page={currentPage}
                     totalPages={totalPages}
                     totalItems={filteredPackages.length}
-                    onPageChange={setPage}
+                    onPageChange={handlePageChange}
                   />
                 </>
               )}
@@ -727,6 +742,22 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
           )}
         </TabsPanel>
       </TabsRoot>
+        </div>
+      </div>
+
+      {/* 表情包详情视图：使用独立滚动容器，每次进入都在顶部，与列表滚动条互不干扰 */}
+      {showingAllDetail && detailPkg && (
+        <div ref={detailScrollRef} className="h-full overflow-y-auto">
+          <div className="page-container max-w-[1240px]">
+            <EmojiDetailPanel
+              pkg={detailPkg}
+              downloadDir={downloadDir}
+              queue={queue}
+              onBack={() => setDetailPkg(null)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

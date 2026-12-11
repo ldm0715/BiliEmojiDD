@@ -238,11 +238,16 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
     if (targetItems.length === 0) return
 
     const packageIds: number[] = []
+    const packageGifMap: Record<number, boolean> = {}
     const collections = []
     const livePacks = []
     for (const item of targetItems) {
-      if (item.kind === 'pkg') packageIds.push(item.pkg.id)
-      else if (item.kind === 'coll') collections.push(item.summary)
+      if (item.kind === 'pkg') {
+        packageIds.push(item.pkg.id)
+        if (item.gif !== undefined) {
+          packageGifMap[item.pkg.id] = item.gif
+        }
+      } else if (item.kind === 'coll') collections.push(item.summary)
       else livePacks.push(item.pack)
     }
 
@@ -251,6 +256,7 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
     try {
       const report = await window.api.downloadMixedBatch({
         packageIds,
+        packageGifMap: Object.keys(packageGifMap).length > 0 ? packageGifMap : undefined,
         collections,
         livePacks,
         dressMode
