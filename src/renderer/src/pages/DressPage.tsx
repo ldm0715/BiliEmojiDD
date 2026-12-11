@@ -710,7 +710,13 @@ export function DressPage({
             </div>
 
             {/* 详情独立滚动区：静态卡片与动态视频切换带平滑过渡 */}
-            <div ref={detailScrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div
+              ref={detailScrollRef}
+              className={cn(
+                'min-h-0 flex-1 overflow-y-auto p-4',
+                detailTab === 'video' && 'lg:overflow-hidden'
+              )}
+            >
               <AnimatePresence mode="wait" initial={false}>
                 {detailTab === 'image' ? (
                   <motion.div
@@ -770,12 +776,12 @@ export function DressPage({
                     {videoItems.length === 0 ? (
                       <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
                     ) : (
-                <div className="grid h-full min-h-[380px] grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+                <div className="grid h-full grid-cols-1 grid-rows-[minmax(320px,1fr)_minmax(160px,35%)] gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[minmax(0,1fr)]">
                   {/* 左侧主播放器 */}
-                  <div className="flex min-h-0 flex-col items-center justify-center rounded-2xl border border-border/75 bg-neutral-950 p-3">
+                  <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-neutral-950 p-3">
                     <div
                       key={currentVideo?.videoUrl ?? 'empty'}
-                      className="grid-enter relative flex aspect-[3/4] max-h-[62vh] w-full max-w-[46vh] items-center justify-center"
+                      className="grid-enter relative min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-black"
                     >
                       {currentVideo && (
                         <video
@@ -792,12 +798,12 @@ export function DressPage({
                           onError={() => {
                             toast.error('视频流加载失败，可能受网络或代理影响')
                           }}
-                          className="size-full rounded-xl bg-black object-contain"
+                          className="absolute inset-0 size-full object-contain"
                         />
                       )}
                     </div>
                     {currentVideo && (
-                      <div className="mt-2.5 flex w-full items-center justify-between gap-2 px-1 text-xs text-white/85">
+                      <div className="mt-2.5 flex shrink-0 items-center justify-between gap-2 px-1 text-xs text-white/85">
                         <span className="truncate font-medium">{currentVideo.name}</span>
                         <span className="shrink-0 text-white/50 tabular-nums">
                           {activeVideoIdx + 1} / {videoItems.length}
