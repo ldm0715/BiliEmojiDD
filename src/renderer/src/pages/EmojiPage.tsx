@@ -24,7 +24,7 @@ import type {
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
-import { EASE_OUT, spring } from '@/components/smoothui/lib/animation'
+import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
 import { EmojiDetailPanel } from '@/components/EmojiDetailPanel'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
@@ -114,6 +114,7 @@ export function EmojiPage({
   const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null)
   const loadedCookieRef = useRef<string>('')
   const listScrollRef = useRef<HTMLDivElement | null>(null)
+  const detailOpenPageRef = useRef<number | null>(null)
 
   // ---- Tab 2: 按 ID 查询 ----
   const [idQuery, setIdQuery] = useState('')
@@ -331,6 +332,7 @@ export function EmojiPage({
   }, [])
 
   const handleOpenPackageDetail = async (pkg: EmotePackage): Promise<void> => {
+    const openingFromGrid = detailPkg === null
     setLoadingDetailId(pkg.id)
     try {
       const full = await window.api.getCertainEmoji(pkg.id)
@@ -338,6 +340,9 @@ export function EmojiPage({
         .checkDownloaded([{ kind: 'pkg', id: full.id, text: full.text }])
         .catch(() => [downloadedSet.has(pkg.id)])
       handlePkgDownloadedChange(full.id, Boolean(exists))
+      if (openingFromGrid) {
+        detailOpenPageRef.current = currentPage
+      }
       setDetailPkg(full)
     } catch (err) {
       toast.error(errorMessage(err, `读取表情包 ${pkg.id} 详情失败`))
@@ -825,21 +830,27 @@ export function EmojiPage({
                   />
                 </div>
 
-                {/* 独立覆盖式分栏详情层：进出全程纯 GPU 合成，不挤压底层网格 */}
+                {/* 独立覆盖式分栏详情层：进出严格对称（原位浮起展开 / 原路收合回网格） */}
                 <AnimatePresence>
                   {showingSplitDetail && detailPkg && (
                     <motion.div
                       key="emoji-split-overlay"
-                      initial={{ opacity: 0, x: 24 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 24 }}
+                      initial={{ opacity: 0, y: 10, scale: 0.985 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 10, scale: 0.985 }}
                       transition={{ duration: 0.18, ease: EASE_OUT }}
                       className="absolute inset-0 z-10 flex overflow-hidden bg-background"
                     >
                       {/* 左侧宽屏快速切换栏 */}
                       <div className="hidden w-[256px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
                         <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-                          <div key={`sidebar-page-${currentPage}`} className="grid-enter flex flex-col gap-1">
+                          <div
+                            key={`sidebar-page-${currentPage}`}
+                            className={cn(
+                              detailOpenPageRef.current !== currentPage && 'grid-enter',
+                              'flex flex-col gap-1'
+                            )}
+                          >
                             {pageItems.map((pkg) => {
                               const isCurrent = detailPkg.id === pkg.id
                               const isDone = downloadedSet.has(pkg.id)
@@ -964,10 +975,10 @@ export function EmojiPage({
               ) : queriedPkg ? (
                 <motion.div
                   key={`id-pkg-${queriedPkg.id}`}
-                  initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                  initial={{ opacity: 0, y: 10, scale: 0.985 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={spring.moderate}
+                  exit={{ opacity: 0, y: 10, scale: 0.985 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT }}
                   className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
                   <EmojiDetailPanel
@@ -1031,10 +1042,10 @@ export function EmojiPage({
               ) : livePack ? (
                 <motion.div
                   key={`live-pack-${livePack.roomId}`}
-                  initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                  initial={{ opacity: 0, y: 10, scale: 0.985 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={spring.moderate}
+                  exit={{ opacity: 0, y: 10, scale: 0.985 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT }}
                   className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
                   {/* 固定直播间详情控制条：与表情包详情页保持一致 */}

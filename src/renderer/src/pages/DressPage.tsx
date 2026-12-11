@@ -85,6 +85,8 @@ export function DressPage({
   const [activeVideoIdx, setActiveVideoIdx] = useState(0)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
+  const detailOpenKeyRef = useRef<string | null>(null)
+  const detailOpenDensityRef = useRef<GridDensity>(density)
 
   const downloadDir = snapshot?.config.downloadDir
 
@@ -209,6 +211,7 @@ export function DressPage({
       toast.info('普通装扮不包含可下载的收藏集卡片，请选择带「收藏集」标识的项目')
       return
     }
+    const openingFromGrid = detail === null
     setLoadingDetailKey(summary.key)
     try {
       const collection = await window.api.getDressDetail(summary.dlcActId, summary.dlcLotteryId)
@@ -216,6 +219,10 @@ export function DressPage({
         .checkDownloaded([{ kind: 'coll', name: summary.name, altName: collection.name }])
         .catch(() => [false])
       const isDone = Boolean(exists)
+      if (openingFromGrid) {
+        detailOpenKeyRef.current = summary.key
+        detailOpenDensityRef.current = density
+      }
       setDetailDownloaded(isDone)
       setDetail({ summary, collection })
       setDetailTab('image')
@@ -570,14 +577,14 @@ export function DressPage({
           </div>
         </div>
 
-        {/* 独立覆盖式分栏详情层：进出全程纯 GPU 合成，不挤压底层网格 */}
+        {/* 独立覆盖式分栏详情层：进出严格对称（原位浮起展开 / 原路收合回网格） */}
         <AnimatePresence>
           {detail && (
             <motion.div
               key="dress-split-overlay"
-              initial={{ opacity: 0, x: 24 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 24 }}
+              initial={{ opacity: 0, y: 10, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.985 }}
               transition={{ duration: 0.18, ease: EASE_OUT }}
               className="absolute inset-0 z-10 flex overflow-hidden bg-background"
             >
@@ -644,7 +651,10 @@ export function DressPage({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div
                       key={`dress-head-${detail.summary.key}`}
-                      className="grid-enter flex min-w-0 items-center gap-2.5"
+                      className={cn(
+                        detailOpenKeyRef.current !== detail.summary.key && 'grid-enter',
+                        'flex min-w-0 items-center gap-2.5'
+                      )}
                     >
                   <Button
                     size="xs"
@@ -827,7 +837,11 @@ export function DressPage({
                     ) : (
                       <div
                         key={`dress-imgs-${detail.summary.key}-${density}`}
-                        className={cn('grid-enter grid', CARD_GRID_CLASS[density])}
+                        className={cn(
+                          detailOpenDensityRef.current !== density && 'grid-enter',
+                          'grid',
+                          CARD_GRID_CLASS[density]
+                        )}
                       >
                         {imageItems.map((item, idx) => (
                           <button

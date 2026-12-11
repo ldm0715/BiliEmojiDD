@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, ImageOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
@@ -77,12 +77,18 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
   }))
 
   const listSignature = `${density}-${items.length}-${items[0]?.key ?? ''}`
+  // 首次挂载由外层详情容器承接进场动效，避免双重位移；切包/筛选/切密度时再启用 grid-enter
+  const initialSigRef = useRef(listSignature)
+  const shouldAnimateGridRef = useRef(false)
+  if (listSignature !== initialSigRef.current) {
+    shouldAnimateGridRef.current = true
+  }
 
   return (
     <>
       <div
         key={listSignature}
-        className={cn('grid-enter grid', GRID_CLASS[density])}
+        className={cn(shouldAnimateGridRef.current && 'grid-enter', 'grid', GRID_CLASS[density])}
       >
         {items.map((item, idx) => {
           const isHovering = hoveredKey === item.key
