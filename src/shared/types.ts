@@ -34,6 +34,8 @@ export interface AppConfig {
   cookieCheckedHash: string
   cookieCheckedState: PersistedCookieCheckState
   autoCheckUpdate: boolean
+  /** 关闭窗口时是否弹出确认框；false 表示直接退出 */
+  confirmOnClose: boolean
 }
 
 export type AppConfigPatch = Partial<
@@ -46,6 +48,7 @@ export type AppConfigPatch = Partial<
     | 'proxyMode'
     | 'proxyUrl'
     | 'autoCheckUpdate'
+    | 'confirmOnClose'
   >
 >
 

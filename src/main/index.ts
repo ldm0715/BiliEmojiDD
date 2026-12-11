@@ -16,6 +16,12 @@ import {
 
 let mainWindow: BrowserWindow | null = null
 
+// 关闭流程状态：force 表示本次关闭跳过确认；pending 表示确认框已弹出，避免重复触发
+const closeFlow = {
+  force: false,
+  pending: false
+}
+
 function resolveAppIcon(): string | undefined {
   const candidates = [
     join(app.getAppPath(), 'static', 'logo.ico'),
@@ -25,6 +31,9 @@ function resolveAppIcon(): string | undefined {
 }
 
 function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): BrowserWindow {
+  closeFlow.force = false
+  closeFlow.pending = false
+
   const theme = config.get().theme
   const useDark =
     theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
@@ -43,7 +52,7 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
     frame: false,
     autoHideMenuBar: true,
     icon: resolveAppIcon(),
-    backgroundColor: useDark ? '#0a0a0a' : '#ffffff',
+    backgroundColor: useDark ? '#0d0e12' : '#f7f7f9',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -116,8 +125,21 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
     persistWindowState()
   })
 
-  win.on('close', () => {
+  win.on('close', (event) => {
     persistWindowState()
+
+    if (closeFlow.force || !config.get().confirmOnClose) return
+
+    event.preventDefault()
+    if (closeFlow.pending || win.webContents.isDestroyed()) return
+    closeFlow.pending = true
+    win.webContents.send(IPC_CHANNELS.WINDOW_CLOSE_REQUESTED)
+  })
+
+  // 渲染进程崩溃时不再阻塞关闭流程
+  win.webContents.on('render-process-gone', () => {
+    closeFlow.force = true
+    closeFlow.pending = false
   })
 
   // 禁止在应用窗口内直接打开外部链接，统一交给系统浏览器
@@ -138,6 +160,11 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
 }
 
 const singleInstanceLock = app.requestSingleInstanceLock()
+
+// 系统退出或应用主动退出时跳过关闭确认
+app.on('before-quit', () => {
+  closeFlow.force = true
+})
 
 if (!singleInstanceLock) {
   app.quit()
@@ -181,7 +208,20 @@ if (!singleInstanceLock) {
     // 启动时同步代理模式到渲染进程默认 Session（默认 off = 直连）
     void syncSessionProxy(config)
 
-    registerAppIpc(() => mainWindow, { config, cache, cookieStatus, history })
+    registerAppIpc(
+      () => mainWindow,
+      { config, cache, cookieStatus, history },
+      {
+        forceClose: () => {
+          closeFlow.force = true
+          closeFlow.pending = false
+          mainWindow?.close()
+        },
+        cancelClose: () => {
+          closeFlow.pending = false
+        }
+      }
+    )
     mainWindow = createWindow(config, windowStateStore)
 
     app.on('activate', () => {

@@ -70,7 +70,7 @@ export interface AlertDialogProps {
 const STAGGER_DELAY = 0.06;
 
 const PANEL_CLASS =
-  "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-background p-6 shadow-lg sm:max-w-lg";
+  "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-3xl border border-border bg-card p-6 shadow-float sm:max-w-lg";
 
 const ACTION_CLASS =
   "inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
@@ -112,7 +112,7 @@ export const DialogTitle = ({
   ...props
 }: ComponentProps<typeof DialogPrimitive.Title>) => (
   <DialogPrimitive.Title
-    className={cn("font-semibold text-lg leading-none", className)}
+    className={cn("font-semibold text-lg leading-tight tracking-tight", className)}
     data-slot="dialog-title"
     {...props}
   />
@@ -260,7 +260,7 @@ const AnimatedCloseButton = ({
 }) => (
   <DialogPrimitive.Close
     aria-label="Close dialog"
-    className="absolute top-4 right-4 cursor-pointer rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"
+    className="absolute top-4 right-4 cursor-pointer rounded-lg p-1 text-muted-foreground opacity-80 ring-offset-background transition-all hover:bg-muted hover:text-foreground hover:opacity-100 focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"
     render={
       <motion.button
         transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
@@ -375,7 +375,7 @@ export default function Dialog({
         {isOpen ? (
           <DialogPrimitive.Portal keepMounted>
             <DialogPrimitive.Backdrop
-              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+              className="fixed inset-0 z-50 bg-black/45 backdrop-blur-md"
               data-slot="dialog-overlay"
               render={
                 <motion.div
@@ -488,7 +488,7 @@ export function AlertDialog({
         {isOpen ? (
           <AlertDialogPrimitive.Portal keepMounted>
             <AlertDialogPrimitive.Backdrop
-              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
+              className="fixed inset-0 z-50 bg-black/45 backdrop-blur-md"
               data-slot="alert-dialog-overlay"
               render={
                 <motion.div

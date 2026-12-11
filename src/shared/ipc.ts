@@ -26,6 +26,9 @@ export const IPC_CHANNELS = {
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
   WINDOW_CLOSE: 'window:close',
+  WINDOW_CLOSE_REQUESTED: 'window:close-requested',
+  WINDOW_FORCE_CLOSE: 'window:force-close',
+  WINDOW_CLOSE_CANCELLED: 'window:close-cancelled',
   WINDOW_IS_MAXIMIZED: 'window:is-maximized',
   WINDOW_MAXIMIZED_CHANGED: 'window:maximized-changed',
   SHELL_OPEN_EXTERNAL: 'shell:open-external',
@@ -78,6 +81,9 @@ export interface ElectronAPI {
   windowMinimize: () => Promise<void>
   windowToggleMaximize: () => Promise<boolean>
   windowClose: () => Promise<void>
+  windowForceClose: () => Promise<void>
+  windowCancelClose: () => Promise<void>
+  onWindowCloseRequested: (listener: () => void) => () => void
   windowIsMaximized: () => Promise<boolean>
   onWindowMaximizedChange: (listener: (maximized: boolean) => void) => () => void
   openExternal: (url: string) => Promise<void>

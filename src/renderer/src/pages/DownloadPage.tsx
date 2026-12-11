@@ -5,7 +5,10 @@ import type { ConfigSnapshot, DownloadProgressEvent, DressDownloadMode } from '@
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
 import Progress from '@/components/smoothui/progress'
-import SmoothButton from '@/components/smoothui/smooth-button'
+import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/page-header'
+import { Segmented } from '@/components/ui/segmented'
+import { EmptyState, Surface } from '@/components/ui/surface'
 import {
   queueItemCover,
   queueItemKindLabel,
@@ -284,88 +287,85 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
   const downloadCount = selectedVisibleCount > 0 ? selectedVisibleCount : visibleItems.length
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-5 pb-8">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">下载队列</h1>
-        <p className="text-sm text-muted-foreground">
-          会话级批量下载队列；全部下载成功的项目会自动移出，失败项将保留以便重试。
-        </p>
-      </header>
+    <div className="page-container max-w-[1080px]">
+      <PageHeader
+        eyebrow="Download Queue"
+        icon={<Download className="size-5" />}
+        title="下载队列"
+        actions={
+          downloadDir ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() =>
+                void window.api
+                  .openPath(downloadDir)
+                  .catch((err) => toast.error(errorMessage(err, '打开下载目录失败')))
+              }
+            >
+              <FolderOpen className="size-4" />
+              打开下载目录
+            </Button>
+          ) : undefined
+        }
+      />
 
-      <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-        {/* 类型筛选条 */}
+      <Surface className="flex flex-col gap-3 p-3.5">
         {queue.items.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-muted p-1">
-              {KIND_FILTERS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  disabled={downloading}
-                  onClick={() => setKindFilter(opt.value)}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50',
-                    kindFilter === opt.value
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <span>{opt.label}</span>
-                  <span className="text-[11px] opacity-70 tabular-nums">
-                    {kindCounts[opt.value]}
-                  </span>
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+            <Segmented
+              ariaLabel="队列类型筛选"
+              options={KIND_FILTERS.map((opt) => ({
+                value: opt.value,
+                label: opt.label,
+                count: kindCounts[opt.value]
+              }))}
+              value={kindFilter}
+              onValueChange={setKindFilter}
+              disabled={downloading}
+            />
 
             {hasVisibleCollections && (
-              <div className="flex items-center gap-1 rounded-lg bg-muted p-1">
-                {DRESS_MODES.map((m) => (
-                  <button
-                    key={m.value}
-                    type="button"
-                    disabled={downloading}
-                    onClick={() => setDressMode(m.value)}
-                    className={cn(
-                      'rounded-md px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50',
-                      dressMode === m.value
-                        ? 'bg-background text-foreground shadow-xs'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                ariaLabel="收藏集下载模式"
+                options={DRESS_MODES}
+                value={dressMode}
+                onValueChange={setDressMode}
+                disabled={downloading}
+              />
             )}
           </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <SmoothButton
+            <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={visibleItems.length === 0 || downloading}
               onClick={handleToggleAll}
             >
               {allSelected ? '取消全选' : '全选'}
-            </SmoothButton>
+            </Button>
 
-            <SmoothButton
+            <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={selectedVisibleCount === 0 || downloading}
               onClick={handleRemoveSelected}
             >
               <Trash2 className="size-4" />
-              移除选中 ({selectedVisibleCount})
-            </SmoothButton>
+              移除选中
+              {selectedVisibleCount > 0 && (
+                <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary tabular-nums">
+                  {selectedVisibleCount}
+                </span>
+              )}
+            </Button>
 
-            <SmoothButton
+            <Button
               size="sm"
-              variant="ghost"
-              color="destructive"
+              variant="danger"
               disabled={queue.items.length === 0 || downloading}
               onClick={() => {
                 queue.clear()
@@ -374,45 +374,27 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
               }}
             >
               清空队列
-            </SmoothButton>
+            </Button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {downloadDir && (
-              <SmoothButton
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  void window.api
-                    .openPath(downloadDir)
-                    .catch((err) => toast.error(errorMessage(err, '打开下载目录失败')))
-                }
-              >
-                <FolderOpen className="size-4" />
-                打开目录
-              </SmoothButton>
-            )}
-
-            <SmoothButton
-              size="sm"
-              variant="solid"
-              color="accent"
-              loading={downloading}
-              disabled={visibleItems.length === 0}
-              onClick={() => void handleStartBatch()}
-            >
-              <Download className="size-4" />
-              {selectedVisibleCount > 0
-                ? `下载选中 (${downloadCount})`
-                : kindFilter === 'all'
-                  ? `全部下载 (${downloadCount})`
-                  : `下载当前筛选 (${downloadCount})`}
-            </SmoothButton>
-          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={downloading}
+            disabled={visibleItems.length === 0}
+            onClick={() => void handleStartBatch()}
+          >
+            <Download className="size-4" />
+            {selectedVisibleCount > 0
+              ? `下载选中 (${downloadCount})`
+              : kindFilter === 'all'
+                ? `全部下载 (${downloadCount})`
+                : `下载当前筛选 (${downloadCount})`}
+          </Button>
         </div>
 
         {downloading && (
-          <div className="border-t pt-3">
+          <div className="border-t border-border/70 pt-3">
             <Progress
               value={progress?.phase === 'prepare' ? null : progressPct}
               label={
@@ -425,105 +407,108 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
             />
           </div>
         )}
-      </section>
+      </Surface>
 
       {queue.items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/50 py-20 text-center">
-          <Inbox className="size-9 text-muted-foreground/70" />
-          <p className="text-sm font-medium text-foreground">下载队列为空</p>
-          <p className="text-xs text-muted-foreground">
-            在「表情包」或「收藏集」页面勾选项目并加入队列，即可统一批量下载
-          </p>
-        </div>
+        <EmptyState
+          icon={<Inbox className="size-6" />}
+          title="下载队列为空"
+          description="在「表情包」或「收藏集」页面勾选项目并加入队列，即可统一批量下载。"
+        />
       ) : visibleItems.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/50 py-16 text-center">
-          <Inbox className="size-8 text-muted-foreground/70" />
-          <p className="text-sm font-medium text-foreground">当前分类下没有待下载项</p>
-          <SmoothButton size="xs" variant="outline" onClick={() => setKindFilter('all')}>
-            查看全部 ({queue.items.length})
-          </SmoothButton>
-        </div>
+        <EmptyState
+          icon={<Inbox className="size-6" />}
+          title="当前分类下没有待下载项"
+          description="切换上方分类，或查看全部队列。"
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setKindFilter('all')}>
+              查看全部 ({queue.items.length})
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {visibleItems.map((item) => {
-            const checked = selectedKeys.has(item.key)
-            const cover = queueItemCover(item)
-            const title = queueItemTitle(item)
+        <Surface className="overflow-hidden">
+          <div className="divide-y divide-border/60">
+            {visibleItems.map((item) => {
+              const checked = selectedKeys.has(item.key)
+              const cover = queueItemCover(item)
+              const title = queueItemTitle(item)
 
-            return (
-              <div
-                key={item.key}
-                onClick={() => {
-                  if (!downloading) handleToggleOne(item.key, !checked)
-                }}
-                className={cn(
-                  'flex cursor-pointer items-center gap-3.5 rounded-xl border bg-card p-3.5 transition-all hover:border-primary/40',
-                  checked && 'border-primary bg-primary/5',
-                  downloading && 'pointer-events-none opacity-80'
-                )}
-              >
-                <div onClick={(e) => e.stopPropagation()} className="shrink-0">
-                  <Checkbox
-                    checked={checked}
-                    disabled={downloading}
-                    onCheckedChange={(v) => handleToggleOne(item.key, v)}
-                    aria-label={`选择 ${title}`}
-                  />
-                </div>
-
-                <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted/40">
-                  {cover ? (
-                    <img
-                      src={cover}
-                      alt={title}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="size-full object-cover"
-                      draggable={false}
-                    />
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground">无封面</span>
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="secondary" size="sm">
-                      {queueItemKindLabel(item)}
-                    </Badge>
-                    <span className="truncate text-sm font-semibold">{title}</span>
-                  </div>
-                  <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                    {loadingMetaKeys.has(item.key) && item.imageCount === undefined && (
-                      <Loader2 className="size-3 shrink-0 animate-spin" />
-                    )}
-                    <span className="truncate">
-                      {itemContentHint(
-                        item,
-                        dressMode,
-                        loadingMetaKeys.has(item.key),
-                        failedMetaKeys.has(item.key)
-                      )}
-                    </span>
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={downloading}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    queue.removeByKeys([item.key])
+              return (
+                <div
+                  key={item.key}
+                  onClick={() => {
+                    if (!downloading) handleToggleOne(item.key, !checked)
                   }}
-                  title="移出队列"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  className={cn(
+                    'flex items-center gap-3.5 px-4 py-3 transition-colors duration-150',
+                    downloading ? 'pointer-events-none opacity-75' : 'cursor-pointer',
+                    checked ? 'bg-primary/[0.045]' : 'hover:bg-muted/40'
+                  )}
                 >
-                  <Trash2 className="size-4" />
-                </button>
-              </div>
-            )
-          })}
-        </div>
+                  <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                    <Checkbox
+                      checked={checked}
+                      disabled={downloading}
+                      onCheckedChange={(v) => handleToggleOne(item.key, v)}
+                      aria-label={`选择 ${title}`}
+                    />
+                  </div>
+
+                  <div className="sticker-stage flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border/70">
+                    {cover ? (
+                      <img
+                        src={cover}
+                        alt={title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="size-full object-cover"
+                        draggable={false}
+                      />
+                    ) : (
+                      <span className="text-[10px] text-muted-foreground">无封面</span>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Badge variant="secondary" size="sm">
+                        {queueItemKindLabel(item)}
+                      </Badge>
+                      <span className="truncate text-[13px] font-semibold">{title}</span>
+                    </div>
+                    <p className="flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
+                      {loadingMetaKeys.has(item.key) && item.imageCount === undefined && (
+                        <Loader2 className="size-3 shrink-0 animate-spin" />
+                      )}
+                      <span className="truncate">
+                        {itemContentHint(
+                          item,
+                          dressMode,
+                          loadingMetaKeys.has(item.key),
+                          failedMetaKeys.has(item.key)
+                        )}
+                      </span>
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      queue.removeByKeys([item.key])
+                    }}
+                    title="移出队列"
+                    className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </Surface>
       )}
     </div>
   )

@@ -53,19 +53,21 @@ const listStyles = (variant: TabsVariant) =>
   cn(
     "relative flex min-w-0",
     variant === "underline" && "w-full gap-1 border-border border-b",
-    variant === "pill" && "w-fit gap-1 rounded-full bg-foreground/10 p-1",
-    variant === "segment" && "w-full gap-0 rounded-lg bg-foreground/10 p-1"
+    variant === "pill" &&
+      "w-fit gap-0.5 rounded-full border border-border/70 bg-muted/60 p-1",
+    variant === "segment" &&
+      "w-fit gap-0.5 rounded-full border border-border/70 bg-muted/60 p-1"
   );
 
 const tabStyles = (variant: TabsVariant) =>
   cn(
-    "relative z-10 inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 px-4 py-2.5 font-medium text-sm outline-none",
+    "relative z-10 inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 font-medium outline-none",
     "text-muted-foreground transition-colors hover:text-foreground",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
     "data-disabled:pointer-events-none data-active:text-foreground data-disabled:text-muted-foreground",
-    variant === "underline" && "rounded-t-md",
-    variant === "pill" && "rounded-full",
-    variant === "segment" && "min-w-0 flex-1 rounded-md"
+    variant === "underline" && "rounded-t-lg px-3 py-2.5 text-sm",
+    variant === "pill" && "rounded-full px-3.5 py-1.5 text-xs",
+    variant === "segment" && "rounded-full px-3.5 py-1.5 text-xs"
   );
 
 const indicatorStyles = (variant: TabsVariant, reduceMotion: boolean) =>
@@ -74,11 +76,11 @@ const indicatorStyles = (variant: TabsVariant, reduceMotion: boolean) =>
     reduceMotion
       ? "transition-none"
       : "transition-[transform,width,height] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]",
-    variant === "underline" && "bg-brand",
+    variant === "underline" && "bg-primary",
     variant === "pill" &&
-      "rounded-full border border-foreground/15 bg-background shadow-sm dark:bg-foreground/15",
+      "rounded-full border border-border/80 bg-card shadow-xs",
     variant === "segment" &&
-      "rounded-md border border-foreground/15 bg-background shadow-sm dark:bg-foreground/15"
+      "rounded-full border border-border/80 bg-card shadow-xs"
   );
 
 /**
@@ -151,7 +153,7 @@ const TabsPanel = ({
   return (
     <TabsPrimitive.Panel
       className={cn(
-        "min-w-0 pt-4 text-muted-foreground text-sm leading-relaxed outline-none",
+        "min-w-0 pt-5 text-sm leading-relaxed text-foreground outline-none",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         // The outgoing panel leaves the layout the moment it starts to exit;
         // until then it sits in the flow next to the incoming one for a frame.

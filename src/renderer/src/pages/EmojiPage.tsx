@@ -1,17 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Loader2, Plus, Radio, RefreshCw, Search, Sparkles } from 'lucide-react'
+import {
+  Check,
+  Clock,
+  Hash,
+  Loader2,
+  Plus,
+  Radio,
+  RefreshCw,
+  Search,
+  Smile,
+  Sparkles
+} from 'lucide-react'
 import { toast } from 'sonner'
 import type { ConfigSnapshot, EmotePackage, LiveEmotePack } from '@shared/types'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
 import Input from '@/components/smoothui/input'
-import SmoothButton from '@/components/smoothui/smooth-button'
 import { TabsIndicator, TabsList, TabsPanel, TabsRoot, TabsTab } from '@/components/smoothui/tabs'
 import { EmojiDetailPanel } from '@/components/EmojiDetailPanel'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
 import { PaginationBar } from '@/components/PaginationBar'
 import { SearchHistoryChips } from '@/components/SearchHistoryChips'
+import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/page-header'
+import { EmptyState, Surface } from '@/components/ui/surface'
 import {
   liveQueueKey,
   packageQueueKey,
@@ -29,6 +42,27 @@ interface EmojiPageProps {
 const PAGE_SIZE = 40
 
 type EmojiTab = 'all' | 'id' | 'live'
+
+function SkeletonGrid() {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+      {Array.from({ length: 10 }).map((_, idx) => (
+        <div
+          key={idx}
+          className="flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card"
+        >
+          <div className="sticker-stage flex aspect-square w-full animate-pulse items-center justify-center">
+            <span className="size-10 rounded-2xl bg-muted-foreground/10" />
+          </div>
+          <div className="space-y-1.5 border-t border-border/60 px-3 py-2.5">
+            <div className="h-3 w-2/3 animate-pulse rounded-full bg-muted" />
+            <div className="h-2 w-1/3 animate-pulse rounded-full bg-muted/70" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
   const [tab, setTab] = useState<EmojiTab>('all')
@@ -275,16 +309,26 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
   const liveInQueue = livePack ? queue.contains(liveQueueKey(livePack.roomId)) : false
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 pb-8">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">表情包</h1>
-        <p className="text-sm text-muted-foreground">
-          浏览全量官方表情包、按包 ID 精确查询，或获取 B 站直播间专属表情。
-        </p>
-      </header>
+    <div className="page-container max-w-[1240px]">
+      <PageHeader
+        eyebrow="Emoji Library"
+        icon={<Smile className="size-5" />}
+        title="表情包"
+        actions={
+          hasCookie ? (
+            <Badge variant="success" size="md">
+              已连接 B 站账号
+            </Badge>
+          ) : (
+            <Badge variant="warning" size="md">
+              未登录 · 部分功能受限
+            </Badge>
+          )
+        }
+      />
 
       <TabsRoot value={tab} onValueChange={(v) => setTab(v as EmojiTab)}>
-        <TabsList variant="underline" className="mb-4">
+        <TabsList variant="pill" className="mb-1">
           <TabsTab value="all">全部表情包</TabsTab>
           <TabsTab value="id">按 ID 查询</TabsTab>
           <TabsTab value="live">直播间表情</TabsTab>
@@ -301,21 +345,19 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
               onBack={() => setDetailPkg(null)}
             />
           ) : !hasCookie ? (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed bg-card/60 px-6 py-16 text-center">
-              <Sparkles className="size-8 text-muted-foreground" />
-              <div className="space-y-1">
-                <p className="text-sm font-medium">需要登录 B 站账号才能拉取「全部表情包」</p>
-                <p className="text-xs text-muted-foreground">
-                  也可以切换到「按 ID 查询」免登录直接查询并下载指定表情包
-                </p>
-              </div>
-              <SmoothButton size="sm" variant="solid" color="accent" onClick={onGoSetting}>
-                前往设置登录
-              </SmoothButton>
-            </div>
+            <EmptyState
+              icon={<Sparkles className="size-6" />}
+              title="需要登录 B 站账号才能拉取「全部表情包」"
+              description="也可以切换到「按 ID 查询」，免登录直接查询并下载指定表情包。"
+              action={
+                <Button size="sm" variant="primary" onClick={onGoSetting}>
+                  前往设置登录
+                </Button>
+              }
+            />
           ) : (
             <>
-              <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+              <Surface className="flex flex-col gap-3 p-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="relative min-w-[220px] flex-1">
                     <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -333,37 +375,41 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
                     />
                   </div>
 
-                  <SmoothButton
+                  <Button
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     loading={loadingAll}
                     onClick={() => void loadAllPackages(true)}
                   >
                     <RefreshCw className="size-4" />
                     刷新
-                  </SmoothButton>
+                  </Button>
 
-                  <SmoothButton
+                  <Button
                     size="sm"
-                    variant="outline"
+                    variant="secondary"
                     disabled={pageItems.length === 0}
                     onClick={handleSelectPageAll}
                   >
                     {pageItems.length > 0 && pageItems.every((p) => selectedIds.has(p.id))
                       ? '取消本页'
                       : '全选本页'}
-                  </SmoothButton>
+                  </Button>
 
-                  <SmoothButton
+                  <Button
                     size="sm"
-                    variant="solid"
-                    color="accent"
+                    variant="primary"
                     disabled={selectedIds.size === 0}
                     onClick={handleAddSelectedToQueue}
                   >
                     <Plus className="size-4" />
-                    加入队列 ({selectedIds.size})
-                  </SmoothButton>
+                    加入队列
+                    {selectedIds.size > 0 && (
+                      <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] tabular-nums">
+                        {selectedIds.size}
+                      </span>
+                    )}
+                  </Button>
                 </div>
 
                 <SearchHistoryChips
@@ -385,27 +431,26 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
                       .catch(() => undefined)
                   }
                 />
-              </section>
+              </Surface>
 
               {loadingAll && allPackages.length === 0 ? (
-                <div className="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground">
-                  <Loader2 className="size-5 animate-spin" />
-                  正在拉取全部表情包…
-                </div>
+                <SkeletonGrid />
               ) : pageItems.length === 0 ? (
-                <div className="rounded-xl border border-dashed bg-card/50 py-14 text-center text-sm text-muted-foreground">
-                  没有匹配「{filterText}」的表情包
-                </div>
+                <EmptyState
+                  icon={<Search className="size-6" />}
+                  title={`没有匹配「${filterText}」的表情包`}
+                  description="换个关键词，或清空筛选条件后再试。"
+                />
               ) : (
                 <>
                   {loadingDetail && (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
                       <Loader2 className="size-3.5 animate-spin" />
                       正在读取表情包详情…
                     </div>
                   )}
 
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                     {pageItems.map((pkg) => {
                       const checked = selectedIds.has(pkg.id)
                       const isDone = downloadedSet.has(pkg.id)
@@ -416,42 +461,44 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
                           key={pkg.id}
                           onClick={() => void handleOpenPackageDetail(pkg)}
                           className={cn(
-                            'group relative flex cursor-pointer flex-col items-center gap-2.5 rounded-xl border bg-card p-3.5 transition-all hover:border-primary/40 hover:bg-accent/40 hover:shadow-xs',
-                            checked && 'border-primary bg-primary/5'
+                            'group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card shadow-card shadow-black/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-float',
+                            checked
+                              ? 'border-primary ring-2 ring-primary/25'
+                              : 'border-border/80'
                           )}
                         >
-                          <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="absolute top-2.5 left-2.5 z-10"
-                          >
+                          <div onClick={(e) => e.stopPropagation()} className="absolute top-2 left-2 z-10">
                             <Checkbox
                               checked={checked}
                               onCheckedChange={(v) => toggleSelectId(pkg.id, v)}
                               aria-label={`选择 ${pkg.text}`}
+                              className="size-[18px] rounded-md border-white/70 bg-white/90 shadow-sm data-unchecked:border-white/70 data-unchecked:bg-white/90"
                             />
                           </div>
 
-                          <div className="pointer-events-none absolute top-2.5 right-2.5 flex flex-col items-end gap-1">
+                          <div className="pointer-events-none absolute top-2 right-2 left-2 z-10 flex flex-wrap items-center justify-end gap-1">
                             {isDone && (
-                              <Badge variant="success" size="sm">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+                                <Check className="size-3 text-emerald-400" />
                                 已下载
-                              </Badge>
+                              </span>
                             )}
                             {inQ && (
-                              <Badge variant="secondary" size="sm">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+                                <Clock className="size-3 text-sky-300" />
                                 队列中
-                              </Badge>
+                              </span>
                             )}
                           </div>
 
-                          <div className="relative mt-3 flex size-20 items-center justify-center rounded-xl bg-muted/40 p-2">
+                          <div className="sticker-stage relative flex aspect-square w-full items-center justify-center p-5">
                             {pkg.url ? (
                               <img
                                 src={pkg.url}
                                 alt={pkg.text}
                                 loading="lazy"
                                 referrerPolicy="no-referrer"
-                                className="max-h-full max-w-full object-contain transition-transform duration-150 group-hover:scale-105"
+                                className="max-h-full max-w-full object-contain drop-shadow-sm transition-transform duration-200 group-hover:scale-105"
                                 draggable={false}
                               />
                             ) : (
@@ -461,17 +508,20 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
                               <Badge
                                 variant="default"
                                 size="sm"
-                                className="pointer-events-none absolute -bottom-1 -left-1"
+                                className="pointer-events-none absolute bottom-1.5 left-1.5"
                               >
                                 GIF
                               </Badge>
                             )}
                           </div>
 
-                          <div className="w-full space-y-0.5 text-center">
-                            <div className="truncate text-sm font-medium">{pkg.text}</div>
-                            <div className="text-[11px] text-muted-foreground tabular-nums">
-                              ID {pkg.id}
+                          <div className="space-y-0.5 border-t border-border/60 px-3 py-2.5">
+                            <div className="truncate text-xs font-semibold text-foreground">
+                              {pkg.text}
+                            </div>
+                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                              <Hash className="size-2.5" />
+                              <span className="tabular-nums">{pkg.id}</span>
                             </div>
                           </div>
                         </div>
@@ -493,28 +543,28 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
 
         {/* Tab 2: 按 ID 查询 */}
         <TabsPanel value="id" keepMounted className="space-y-4">
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                value={idQuery}
-                onChange={(e) => setIdQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleQueryById()
-                }}
-                placeholder="输入表情包 ID（例如 1、451、1925）"
-                className="w-72 font-mono"
-              />
-              <SmoothButton
-                size="sm"
-                variant="solid"
-                color="accent"
-                loading={loadingId}
-                onClick={() => void handleQueryById()}
-              >
+          <Surface className="flex flex-col gap-3 p-3.5">
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void handleQueryById()
+              }}
+            >
+              <div className="relative w-72">
+                <Hash className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={idQuery}
+                  onChange={(e) => setIdQuery(e.target.value)}
+                  placeholder="输入表情包 ID，例如 1、451、1925"
+                  className="pl-9 font-mono"
+                />
+              </div>
+              <Button size="sm" variant="primary" loading={loadingId} type="submit">
                 <Search className="size-4" />
                 查询
-              </SmoothButton>
-            </div>
+              </Button>
+            </form>
 
             <SearchHistoryChips
               items={idHistory}
@@ -532,41 +582,43 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
                   .catch(() => undefined)
               }
             />
-          </section>
+          </Surface>
 
           {queriedPkg ? (
             <EmojiDetailPanel pkg={queriedPkg} downloadDir={downloadDir} queue={queue} />
           ) : (
-            <div className="rounded-xl border border-dashed bg-card/50 py-14 text-center text-sm text-muted-foreground">
-              输入 B 站表情包数字 ID 即可免登录预览并下载完整表情
-            </div>
+            <EmptyState
+              icon={<Hash className="size-6" />}
+              title="输入表情包数字 ID 即可查询"
+              description="免登录预览并下载完整表情，支持 GIF 动图。"
+            />
           )}
         </TabsPanel>
 
         {/* Tab 3: 直播间专属表情 */}
         <TabsPanel value="live" keepMounted className="space-y-4">
-          <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                value={roomQuery}
-                onChange={(e) => setRoomQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleFetchLive()
-                }}
-                placeholder="输入直播间房间号（例如 5236391）"
-                className="w-72 font-mono"
-              />
-              <SmoothButton
-                size="sm"
-                variant="solid"
-                color="accent"
-                loading={loadingLive}
-                onClick={() => void handleFetchLive()}
-              >
+          <Surface className="flex flex-col gap-3 p-3.5">
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void handleFetchLive()
+              }}
+            >
+              <div className="relative w-72">
+                <Radio className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={roomQuery}
+                  onChange={(e) => setRoomQuery(e.target.value)}
+                  placeholder="输入直播间房间号，例如 5236391"
+                  className="pl-9 font-mono"
+                />
+              </div>
+              <Button size="sm" variant="primary" loading={loadingLive} type="submit">
                 <Radio className="size-4" />
                 获取
-              </SmoothButton>
-            </div>
+              </Button>
+            </form>
 
             <SearchHistoryChips
               items={roomHistory}
@@ -584,82 +636,94 @@ export function EmojiPage({ snapshot, queue, onGoSetting }: EmojiPageProps) {
                   .catch(() => undefined)
               }
             />
-          </section>
+          </Surface>
 
           {livePack ? (
             <div className="flex flex-col gap-4">
-              <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-card p-5">
-                <div className="flex min-w-0 items-center gap-3.5">
-                  {livePack.anchorFace ? (
-                    <AvatarRoot size="lg">
-                      <AvatarImage
-                        src={livePack.anchorFace}
-                        alt={livePack.roomName}
-                        referrerPolicy="no-referrer"
-                      />
-                      <AvatarFallback>{livePack.roomName.slice(0, 1)}</AvatarFallback>
-                    </AvatarRoot>
-                  ) : (
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <Radio className="size-5" />
+              <Surface className="relative overflow-hidden">
+                <div className="pointer-events-none absolute -top-16 right-0 size-48 rounded-full bg-primary/10 blur-3xl" />
+                <div className="relative flex flex-wrap items-center justify-between gap-4 p-5">
+                  <div className="flex min-w-0 items-center gap-3.5">
+                    {livePack.anchorFace ? (
+                      <AvatarRoot size="lg" className="ring-2 ring-primary/20 ring-offset-2 ring-offset-card">
+                        <AvatarImage
+                          src={livePack.anchorFace}
+                          alt={livePack.roomName}
+                          referrerPolicy="no-referrer"
+                        />
+                        <AvatarFallback>{livePack.roomName.slice(0, 1)}</AvatarFallback>
+                      </AvatarRoot>
+                    ) : (
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                        <Radio className="size-5" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="truncate text-base font-semibold tracking-tight">
+                          {livePack.roomName}
+                        </h2>
+                        {liveDownloaded && (
+                          <Badge variant="success" size="sm">
+                            已下载
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <Radio className="size-3" />
+                          房间号 {livePack.roomId}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Sparkles className="size-3" />
+                          {livePack.emotes.length > 0
+                            ? `${livePack.emotes.length} 个专属表情`
+                            : '该直播间没有专属表情'}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  {livePack.emotes.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={liveInQueue}
+                        onClick={() => {
+                          if (queue.addLivePack(livePack)) {
+                            toast.success(`已将「${livePack.roomName}」加入下载队列`)
+                          }
+                        }}
+                      >
+                        {liveInQueue ? <Check className="size-4" /> : <Plus className="size-4" />}
+                        {liveInQueue ? '已在队列' : '加入下载'}
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        loading={liveDownloading}
+                        onClick={() => void handleDownloadLiveNow()}
+                      >
+                        立即下载
+                      </Button>
                     </div>
                   )}
-
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate text-base font-semibold">{livePack.roomName}</h2>
-                      {liveDownloaded && (
-                        <Badge variant="success" size="sm">
-                          已下载
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      房间号: {livePack.roomId} ·{' '}
-                      {livePack.emotes.length > 0
-                        ? `${livePack.emotes.length} 个专属表情`
-                        : '该直播间没有专属表情'}
-                    </p>
-                  </div>
                 </div>
+              </Surface>
 
-                {livePack.emotes.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SmoothButton
-                      size="sm"
-                      variant="outline"
-                      disabled={liveInQueue}
-                      onClick={() => {
-                        if (queue.addLivePack(livePack)) {
-                          toast.success(`已将「${livePack.roomName}」加入下载队列`)
-                        }
-                      }}
-                    >
-                      {liveInQueue ? <Check className="size-4" /> : <Plus className="size-4" />}
-                      {liveInQueue ? '已在队列' : '加入下载'}
-                    </SmoothButton>
-
-                    <SmoothButton
-                      size="sm"
-                      variant="solid"
-                      color="accent"
-                      loading={liveDownloading}
-                      onClick={() => void handleDownloadLiveNow()}
-                    >
-                      立即下载
-                    </SmoothButton>
-                  </div>
-                )}
-              </section>
-
-              <section className="rounded-xl border bg-card/60 p-4">
+              <Surface className="p-4">
                 <EmoteGrid items={liveTiles} emptyText="该直播间没有专属表情" />
-              </section>
+              </Surface>
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed bg-card/50 py-14 text-center text-sm text-muted-foreground">
-              尚未获取直播间表情（接口需要登录 Cookie，过滤后仅展示该房间的专属表情）
-            </div>
+            <EmptyState
+              icon={<Radio className="size-6" />}
+              title="尚未获取直播间表情"
+              description="输入房间号后拉取该直播间的专属表情。接口需要登录 Cookie，结果会按房间过滤。"
+            />
           )}
         </TabsPanel>
       </TabsRoot>

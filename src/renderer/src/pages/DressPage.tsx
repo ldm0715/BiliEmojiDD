@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
+  Clock,
   Download,
+  Eye,
   Film,
   FolderOpen,
   Image as ImageIcon,
   Loader2,
   Play,
   Plus,
-  Search
+  Search,
+  Sparkles
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
@@ -23,10 +27,12 @@ import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
 import Input from '@/components/smoothui/input'
 import Progress from '@/components/smoothui/progress'
-import SmoothButton from '@/components/smoothui/smooth-button'
 import { TabsIndicator, TabsList, TabsPanel, TabsRoot, TabsTab } from '@/components/smoothui/tabs'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
 import { SearchHistoryChips } from '@/components/SearchHistoryChips'
+import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/page-header'
+import { EmptyState, Surface } from '@/components/ui/surface'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -246,32 +252,43 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
     const currentVideo = videoItems[activeVideoIdx] ?? videoItems[0] ?? null
 
     return (
-      <div className="mx-auto flex max-w-6xl flex-col gap-5 pb-8">
-        <section className="rounded-xl border bg-card p-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="page-container max-w-[1240px]">
+        <Surface className="relative overflow-hidden">
+          {detail.summary.imageCover && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 opacity-15 blur-2xl"
+              style={{
+                backgroundImage: `url(${detail.summary.imageCover})`,
+                backgroundPosition: 'center',
+                backgroundSize: 'cover'
+              }}
+            />
+          )}
+          <div className="relative flex flex-wrap items-start justify-between gap-4 p-5">
             <div className="flex min-w-0 items-center gap-4">
-              <SmoothButton
-                size="icon-sm"
-                variant="outline"
+              <Button
+                size="icon"
+                variant="secondary"
                 onClick={() => setDetail(null)}
                 title="返回搜索结果"
               >
                 <ArrowLeft className="size-4" />
-              </SmoothButton>
+              </Button>
 
               {detail.summary.imageCover && (
                 <img
                   src={detail.summary.imageCover}
                   alt={detail.summary.name}
                   referrerPolicy="no-referrer"
-                  className="h-16 w-12 shrink-0 rounded-lg border object-cover"
+                  className="h-[72px] w-[54px] shrink-0 rounded-xl border border-border/70 object-cover shadow-sm"
                   draggable={false}
                 />
               )}
 
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="truncate text-lg font-semibold">
+                  <h2 className="truncate text-xl font-semibold tracking-tight">
                     {detail.summary.name || detail.collection.name}
                   </h2>
                   {detailDownloaded && (
@@ -280,19 +297,28 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                     </Badge>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {imageItems.length} 张静态卡片 · {videoItems.length} 个动态视频
-                  {detail.summary.salePriceYuan !== null
-                    ? ` · ¥${detail.summary.salePriceYuan}`
-                    : ''}
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <span className="inline-flex items-center gap-1">
+                    <ImageIcon className="size-3" />
+                    {imageItems.length} 张静态卡片
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Film className="size-3" />
+                    {videoItems.length} 个动态视频
+                  </span>
+                  {detail.summary.salePriceYuan !== null && (
+                    <span className="rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary">
+                      ¥{detail.summary.salePriceYuan}
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <SmoothButton
+              <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={inQueue || downloading}
                 onClick={() => {
                   const added = queue.addCollection(detail.summary, {
@@ -304,46 +330,45 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
               >
                 {inQueue ? <Check className="size-4" /> : <Plus className="size-4" />}
                 {inQueue ? '已在队列' : '加入下载'}
-              </SmoothButton>
+              </Button>
 
               {imageItems.length > 0 && (
-                <SmoothButton
+                <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={downloading}
                   onClick={() => void handleDownloadDetail('image')}
                 >
                   <ImageIcon className="size-4" />
                   下载图片
-                </SmoothButton>
+                </Button>
               )}
 
               {videoItems.length > 0 && (
-                <SmoothButton
+                <Button
                   size="sm"
-                  variant="outline"
+                  variant="secondary"
                   disabled={downloading}
                   onClick={() => void handleDownloadDetail('video')}
                 >
                   <Film className="size-4" />
                   下载视频
-                </SmoothButton>
+                </Button>
               )}
 
-              <SmoothButton
+              <Button
                 size="sm"
-                variant="solid"
-                color="accent"
+                variant="primary"
                 loading={downloading}
                 disabled={imageItems.length === 0 && videoItems.length === 0}
                 onClick={() => void handleDownloadDetail('both')}
               >
                 <Download className="size-4" />
                 全部下载
-              </SmoothButton>
+              </Button>
 
               {detailDownloaded && downloadDir && (
-                <SmoothButton
+                <Button
                   size="sm"
                   variant="ghost"
                   onClick={() =>
@@ -354,13 +379,13 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                 >
                   <FolderOpen className="size-4" />
                   打开目录
-                </SmoothButton>
+                </Button>
               )}
             </div>
           </div>
 
           {downloading && (
-            <div className="mt-4 border-t pt-3">
+            <div className="relative border-t border-border/70 px-5 py-3">
               <Progress
                 value={progress?.phase === 'prepare' ? null : progressPct}
                 label={
@@ -373,10 +398,10 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
               />
             </div>
           )}
-        </section>
+        </Surface>
 
         <TabsRoot value={detailTab} onValueChange={(v) => setDetailTab(v as 'image' | 'video')}>
-          <TabsList variant="underline" className="mb-4">
+          <TabsList variant="pill" className="mb-1">
             <TabsTab value="image">静态图片 ({imageItems.length})</TabsTab>
             <TabsTab value="video">动态视频 ({videoItems.length})</TabsTab>
             <TabsIndicator />
@@ -384,29 +409,37 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
 
           <TabsPanel value="image">
             {imageItems.length === 0 ? (
-              <div className="rounded-xl border border-dashed bg-card/50 py-14 text-center text-sm text-muted-foreground">
-                该收藏集没有静态卡片图片
-              </div>
+              <EmptyState
+                icon={<ImageIcon className="size-6" />}
+                title="该收藏集没有静态卡片图片"
+              />
             ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
                 {imageItems.map((item, idx) => (
                   <button
                     key={item.key}
                     type="button"
                     onClick={() => setLightboxIdx(idx)}
-                    className="group flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-all hover:border-primary/40 hover:shadow-xs"
+                    className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border/80 bg-card text-left shadow-card shadow-black/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-float"
                   >
-                    <div className="aspect-[3/4] w-full overflow-hidden bg-muted/40">
+                    <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
                       <img
                         src={item.url}
                         alt={item.name}
                         loading="lazy"
                         referrerPolicy="no-referrer"
-                        className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                         draggable={false}
                       />
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-200 group-hover:bg-black/25 group-hover:opacity-100">
+                        <span className="flex size-9 items-center justify-center rounded-full bg-black/55 text-white shadow-sm backdrop-blur">
+                          <Eye className="size-4" />
+                        </span>
+                      </span>
                     </div>
-                    <div className="truncate px-3 py-2 text-xs font-medium">{item.name}</div>
+                    <div className="truncate border-t border-border/60 px-3 py-2 text-[11px] font-medium">
+                      {item.name}
+                    </div>
                   </button>
                 ))}
               </div>
@@ -415,27 +448,27 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
 
           <TabsPanel value="video">
             {videoItems.length === 0 ? (
-              <div className="rounded-xl border border-dashed bg-card/50 py-14 text-center text-sm text-muted-foreground">
-                该收藏集不包含动态视频
-              </div>
+              <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
             ) : (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                {/* 左侧原生 HTML5 播放器 */}
-                <div className="flex flex-col gap-3 rounded-xl border bg-card p-4 lg:col-span-5">
-                  <div className="flex aspect-[3/4] max-h-[60vh] w-full items-center justify-center overflow-hidden rounded-lg bg-black">
-                    {currentVideo && (
-                      <video
-                        ref={videoRef}
-                        key={currentVideo.videoUrl}
-                        src={currentVideo.videoUrl}
-                        poster={currentVideo.poster}
-                        controls
-                        autoPlay
-                        loop
-                        playsInline
-                        className="size-full object-contain"
-                      />
-                    )}
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start">
+                {/* 左侧原生 HTML5 播放器：尺寸随视口高度收敛，避免竖向视频撑满 */}
+                <Surface className="mx-auto flex w-full max-w-[520px] flex-col gap-3 p-3.5 lg:sticky lg:top-4 lg:max-w-none">
+                  <div className="flex w-full justify-center overflow-hidden rounded-2xl bg-black p-1 ring-1 ring-black/20">
+                    <div className="flex aspect-[3/4] w-full max-w-[45vh] items-center justify-center">
+                      {currentVideo && (
+                        <video
+                          ref={videoRef}
+                          key={currentVideo.videoUrl}
+                          src={currentVideo.videoUrl}
+                          poster={currentVideo.poster}
+                          controls
+                          autoPlay
+                          loop
+                          playsInline
+                          className="size-full rounded-xl object-contain"
+                        />
+                      )}
+                    </div>
                   </div>
                   {currentVideo && (
                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -445,10 +478,10 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                       </span>
                     </div>
                   )}
-                </div>
+                </Surface>
 
-                {/* 右侧视频选择网格 */}
-                <div className="grid max-h-[68vh] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 lg:col-span-7">
+                {/* 右侧视频选择网格：按可用宽度自动决定列数 */}
+                <div className="grid max-h-[60vh] grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5 overflow-y-auto pr-1">
                   {videoItems.map((vid, idx) => {
                     const active = idx === activeVideoIdx
                     return (
@@ -457,10 +490,10 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                         type="button"
                         onClick={() => setActiveVideoIdx(idx)}
                         className={cn(
-                          'group flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-all',
+                          'group flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card text-left transition-all duration-200',
                           active
-                            ? 'border-primary ring-2 ring-primary/30'
-                            : 'hover:border-primary/40'
+                            ? 'border-primary shadow-card ring-2 ring-primary/25'
+                            : 'border-border/80 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-float'
                         )}
                       >
                         <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
@@ -470,7 +503,7 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                               alt={vid.name}
                               loading="lazy"
                               referrerPolicy="no-referrer"
-                              className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                              className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                               draggable={false}
                             />
                           ) : (
@@ -478,11 +511,13 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                               <Film className="size-6" />
                             </div>
                           )}
-                          <div className="pointer-events-none absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-xs">
+                          <div className="pointer-events-none absolute right-2 bottom-2 flex size-7 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur">
                             <Play className="size-3.5 fill-current" />
                           </div>
                         </div>
-                        <div className="truncate px-2.5 py-2 text-xs font-medium">{vid.name}</div>
+                        <div className="truncate border-t border-border/60 px-2.5 py-2 text-[11px] font-medium">
+                          {vid.name}
+                        </div>
                       </button>
                     )
                   })}
@@ -503,58 +538,60 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5 pb-8">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">收藏集</h1>
-        <p className="text-sm text-muted-foreground">
-          按关键词搜索 B 站收藏集与装扮，支持静态卡片预览、原生 HTML5 动态视频播放与批量下载。
-        </p>
-      </header>
+    <div className="page-container max-w-[1240px]">
+      <PageHeader
+        eyebrow="Collection Archive"
+        icon={<Sparkles className="size-5" />}
+        title="收藏集"
+      />
 
-      <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+      <Surface className="flex flex-col gap-3 p-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[220px] flex-1">
+          <form
+            className="relative min-w-[220px] flex-1"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void handleSearch()
+            }}
+          >
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleSearch()
-              }}
               placeholder="输入收藏集关键词，例如 初音未来、明日方舟、原神…"
               className="pl-9"
             />
-          </div>
+          </form>
 
-          <SmoothButton
-            size="sm"
-            variant="solid"
-            color="accent"
-            loading={searching}
-            onClick={() => void handleSearch()}
-          >
+          <Button size="sm" variant="primary" loading={searching} onClick={() => void handleSearch()}>
+            <Search className="size-4" />
             搜索
-          </SmoothButton>
+          </Button>
 
-          <label className="mx-1 flex cursor-pointer items-center gap-2 text-xs text-foreground">
+          <label className="mx-1 flex cursor-pointer items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3 py-1.5 text-[11px] text-foreground">
             <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
             <span>仅看收藏集</span>
           </label>
 
           {selectableVisible.length > 0 && (
             <>
-              <SmoothButton size="sm" variant="outline" onClick={handleToggleAll}>
+              <Button size="sm" variant="secondary" onClick={handleToggleAll}>
                 {selectableVisible.every((s) => selectedKeys.has(s.key)) ? '取消全选' : '全选'}
-              </SmoothButton>
-              <SmoothButton
+              </Button>
+              <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 disabled={selectedKeys.size === 0}
                 onClick={handleAddSelected}
               >
                 <Plus className="size-4" />
-                加入队列 ({selectedKeys.size})
-              </SmoothButton>
+                加入队列
+                {selectedKeys.size > 0 && (
+                  <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary tabular-nums">
+                    {selectedKeys.size}
+                  </span>
+                )}
+              </Button>
             </>
           )}
         </div>
@@ -575,23 +612,31 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
               .catch(() => undefined)
           }
         />
-      </section>
+      </Surface>
 
       {loadingDetail && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
           <Loader2 className="size-3.5 animate-spin" />
           正在读取收藏集详情…
         </div>
       )}
 
       {visibleResults.length === 0 ? (
-        <div className="rounded-xl border border-dashed bg-card/50 py-16 text-center text-sm text-muted-foreground">
-          {results.length > 0
-            ? '当前结果里没有可下载的收藏集，取消勾选「仅看收藏集」可查看装扮结果'
-            : '输入关键词搜索 B 站收藏集（无需登录）'}
-        </div>
+        <EmptyState
+          icon={<Sparkles className="size-6" />}
+          title={
+            results.length > 0
+              ? '当前结果里没有可下载的收藏集'
+              : '输入关键词搜索 B 站收藏集'
+          }
+          description={
+            results.length > 0
+              ? '取消勾选「仅看收藏集」可查看装扮结果。'
+              : '无需登录即可搜索，支持静态卡片与动态视频预览。'
+          }
+        />
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4">
           {visibleResults.map((item) => {
             const checked = selectedKeys.has(item.key)
             const isDone = downloadedKeys.has(item.key)
@@ -602,36 +647,36 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                 key={item.key}
                 onClick={() => void handleOpenDetail(item)}
                 className={cn(
-                  'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-all hover:border-primary/40 hover:shadow-sm',
-                  checked && 'border-primary ring-2 ring-primary/20'
+                  'group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card shadow-card shadow-black/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-float',
+                  checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/80'
                 )}
               >
                 {item.isCollection && (
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute top-2.5 left-2.5 z-10 rounded-md bg-background/80 p-0.5 backdrop-blur-xs"
-                  >
+                  <div onClick={(e) => e.stopPropagation()} className="absolute top-2 left-2 z-10">
                     <Checkbox
                       checked={checked}
                       onCheckedChange={(v) => toggleSelect(item.key, v)}
                       aria-label={`选择 ${item.name}`}
+                      className="size-[18px] rounded-md border-white/70 bg-white/90 shadow-sm data-unchecked:border-white/70 data-unchecked:bg-white/90"
                     />
                   </div>
                 )}
 
-                <div className="pointer-events-none absolute top-2.5 right-2.5 z-10 flex flex-col items-end gap-1">
-                  <Badge variant={item.isCollection ? 'default' : 'secondary'} size="sm">
+                <div className="pointer-events-none absolute top-2 right-2 left-2 z-10 flex flex-wrap items-center justify-end gap-1">
+                  <span className="rounded-full border border-white/25 bg-black/45 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
                     {item.categoryName}
-                  </Badge>
+                  </span>
                   {isDone && (
-                    <Badge variant="success" size="sm">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+                      <Check className="size-3 text-emerald-400" />
                       已下载
-                    </Badge>
+                    </span>
                   )}
                   {inQ && (
-                    <Badge variant="secondary" size="sm">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur">
+                      <Clock className="size-3 text-sky-300" />
                       队列中
-                    </Badge>
+                    </span>
                   )}
                 </div>
 
@@ -642,7 +687,7 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                       alt={item.name}
                       loading="lazy"
                       referrerPolicy="no-referrer"
-                      className="size-full object-cover transition-transform duration-200 group-hover:scale-105"
+                      className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
                       draggable={false}
                     />
                   ) : (
@@ -650,21 +695,27 @@ export function DressPage({ active, snapshot, queue }: DressPageProps) {
                       无封面
                     </div>
                   )}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 flex translate-y-3 items-center justify-between bg-gradient-to-t from-black/65 to-transparent px-3 pt-6 pb-2.5 opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100">
+                    <span className="text-[11px] font-medium text-white">
+                      {item.isCollection ? '查看详情' : '普通装扮'}
+                    </span>
+                    <ArrowRight className="size-4 text-white" />
+                  </div>
                 </div>
 
-                <div className="flex flex-col gap-1 p-3">
+                <div className="flex flex-col gap-1 border-t border-border/60 p-3">
                   <div
                     title={item.name}
-                    className="line-clamp-2 min-h-[2.5rem] text-sm leading-snug font-medium"
+                    className="line-clamp-2 min-h-[2.5rem] text-xs leading-snug font-semibold"
                   >
                     {item.name}
                   </div>
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>
+                  <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                    <span className="font-medium text-primary">
                       {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
                     </span>
                     {item.dlcLotteryId && (
-                      <span className="font-mono text-[11px]">#{item.dlcLotteryId}</span>
+                      <span className="font-mono text-[10px]">#{item.dlcLotteryId}</span>
                     )}
                   </div>
                 </div>

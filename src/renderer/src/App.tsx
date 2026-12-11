@@ -4,6 +4,9 @@ import { Toaster } from 'sonner'
 import type { AppInfo, AppPage, ConfigSnapshot } from '@shared/types'
 import { useDownloadQueue } from '@/hooks/useDownloadQueue'
 import { useTheme } from '@/hooks/useTheme'
+import Checkbox from '@/components/smoothui/checkbox'
+import Dialog from '@/components/smoothui/dialog'
+import { Button } from '@/components/ui/button'
 import { Sidebar } from '@/components/Sidebar'
 import { TitleBar } from '@/components/TitleBar'
 import { HomePage } from '@/pages/HomePage'
@@ -25,11 +28,8 @@ function KeepAlivePane({
       aria-hidden={!active}
       initial={false}
       animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 4 }}
-      transition={{ duration: 0.14, ease: 'easeOut' }}
-      className={cn(
-        'h-full overflow-y-auto px-8 py-6',
-        active ? 'block' : 'hidden'
-      )}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
+      className={cn('h-full overflow-y-auto', active ? 'block' : 'hidden')}
     >
       {children}
     </motion.div>
@@ -42,6 +42,9 @@ export function App() {
   const [visitedPages, setVisitedPages] = useState<Set<AppPage>>(() => new Set(['home']))
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
   const [configSnapshot, setConfigSnapshot] = useState<ConfigSnapshot | null>(null)
+  const [closePromptOpen, setClosePromptOpen] = useState(false)
+  const [rememberClose, setRememberClose] = useState(false)
+  const [closing, setClosing] = useState(false)
   const { mode, isDark, setMode, toggle } = useTheme()
   const queue = useDownloadQueue()
 
@@ -64,6 +67,31 @@ export function App() {
     }
   }, [])
 
+  const handleCloseDialogOpenChange = useCallback((open: boolean) => {
+    setClosePromptOpen(open)
+    if (!open) {
+      setRememberClose(false)
+      void window.api.windowCancelClose().catch(() => undefined)
+    }
+  }, [])
+
+  const handleConfirmClose = useCallback(async () => {
+    setClosing(true)
+    try {
+      if (rememberClose) {
+        const next = await window.api.updateConfig({ confirmOnClose: false })
+        setConfigSnapshot(next)
+      }
+      setClosePromptOpen(false)
+      await window.api.windowForceClose()
+    } catch {
+      setClosing(false)
+      setClosePromptOpen(false)
+      setRememberClose(false)
+      void window.api.windowCancelClose().catch(() => undefined)
+    }
+  }, [rememberClose])
+
   useEffect(() => {
     void window.api.getAppInfo().then(setAppInfo)
     void reloadConfig().then(() => {
@@ -82,8 +110,15 @@ export function App() {
           : prev
       )
     })
+
+    const unsubClose = window.api.onWindowCloseRequested(() => {
+      setRememberClose(false)
+      setClosePromptOpen(true)
+    })
+
     return () => {
       unsubCookie()
+      unsubClose()
     }
   }, [reloadConfig])
 
@@ -91,11 +126,12 @@ export function App() {
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
       <TitleBar isDark={isDark} onToggleTheme={toggle} version={appInfo?.version} />
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="app-canvas flex min-h-0 flex-1 overflow-hidden">
         <Sidebar
           activePage={page}
           onSelect={navigate}
           queueCount={queue.items.length}
+          snapshot={configSnapshot}
         />
 
         <main className="min-w-0 flex-1 overflow-hidden">
@@ -155,7 +191,40 @@ export function App() {
         position="bottom-right"
         richColors
         closeButton
+        offset={16}
       />
+
+      <Dialog
+        open={closePromptOpen}
+        onOpenChange={handleCloseDialogOpenChange}
+        title="退出 BiliEmojiDD？"
+        description="退出后正在进行的下载任务会被中断。"
+        className="sm:max-w-md"
+        footer={
+          <div className="flex w-full items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => handleCloseDialogOpenChange(false)}
+            >
+              取消
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              loading={closing}
+              onClick={() => void handleConfirmClose()}
+            >
+              退出应用
+            </Button>
+          </div>
+        }
+      >
+        <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5 text-xs text-foreground">
+          <Checkbox checked={rememberClose} onCheckedChange={setRememberClose} />
+          <span>记住我的选择，下次点击关闭直接退出</span>
+        </label>
+      </Dialog>
     </div>
   )
 }

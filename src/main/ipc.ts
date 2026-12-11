@@ -49,6 +49,11 @@ export interface MainServiceContainer {
   history: SearchHistoryStore
 }
 
+export interface WindowControlHooks {
+  forceClose: () => void
+  cancelClose: () => void
+}
+
 function serializeError(err: unknown): SerializedAppError {
   if (err instanceof BiliError) {
     return {
@@ -98,7 +103,8 @@ async function buildConfigSnapshot(services: MainServiceContainer): Promise<Conf
  */
 export function registerAppIpc(
   getMainWindow: () => BrowserWindow | null,
-  services: MainServiceContainer
+  services: MainServiceContainer,
+  windowControls?: WindowControlHooks
 ): void {
   const { config, cache, cookieStatus, history } = services
 
@@ -140,6 +146,14 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.WINDOW_CLOSE, () => {
     getMainWindow()?.close()
+  })
+
+  handleSafe(IPC_CHANNELS.WINDOW_FORCE_CLOSE, () => {
+    windowControls?.forceClose()
+  })
+
+  handleSafe(IPC_CHANNELS.WINDOW_CLOSE_CANCELLED, () => {
+    windowControls?.cancelClose()
   })
 
   handleSafe(IPC_CHANNELS.WINDOW_IS_MAXIMIZED, (): boolean => {

@@ -9,6 +9,7 @@ import {
   Monitor,
   Moon,
   QrCode,
+  Settings,
   ShieldCheck,
   Sun,
   Trash2,
@@ -20,11 +21,13 @@ import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/a
 import Badge, { StatusDot } from '@/components/smoothui/badge'
 import Input from '@/components/smoothui/input'
 import Separator from '@/components/smoothui/separator'
-import SmoothButton from '@/components/smoothui/smooth-button'
 import { ManualCookieDialog } from '@/components/ManualCookieDialog'
 import { QrLoginDialog } from '@/components/QrLoginDialog'
+import { Button } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/page-header'
+import { Segmented } from '@/components/ui/segmented'
+import { Surface } from '@/components/ui/surface'
 import { errorMessage, formatBytes, getCookieLight } from '@/lib/format'
-import { cn } from '@/lib/utils'
 
 interface SettingPageProps {
   active: boolean
@@ -42,9 +45,14 @@ const THEME_OPTIONS: Array<{ value: ThemeMode; label: string; icon: typeof Monit
 ]
 
 const PROXY_MODE_OPTIONS: Array<{ value: ProxyMode; label: string }> = [
-  { value: 'off', label: '直连（关）' },
+  { value: 'off', label: '直连' },
   { value: 'system', label: '跟随系统' },
   { value: 'custom', label: '自定义' }
+]
+
+const CLOSE_BEHAVIOR_OPTIONS: Array<{ value: 'ask' | 'exit'; label: string }> = [
+  { value: 'ask', label: '每次询问' },
+  { value: 'exit', label: '直接退出' }
 ]
 
 function SectionCard({
@@ -57,18 +65,26 @@ function SectionCard({
   children: React.ReactNode
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border bg-card">
-      <div className="border-b bg-muted/30 px-5 py-3.5">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+    <Surface className="overflow-hidden">
+      <div className="border-b border-border/70 bg-muted/25 px-5 py-3.5">
+        <h2 className="text-[13px] font-semibold tracking-tight">{title}</h2>
+        {description && <p className="mt-0.5 text-[11px] text-muted-foreground">{description}</p>}
       </div>
-      <div className="divide-y divide-border/70">{children}</div>
-    </section>
+      <div className="divide-y divide-border/60">{children}</div>
+    </Surface>
+  )
+}
+
+function RowIcon({ icon: Icon }: { icon: typeof User }) {
+  return (
+    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-muted-foreground ring-1 ring-border/50">
+      <Icon className="size-4" />
+    </div>
   )
 }
 
 function SettingRow({
-  icon: Icon,
+  icon,
   title,
   subtitle,
   children
@@ -81,15 +97,13 @@ function SettingRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        {Icon && (
-          <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-            <Icon className="size-4" />
-          </div>
-        )}
+        {icon && <RowIcon icon={icon} />}
         <div className="min-w-0 space-y-0.5">
-          <div className="text-sm font-medium text-foreground">{title}</div>
+          <div className="text-[13px] font-medium text-foreground">{title}</div>
           {subtitle && (
-            <div className="break-all text-xs leading-relaxed text-muted-foreground">{subtitle}</div>
+            <div className="break-all text-[11px] leading-relaxed text-muted-foreground">
+              {subtitle}
+            </div>
           )}
         </div>
       </div>
@@ -238,6 +252,15 @@ export function SettingPage({
     }
   }
 
+  const handleCloseBehaviorChange = async (value: 'ask' | 'exit'): Promise<void> => {
+    try {
+      const next = await window.api.updateConfig({ confirmOnClose: value === 'ask' })
+      onSnapshotChange(next)
+    } catch (err) {
+      toast.error(errorMessage(err, '保存关闭行为失败'))
+    }
+  }
+
   const handleCommitProxyUrl = async (silent = true): Promise<boolean> => {
     const trimmed = proxyDraft.trim()
     if (/\s/.test(trimmed)) {
@@ -314,95 +337,120 @@ export function SettingPage({
   })()
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6 pb-8">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">设置</h1>
-        <p className="text-sm text-muted-foreground">所有设置项修改后即时生效，无需手动点击保存。</p>
-      </header>
+    <div className="page-container max-w-[960px]">
+      <PageHeader
+        eyebrow="Preferences"
+        icon={<Settings className="size-5" />}
+        title="设置"
+        actions={
+          <Badge variant={cookieLight.badgeVariant} size="md">
+            <StatusDot status={cookieLight.dotStatus} size="sm" pulse={cookieLight.pulse} />
+            {cookieLight.label}
+          </Badge>
+        }
+      />
 
       {/* 账号 */}
-      <SectionCard
-        title="B 站账号"
-        description="登录后可拉取「全部表情包」和「直播间专属表情」；匿名状态仍支持按 ID 查询与收藏集搜索。"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div className="flex min-w-0 items-center gap-3.5">
-            {cfg?.account?.face ? (
-              <AvatarRoot size="lg">
-                <AvatarImage
-                  src={cfg.account.face}
-                  alt={cfg.account.name}
-                  referrerPolicy="no-referrer"
-                />
-                <AvatarFallback>{cfg.account.name.slice(0, 1)}</AvatarFallback>
-              </AvatarRoot>
-            ) : (
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                <User className="size-5" />
-              </div>
-            )}
+      <Surface className="relative overflow-hidden">
+        <div className="pointer-events-none absolute -top-20 right-0 size-56 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              {cfg?.account?.face ? (
+                <AvatarRoot
+                  size="lg"
+                  className="ring-2 ring-primary/20 ring-offset-2 ring-offset-card"
+                >
+                  <AvatarImage
+                    src={cfg.account.face}
+                    alt={cfg.account.name}
+                    referrerPolicy="no-referrer"
+                  />
+                  <AvatarFallback>{cfg.account.name.slice(0, 1)}</AvatarFallback>
+                </AvatarRoot>
+              ) : (
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/15 to-brand-blue/15 text-muted-foreground ring-1 ring-border/70">
+                  <User className="size-5" />
+                </div>
+              )}
 
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate text-sm font-semibold">
-                  {cfg?.account?.name
-                    ? cfg.account.name
-                    : cfg?.cookie
-                      ? '已填写 Cookie'
-                      : '未登录'}
-                </span>
-                {cfg?.account?.mid ? (
-                  <span className="text-xs text-muted-foreground">UID {cfg.account.mid}</span>
-                ) : null}
-                <Badge variant={cookieLight.badgeVariant} size="md">
-                  <StatusDot status={cookieLight.dotStatus} size="sm" pulse={cookieLight.pulse} />
-                  {cookieLight.label}
-                </Badge>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="truncate text-sm font-semibold">
+                    {cfg?.account?.name
+                      ? cfg.account.name
+                      : cfg?.cookie
+                        ? '已填写 Cookie'
+                        : '未登录'}
+                  </span>
+                  {cfg?.account?.mid ? (
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                      UID {cfg.account.mid}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {cfg?.cookie
+                    ? '凭证仅保存在本地 %APPDATA%/biliEmojiDD/config.json'
+                    : '扫码登录，或使用手动粘贴 Cookie'}
+                </p>
               </div>
-              <p className="text-xs text-muted-foreground">
-                {cfg?.cookie
-                  ? '凭证仅保存在本地 %APPDATA%/biliEmojiDD/config.json'
-                  : '点击右侧扫码登录，或使用手动粘贴 Cookie'}
-              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {cfg?.cookie ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    loading={verifying}
+                    onClick={() => void handleVerifyCookie()}
+                  >
+                    <ShieldCheck className="size-4" />
+                    验证登录状态
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={() => void handleLogout()}>
+                    <LogOut className="size-4" />
+                    退出登录
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button size="sm" variant="primary" onClick={() => setQrOpen(true)}>
+                    <QrCode className="size-4" />
+                    扫码登录
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setManualOpen(true)}>
+                    <KeyRound className="size-4" />
+                    手动填写
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <SmoothButton size="sm" variant="solid" color="accent" onClick={() => setQrOpen(true)}>
-              <QrCode className="size-4" />
-              扫码登录
-            </SmoothButton>
-
-            <SmoothButton size="sm" variant="outline" onClick={() => setManualOpen(true)}>
-              <KeyRound className="size-4" />
-              手动填写
-            </SmoothButton>
-
-            {cfg?.cookie && (
-              <>
-                <SmoothButton
-                  size="sm"
-                  variant="outline"
-                  loading={verifying}
-                  onClick={() => void handleVerifyCookie()}
-                >
-                  <ShieldCheck className="size-4" />
-                  验证
-                </SmoothButton>
-                <SmoothButton
-                  size="sm"
-                  variant="ghost"
-                  color="destructive"
-                  onClick={() => void handleLogout()}
-                >
-                  <LogOut className="size-4" />
-                  退出
-                </SmoothButton>
-              </>
-            )}
+          <div className="mt-4 grid gap-2 border-t border-border/60 pt-4 text-[11px] text-muted-foreground sm:grid-cols-3">
+            <div className="rounded-xl bg-muted/40 px-3 py-2">
+              <span className="block text-[10px] text-muted-foreground">可拉取</span>
+              <span className="mt-0.5 block font-medium text-foreground">
+                {cfg?.cookie ? '全部表情包 · 直播间表情' : '按 ID 查询 · 收藏集搜索'}
+              </span>
+            </div>
+            <div className="rounded-xl bg-muted/40 px-3 py-2">
+              <span className="block text-[10px] text-muted-foreground">并发下载</span>
+              <span className="mt-0.5 block font-medium text-foreground">
+                {cfg?.maxWorkers ?? 8} 个文件同时进行
+              </span>
+            </div>
+            <div className="rounded-xl bg-muted/40 px-3 py-2">
+              <span className="block text-[10px] text-muted-foreground">缓存上限</span>
+              <span className="mt-0.5 block font-medium text-foreground">
+                {cfg?.cacheLimitMb ?? 512} MB
+              </span>
+            </div>
           </div>
         </div>
-      </SectionCard>
+      </Surface>
 
       {/* 下载与代理 */}
       <SectionCard title="下载与网络">
@@ -411,13 +459,13 @@ export function SettingPage({
           title="默认下载目录"
           subtitle={cfg?.downloadDir ?? '加载中…'}
         >
-          <SmoothButton size="sm" variant="outline" onClick={() => void handlePickDownloadDir()}>
+          <Button size="sm" variant="secondary" onClick={() => void handlePickDownloadDir()}>
             更改目录
-          </SmoothButton>
+          </Button>
           {cfg?.downloadDir && (
-            <SmoothButton size="sm" variant="ghost" onClick={() => void handleOpenDownloadDir()}>
+            <Button size="sm" variant="ghost" onClick={() => void handleOpenDownloadDir()}>
               打开
-            </SmoothButton>
+            </Button>
           )}
         </SettingRow>
 
@@ -436,51 +484,38 @@ export function SettingPage({
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleCommitWorkers()
             }}
-            className="w-24 text-center tabular-nums"
+            className="h-8 w-20 text-center text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
         </SettingRow>
 
         <div className="space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 flex-1 items-start gap-3">
-              <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <Globe className="size-4" />
-              </div>
+              <RowIcon icon={Globe} />
               <div className="min-w-0 space-y-0.5">
-                <div className="text-sm font-medium">网络代理</div>
-                <div className="break-all text-xs text-muted-foreground">{proxySubtitle}</div>
+                <div className="text-[13px] font-medium">网络代理</div>
+                <div className="break-all text-[11px] text-muted-foreground">{proxySubtitle}</div>
               </div>
             </div>
 
-            <div className="flex items-center gap-1 rounded-lg bg-muted p-1">
-              {PROXY_MODE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => void handleProxyModeChange(opt.value)}
-                  className={cn(
-                    'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-                    proxyMode === opt.value
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              ariaLabel="代理模式"
+              options={PROXY_MODE_OPTIONS}
+              value={proxyMode}
+              onValueChange={(mode) => void handleProxyModeChange(mode)}
+            />
           </div>
 
           {proxyMode === 'system' && (
             <div className="flex items-center justify-end pl-11">
-              <SmoothButton
+              <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 loading={probing}
                 onClick={() => void handleProbeProxy()}
               >
                 测试系统代理连通性
-              </SmoothButton>
+              </Button>
             </div>
           )}
 
@@ -496,14 +531,14 @@ export function SettingPage({
                 placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7891"
                 className="min-w-[220px] flex-1 font-mono text-xs"
               />
-              <SmoothButton
+              <Button
                 size="sm"
-                variant="outline"
+                variant="secondary"
                 loading={probing}
                 onClick={() => void handleProbeProxy()}
               >
                 测试连通性
-              </SmoothButton>
+              </Button>
             </div>
           )}
         </div>
@@ -516,18 +551,23 @@ export function SettingPage({
           title="磁盘缓存容量上限 (MB)"
           subtitle="范围 64 - 8192 MB，超限时按 LRU 自动清理；剪贴板动图缓存独立存放不受影响"
         >
-          <Input
-            type="number"
-            min={64}
-            max={8192}
-            value={cacheLimitDraft}
-            onChange={(e) => setCacheLimitDraft(e.target.value)}
-            onBlur={() => void handleCommitCacheLimit()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void handleCommitCacheLimit()
-            }}
-            className="w-28 text-center tabular-nums"
-          />
+          <div className="relative">
+            <Input
+              type="number"
+              min={64}
+              max={8192}
+              value={cacheLimitDraft}
+              onChange={(e) => setCacheLimitDraft(e.target.value)}
+              onBlur={() => void handleCommitCacheLimit()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleCommitCacheLimit()
+              }}
+              className="h-8 w-24 pr-8 text-right text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-[10px] text-muted-foreground">
+              MB
+            </span>
+          </div>
         </SettingRow>
 
         <SettingRow
@@ -539,45 +579,55 @@ export function SettingPage({
               : '正在统计缓存大小…'
           }
         >
-          <SmoothButton
+          <Button
             size="sm"
-            variant="outline"
-            color="destructive"
+            variant="secondary"
             loading={clearingCache}
             onClick={() => void handleClearCache()}
           >
             立即清理
-          </SmoothButton>
+          </Button>
+        </SettingRow>
+      </SectionCard>
+
+      {/* 窗口 */}
+      <SectionCard title="窗口">
+        <SettingRow
+          title="关闭窗口时"
+          subtitle="点击标题栏关闭按钮或按 Alt+F4 时的行为"
+        >
+          <Segmented
+            ariaLabel="关闭窗口行为"
+            options={CLOSE_BEHAVIOR_OPTIONS}
+            value={cfg?.confirmOnClose === false ? 'exit' : 'ask'}
+            onValueChange={(value) => void handleCloseBehaviorChange(value)}
+          />
         </SettingRow>
       </SectionCard>
 
       {/* 外观与关于 */}
       <SectionCard title="外观与关于">
         <SettingRow title="应用主题" subtitle="使用 CSS 变量瞬时切换浅色与深色模式">
-          <div className="flex items-center gap-1 rounded-lg bg-muted p-1">
-            {THEME_OPTIONS.map((opt) => {
+          <Segmented
+            ariaLabel="应用主题"
+            options={THEME_OPTIONS.map((opt) => {
               const Icon = opt.icon
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => onThemeModeChange(opt.value)}
-                  className={cn(
-                    'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
-                    themeMode === opt.value
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <Icon className="size-3.5" />
-                  {opt.label}
-                </button>
-              )
+              return {
+                value: opt.value,
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon className="size-3.5" />
+                    {opt.label}
+                  </span>
+                )
+              }
             })}
-          </div>
+            value={themeMode}
+            onValueChange={onThemeModeChange}
+          />
         </SettingRow>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-[11px] text-muted-foreground">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-foreground">BiliEmojiDD</span>
             <Badge variant="secondary" size="sm">

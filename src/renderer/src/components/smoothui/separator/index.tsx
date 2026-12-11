@@ -38,7 +38,7 @@ export default function Separator({
     <SeparatorPrimitive
       {...a11yProps}
       className={cn(
-        "shrink-0 bg-foreground/40",
+        "shrink-0 bg-border",
         orientation === "horizontal" ? "h-px w-full" : "h-full min-h-4 w-px",
         className
       )}

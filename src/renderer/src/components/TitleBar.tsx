@@ -1,11 +1,39 @@
 import { useEffect, useState } from 'react'
-import { Copy, Minus, Moon, Square, Sun, X } from 'lucide-react'
+import { Copy, Minus, Moon, Smile, Square, Sun, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface TitleBarProps {
   isDark: boolean
   onToggleTheme: () => void
   version?: string
+}
+
+function WindowButton({
+  onClick,
+  title,
+  danger = false,
+  children
+}: {
+  onClick: () => void
+  title: string
+  danger?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className={cn(
+        'flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150',
+        danger
+          ? 'hover:bg-destructive hover:text-destructive-foreground'
+          : 'hover:bg-muted hover:text-foreground'
+      )}
+    >
+      {children}
+    </button>
+  )
 }
 
 export function TitleBar({ isDark, onToggleTheme, version }: TitleBarProps) {
@@ -17,60 +45,49 @@ export function TitleBar({ isDark, onToggleTheme, version }: TitleBarProps) {
   }, [])
 
   return (
-    <header className="app-drag flex h-10 shrink-0 items-center justify-between border-b bg-background/80 px-3 backdrop-blur-md">
-      <div className="flex items-center gap-2">
-        <div className="flex size-5 items-center justify-center rounded-md bg-primary/15 text-xs font-bold text-primary">
-          B
+    <header className="app-drag relative z-30 flex h-12 shrink-0 items-center justify-between border-b border-border/60 bg-background/70 px-3 backdrop-blur-xl">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <div className="relative flex size-7 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-brand-secondary text-white shadow-[0_4px_12px_-4px_var(--primary)]">
+          <Smile className="size-4" strokeWidth={2.4} />
+          <span className="absolute -right-0.5 -bottom-0.5 size-2 rounded-full border border-background bg-brand-blue" />
         </div>
-        <span className="text-sm font-semibold tracking-tight">BiliEmojiDD</span>
+        <span className="truncate text-[13px] font-semibold tracking-tight">
+          BiliEmojiDD
+        </span>
+        <span className="hidden rounded-full border border-border/70 bg-card/70 px-2 py-0.5 text-[10px] text-muted-foreground tabular-nums sm:inline">
+          表情收藏册
+        </span>
         {version && (
-          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+          <span className="hidden rounded-full bg-muted/70 px-2 py-0.5 text-[10px] text-muted-foreground tabular-nums md:inline">
             v{version}
           </span>
         )}
       </div>
 
       <div className="app-no-drag flex items-center gap-0.5">
-        <button
-          type="button"
+        <WindowButton
           onClick={onToggleTheme}
           title={isDark ? '切换到浅色模式' : '切换到深色模式'}
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-        </button>
+        </WindowButton>
 
-        <div className="mx-1 h-4 w-px bg-border" />
+        <div className="mx-1.5 h-4 w-px bg-border/80" />
 
-        <button
-          type="button"
-          onClick={() => void window.api.windowMinimize()}
-          title="最小化"
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        >
+        <WindowButton onClick={() => void window.api.windowMinimize()} title="最小化">
           <Minus className="size-4" />
-        </button>
+        </WindowButton>
 
-        <button
-          type="button"
+        <WindowButton
           onClick={() => void window.api.windowToggleMaximize()}
           title={maximized ? '还原' : '最大化'}
-          className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
           {maximized ? <Copy className="size-3.5" /> : <Square className="size-3.5" />}
-        </button>
+        </WindowButton>
 
-        <button
-          type="button"
-          onClick={() => void window.api.windowClose()}
-          title="关闭"
-          className={cn(
-            'flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors',
-            'hover:bg-destructive hover:text-destructive-foreground'
-          )}
-        >
+        <WindowButton danger onClick={() => void window.api.windowClose()} title="关闭">
           <X className="size-4" />
-        </button>
+        </WindowButton>
       </div>
     </header>
   )

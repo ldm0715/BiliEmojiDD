@@ -4,7 +4,7 @@ import { CheckCircle2, Loader2, RefreshCw, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import type { QrLoginState } from '@shared/types'
 import Dialog from '@/components/smoothui/dialog'
-import SmoothButton from '@/components/smoothui/smooth-button'
+import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/format'
 
 interface QrLoginDialogProps {
@@ -141,28 +141,23 @@ export function QrLoginDialog({ open, onOpenChange, onSuccess }: QrLoginDialogPr
       className="sm:max-w-sm"
       footer={
         <div className="flex w-full items-center justify-between gap-2">
-          <SmoothButton
-            size="sm"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
+          <Button size="sm" variant="secondary" onClick={() => onOpenChange(false)}>
             取消
-          </SmoothButton>
-          <SmoothButton
+          </Button>
+          <Button
             size="sm"
-            variant="solid"
-            color="accent"
+            variant="primary"
             loading={state === 'loading'}
             onClick={() => void loadQr()}
           >
             <RefreshCw className="size-3.5" />
             刷新二维码
-          </SmoothButton>
+          </Button>
         </div>
       }
     >
       <div className="flex flex-col items-center gap-4 py-2">
-        <div className="relative flex size-56 items-center justify-center overflow-hidden rounded-xl border bg-white p-2 shadow-xs">
+        <div className="relative flex size-56 items-center justify-center overflow-hidden rounded-2xl border border-border/70 bg-white p-2 shadow-card">
           {state === 'loading' && (
             <div className="flex flex-col items-center gap-2 text-neutral-500">
               <Loader2 className="size-7 animate-spin" />
@@ -198,9 +193,9 @@ export function QrLoginDialog({ open, onOpenChange, onSuccess }: QrLoginDialogPr
               <span className="text-xs font-medium">
                 {state === 'expired' ? '二维码已过期' : '获取失败'}
               </span>
-              <SmoothButton size="xs" variant="solid" color="accent" onClick={() => void loadQr()}>
+              <Button size="xs" variant="primary" onClick={() => void loadQr()}>
                 重新获取
-              </SmoothButton>
+              </Button>
             </div>
           )}
         </div>

@@ -47,6 +47,10 @@ const api: ElectronAPI = {
   windowMinimize: () => invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
   windowToggleMaximize: () => invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),
   windowClose: () => invoke(IPC_CHANNELS.WINDOW_CLOSE),
+  windowForceClose: () => invoke(IPC_CHANNELS.WINDOW_FORCE_CLOSE),
+  windowCancelClose: () => invoke(IPC_CHANNELS.WINDOW_CLOSE_CANCELLED),
+  onWindowCloseRequested: (listener) =>
+    subscribe<undefined>(IPC_CHANNELS.WINDOW_CLOSE_REQUESTED, () => listener()),
   windowIsMaximized: () => invoke(IPC_CHANNELS.WINDOW_IS_MAXIMIZED),
   onWindowMaximizedChange: (listener) =>
     subscribe<boolean>(IPC_CHANNELS.WINDOW_MAXIMIZED_CHANGED, listener),

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Check, Download, FolderOpen, Plus } from 'lucide-react'
+import { ArrowLeft, Check, Download, FolderOpen, Plus, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DownloadProgressEvent, EmotePackage } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
 import Progress from '@/components/smoothui/progress'
-import SmoothButton from '@/components/smoothui/smooth-button'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
+import { Button } from '@/components/ui/button'
+import { Surface } from '@/components/ui/surface'
 import { packageQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import { errorMessage } from '@/lib/format'
 
@@ -99,28 +100,30 @@ export function EmojiDetailPanel({ pkg, downloadDir, queue, onBack }: EmojiDetai
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-xl border bg-card p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <Surface className="overflow-hidden">
+        <div className="flex flex-wrap items-start justify-between gap-4 p-5">
           <div className="flex min-w-0 items-center gap-4">
             {onBack && (
-              <SmoothButton size="icon-sm" variant="outline" onClick={onBack} title="返回列表">
+              <Button size="icon" variant="secondary" onClick={onBack} title="返回列表">
                 <ArrowLeft className="size-4" />
-              </SmoothButton>
+              </Button>
             )}
 
             {pkg.url && (
-              <img
-                src={pkg.url}
-                alt={pkg.text}
-                referrerPolicy="no-referrer"
-                className="size-14 shrink-0 rounded-xl border bg-muted/40 object-contain p-1"
-                draggable={false}
-              />
+              <div className="sticker-stage flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-border/70">
+                <img
+                  src={pkg.url}
+                  alt={pkg.text}
+                  referrerPolicy="no-referrer"
+                  className="max-h-full max-w-full object-contain p-1.5"
+                  draggable={false}
+                />
+              </div>
             )}
 
-            <div className="min-w-0 space-y-1">
+            <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-lg font-semibold">{pkg.text}</h2>
+                <h2 className="truncate text-lg font-semibold tracking-tight">{pkg.text}</h2>
                 <Badge variant="secondary" size="sm">
                   ID {pkg.id}
                 </Badge>
@@ -143,7 +146,7 @@ export function EmojiDetailPanel({ pkg, downloadDir, queue, onBack }: EmojiDetai
 
           <div className="flex flex-wrap items-center gap-2">
             {hasRealGif && (
-              <label className="mr-2 flex cursor-pointer items-center gap-2 text-xs text-foreground">
+              <label className="mr-1 flex cursor-pointer items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3 py-1.5 text-xs text-foreground">
                 <Checkbox
                   checked={downloadGif}
                   onCheckedChange={setDownloadGif}
@@ -153,39 +156,38 @@ export function EmojiDetailPanel({ pkg, downloadDir, queue, onBack }: EmojiDetai
               </label>
             )}
 
-            <SmoothButton
+            <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={inQueue || downloading}
               onClick={handleAddToQueue}
             >
               {inQueue ? <Check className="size-4" /> : <Plus className="size-4" />}
               {inQueue ? '已在队列' : '加入下载'}
-            </SmoothButton>
+            </Button>
 
-            <SmoothButton
+            <Button
               size="sm"
-              variant="solid"
-              color="accent"
+              variant="primary"
               loading={downloading}
               disabled={tiles.length === 0}
               onClick={() => void handleDownloadNow()}
             >
               <Download className="size-4" />
               立即下载
-            </SmoothButton>
+            </Button>
 
             {downloaded && downloadDir && (
-              <SmoothButton size="sm" variant="ghost" onClick={() => void handleOpenFolder()}>
+              <Button size="sm" variant="ghost" onClick={() => void handleOpenFolder()}>
                 <FolderOpen className="size-4" />
                 打开目录
-              </SmoothButton>
+              </Button>
             )}
           </div>
         </div>
 
         {downloading && (
-          <div className="mt-4 space-y-1.5 border-t pt-3">
+          <div className="border-t border-border/70 px-5 py-3">
             <Progress
               value={progress?.phase === 'prepare' ? null : progressPct}
               label={
@@ -198,11 +200,16 @@ export function EmojiDetailPanel({ pkg, downloadDir, queue, onBack }: EmojiDetai
             />
           </div>
         )}
-      </section>
+      </Surface>
 
-      <section className="rounded-xl border bg-card/60 p-4">
+      <Surface className="p-4">
+        <div className="mb-3 flex items-center gap-2 px-1">
+          <Sparkles className="size-3.5 text-primary" />
+          <span className="text-xs font-semibold text-foreground">表情预览</span>
+          <span className="text-[10px] text-muted-foreground">点击查看大图 · 右键复制</span>
+        </div>
         <EmoteGrid items={tiles} emptyText="该表情包没有可预览的图片（可能为纯颜文字包）" />
-      </section>
+      </Surface>
     </div>
   )
 }

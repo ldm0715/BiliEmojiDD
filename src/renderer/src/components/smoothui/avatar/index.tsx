@@ -114,7 +114,7 @@ export const AvatarRoot = ({ className, size, ...props }: AvatarRootProps) => {
     <AvatarSizeContext.Provider value={resolved}>
       <AvatarPrimitive.Root
         className={cn(
-          "relative inline-flex shrink-0 select-none items-center justify-center align-middle",
+          "relative inline-flex shrink-0 select-none items-center justify-center rounded-full align-middle",
           SIZE_CLASS[resolved],
           className
         )}
