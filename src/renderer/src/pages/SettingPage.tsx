@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   CheckCircle2,
+  ExternalLink,
   FolderOpen,
   Globe,
   HardDrive,
@@ -16,10 +17,10 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AppInfo, CacheStats, ConfigSnapshot, ProxyMode, ThemeMode } from '@shared/types'
+import appLogo from '@/assets/logo.png'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge, { StatusDot } from '@/components/smoothui/badge'
 import Input from '@/components/smoothui/input'
-import Separator from '@/components/smoothui/separator'
 import { ManualCookieDialog } from '@/components/ManualCookieDialog'
 import { QrLoginDialog } from '@/components/QrLoginDialog'
 import { Button } from '@/components/ui/button'
@@ -36,6 +37,9 @@ interface SettingPageProps {
   onSnapshotChange: (next: ConfigSnapshot) => void
   appInfo: AppInfo | null
 }
+
+const GITHUB_REPO_URL = 'https://github.com/ldm0715/BiliEmojiDD'
+const TECH_STACK_TAGS = ['Electron', 'React 19', 'TypeScript', 'Tailwind CSS v4', 'SmoothUI'] as const
 
 const THEME_OPTIONS: Array<{ value: ThemeMode; label: string; icon: typeof Monitor }> = [
   { value: 'system', label: '跟随系统', icon: Monitor },
@@ -318,6 +322,14 @@ export function SettingPage({
     }
   }
 
+  const handleOpenRepo = async (): Promise<void> => {
+    try {
+      await window.api.openExternal(GITHUB_REPO_URL)
+    } catch (err) {
+      toast.error(errorMessage(err, '打开 GitHub 仓库失败'))
+    }
+  }
+
   const proxyMode = cfg?.proxyMode ?? 'off'
 
   const proxySubtitle = (() => {
@@ -337,6 +349,84 @@ export function SettingPage({
 
   return (
     <div className="page-container max-w-[920px]">
+      {/* 产品英雄展示 */}
+      <Surface className="relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(420px_180px_at_0%_0%,color-mix(in_oklab,var(--brand-blue)_11%,transparent),transparent_70%),radial-gradient(360px_180px_at_100%_0%,color-mix(in_oklab,var(--primary)_11%,transparent),transparent_70%)]"
+        />
+        <div className="relative flex flex-col gap-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-border/70 bg-card/85 p-2 shadow-xs">
+                <img
+                  src={appLogo}
+                  alt="BiliEmojiDD"
+                  draggable={false}
+                  className="size-full object-contain drop-shadow-[0_3px_8px_rgba(38,140,255,0.28)]"
+                />
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-base font-bold tracking-tight text-foreground">
+                    BiliEmojiDD
+                  </h1>
+                  <Badge variant="default" size="sm" className="font-mono tabular-nums">
+                    v{appInfo?.version ?? '0.2.0'}
+                  </Badge>
+                  <Badge variant="secondary" size="sm">
+                    AGPL-3.0
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  B 站表情包与收藏集桌面下载器，支持动图预览、批量并发落盘与一键复制
+                </p>
+              </div>
+            </div>
+
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void handleOpenRepo()}
+              title={GITHUB_REPO_URL}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+                className="size-4"
+              >
+                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+              </svg>
+              GitHub 仓库
+              <ExternalLink className="size-3 text-muted-foreground" />
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {TECH_STACK_TAGS.map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-md border border-border/70 bg-muted/45 px-2 py-0.5 text-[11px] font-medium text-foreground/85"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-muted-foreground tabular-nums">
+              <span>Electron {appInfo?.electronVersion ?? '-'}</span>
+              <span className="opacity-40">·</span>
+              <span>Chromium {appInfo?.chromeVersion ?? '-'}</span>
+              <span className="opacity-40">·</span>
+              <span>Node {appInfo?.nodeVersion ?? '-'}</span>
+            </div>
+          </div>
+        </div>
+      </Surface>
+
       {/* 账号 */}
       <Surface className="relative overflow-hidden">
         <div className="relative p-5">
@@ -595,8 +685,8 @@ export function SettingPage({
         </SettingRow>
       </SectionCard>
 
-      {/* 外观与关于 */}
-      <SectionCard title="外观与关于">
+      {/* 外观 */}
+      <SectionCard title="外观">
         <SettingRow title="应用主题" subtitle="浅色与深色模式无缝切换，支持跟随系统">
           <Segmented
             ariaLabel="应用主题"
@@ -625,20 +715,6 @@ export function SettingPage({
             }}
           />
         </SettingRow>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-[11px] text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">BiliEmojiDD</span>
-            <Badge variant="secondary" size="sm">
-              v{appInfo?.version ?? '0.2.0'}
-            </Badge>
-            <Separator orientation="vertical" className="h-3" />
-            <span>Electron {appInfo?.electronVersion ?? '-'}</span>
-            <Separator orientation="vertical" className="h-3" />
-            <span>Chromium {appInfo?.chromeVersion ?? '-'}</span>
-          </div>
-          <span>React + Tailwind v4 + SmoothUI</span>
-        </div>
       </SectionCard>
 
       <QrLoginDialog open={qrOpen} onOpenChange={setQrOpen} onSuccess={handleApplyCookie} />

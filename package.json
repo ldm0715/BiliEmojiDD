@@ -3,7 +3,7 @@
   "version": "0.2.0-alpha.1",
   "description": "B站表情包与收藏集下载器（Electron + React + SmoothUI）",
   "author": "gcnanmu",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",

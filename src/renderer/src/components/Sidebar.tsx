@@ -12,6 +12,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { AppPage, ConfigSnapshot } from '@shared/types'
+import appLogo from '@/assets/logo.png'
 import { BiliImage } from '@/components/ui/bili-image'
 import { biliThumbUrl } from '@/lib/biliImage'
 import { getCookieLight } from '@/lib/format'
@@ -139,10 +140,13 @@ export const Sidebar = memo(function Sidebar({
       className="flex h-full shrink-0 flex-col overflow-hidden bg-surface select-none"
     >
       {/* 顶部品牌区：左侧图标锚定在 60px 折叠宽度内居中，文字随折叠淡出 */}
-      <div className="app-drag flex h-11 shrink-0 items-center border-b border-border/60 pr-2.5 pl-[17px]">
-        <div className="relative flex size-6.5 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-brand-secondary text-white shadow-[0_3px_10px_-3px_var(--primary)]">
-          <Smile className="size-3.5" strokeWidth={2.4} />
-        </div>
+      <div className="app-drag flex h-11 shrink-0 items-center border-b border-border/60 pr-2.5 pl-4">
+        <img
+          src={appLogo}
+          alt="BiliEmojiDD"
+          draggable={false}
+          className="size-7 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(38,140,255,0.28)]"
+        />
         <div
           aria-hidden={collapsed}
           className={cn(
