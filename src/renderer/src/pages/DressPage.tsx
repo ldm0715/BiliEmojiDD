@@ -28,6 +28,7 @@ import Checkbox from '@/components/smoothui/checkbox'
 import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
+import { PaginationBar } from '@/components/PaginationBar'
 import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
 import { BiliImage } from '@/components/ui/bili-image'
@@ -74,6 +75,8 @@ const CARD_GRID_PRESETS: GridDensityPresets = {
   normal: { minWidth: '176px', gap: '0.875rem' },
   large: { minWidth: '216px', gap: '1rem' }
 }
+
+const NOOP_PAGE_CHANGE = (): void => undefined
 
 export const DressPage = memo(function DressPage({
   active,
@@ -514,24 +517,6 @@ export const DressPage = memo(function DressPage({
             <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
             <span>仅看收藏集</span>
           </label>
-
-          {visibleResults.length > 0 && (
-            <span className="text-[11px] text-muted-foreground tabular-nums">
-              共 {visibleResults.length} 项
-              {!showingSplit && selectableVisible.length > 0 && (
-                <>
-                  {' · '}
-                  <button
-                    type="button"
-                    onClick={handleToggleAll}
-                    className="cursor-pointer text-primary hover:underline"
-                  >
-                    {allSelected ? '取消全选' : '全选'}
-                  </button>
-                </>
-              )}
-            </span>
-          )}
         </div>
 
         <DensityToggle value={density} onChange={setDensity} />
@@ -686,6 +671,25 @@ export const DressPage = memo(function DressPage({
               </div>
             )}
           </div>
+
+          {/* 固定底部状态栏：与表情包页保持统一的计数与全选入口 */}
+          <PaginationBar
+            page={1}
+            totalPages={1}
+            totalItems={visibleResults.length}
+            onPageChange={NOOP_PAGE_CHANGE}
+            leftExtra={
+              selectableVisible.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={handleToggleAll}
+                  className="cursor-pointer text-[11px] text-primary hover:underline"
+                >
+                  {allSelected ? '取消全选' : '全选结果'}
+                </button>
+              ) : null
+            }
+          />
         </div>
 
         {/* 独立覆盖式分栏详情层：进出严格对称（原位浮起展开 / 原路收合回网格） */}
@@ -763,6 +767,14 @@ export const DressPage = memo(function DressPage({
                       }}
                     />
                   </div>
+
+                  <PaginationBar
+                    page={1}
+                    totalPages={1}
+                    totalItems={visibleResults.length}
+                    onPageChange={NOOP_PAGE_CHANGE}
+                    compact
+                  />
                 </div>
               </LayoutGroup>
 
@@ -1109,6 +1121,7 @@ export const DressPage = memo(function DressPage({
           selectAllLabel={allSelected ? '取消全选' : '全选结果'}
           onToggleSelectAll={handleToggleAll}
           onClear={() => setSelectedKeys(new Set())}
+          offsetBottom
           primaryAction={
             <Button size="xs" variant="primary" onClick={handleAddSelected}>
               <Plus className="size-3.5" />
