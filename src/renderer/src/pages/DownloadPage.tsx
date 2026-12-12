@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence } from 'motion/react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import { Virtuoso } from 'react-virtuoso'
 import { Download, FolderOpen, Inbox, Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ConfigSnapshot, DownloadProgressEvent, DressDownloadMode } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
+import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
-import { ShredderRow } from '@/components/ShredderRow'
+import { ShredderRow, type QueueRowAnimState } from '@/components/ShredderRow'
 import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { EmptyState } from '@/components/ui/surface'
+import { VIRTUAL_LIST_COMPONENTS } from '@/components/ui/virtual-grid'
 import {
   queueItemCover,
   queueItemKindLabel,
@@ -45,56 +48,239 @@ const KIND_FILTERS: Array<{ value: KindFilter; label: string }> = [
 const META_CONCURRENCY = 2
 const failedMetaKeys = new Set<string>()
 
-function itemContentHint(
-  item: QueueItem,
-  dressMode: DressDownloadMode,
-  isLoading: boolean,
+function CollapsibleHintPart({
+  visible,
+  children
+}: {
+  visible: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <span
+      aria-hidden={!visible}
+      className={cn(
+        'inline-grid overflow-hidden align-bottom transition-[grid-template-columns,opacity] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
+        visible ? 'grid-cols-[1fr] opacity-100' : 'grid-cols-[0fr] opacity-0'
+      )}
+    >
+      <span className="min-w-0 overflow-hidden whitespace-nowrap">{children}</span>
+    </span>
+  )
+}
+
+/**
+ * 队列项副标题：收藏集在「图片 + 视频 / 仅图片 / 仅视频」之间切换时，
+ * 图片数量、分隔点与视频数量原地平滑横向收起/展开，支持快速连点无缝反向过渡。
+ */
+function QueueItemHint({
+  item,
+  dressMode,
+  isLoading,
+  isFailed
+}: {
+  item: QueueItem
+  dressMode: DressDownloadMode
+  isLoading: boolean
   isFailed: boolean
-): string {
-  if (item.imageCount !== undefined || item.videoCount !== undefined) {
-    const imgCount = item.imageCount ?? 0
-    const vidCount = item.videoCount ?? 0
+}) {
+  if (item.imageCount === undefined && item.videoCount === undefined) {
+    return <span className="truncate">{isFailed ? '内容数量未知' : isLoading ? '读取中…' : '读取中…'}</span>
+  }
 
-    if (item.kind === 'coll') {
-      if (dressMode === 'image') {
-        return imgCount > 0 ? `${imgCount} 张静态图片` : '当前模式无静态图片'
-      }
-      if (dressMode === 'video') {
-        return vidCount > 0 ? `${vidCount} 个动态视频` : '当前模式无动态视频'
-      }
-    }
+  const imgCount = item.imageCount ?? 0
+  const vidCount = item.videoCount ?? 0
 
+  if (imgCount === 0 && vidCount === 0) {
+    return <span className="truncate">暂无可下载文件</span>
+  }
+
+  if (item.kind !== 'coll') {
     const parts: string[] = []
     if (imgCount > 0) parts.push(`${imgCount} 张图片`)
     if (vidCount > 0) parts.push(`${vidCount} 个视频`)
-    return parts.length > 0 ? parts.join(' · ') : '暂无可下载文件'
+    return <span className="truncate">{parts.join(' · ')}</span>
   }
-  if (isFailed) return '内容数量未知'
-  if (isLoading) return '读取中…'
-  return '读取中…'
+
+  const showImg = imgCount > 0 && dressMode !== 'video'
+  const showVid = vidCount > 0 && dressMode !== 'image'
+  const showSep = showImg && showVid
+  const showNoImg = imgCount === 0 && dressMode === 'image'
+  const showNoVid = vidCount === 0 && dressMode === 'video'
+
+  return (
+    <span className="inline-flex min-w-0 items-center overflow-hidden whitespace-nowrap">
+      {imgCount > 0 && <CollapsibleHintPart visible={showImg}>{imgCount} 张图片</CollapsibleHintPart>}
+      {imgCount > 0 && vidCount > 0 && (
+        <CollapsibleHintPart visible={showSep}>{' · '}</CollapsibleHintPart>
+      )}
+      {vidCount > 0 && <CollapsibleHintPart visible={showVid}>{vidCount} 个视频</CollapsibleHintPart>}
+      {imgCount === 0 && (
+        <CollapsibleHintPart visible={showNoImg}>当前模式无静态图片</CollapsibleHintPart>
+      )}
+      {vidCount === 0 && (
+        <CollapsibleHintPart visible={showNoVid}>当前模式无动态视频</CollapsibleHintPart>
+      )}
+    </span>
+  )
 }
+
+interface QueueItemRowProps {
+  item: QueueItem
+  isFirst: boolean
+  isLast: boolean
+  checked: boolean
+  downloading: boolean
+  animState: QueueRowAnimState
+  shredDelay: number
+  isLoadingMeta: boolean
+  isFailedMeta: boolean
+  dressMode: DressDownloadMode
+  onToggleOne: (key: string, checked: boolean) => void
+  onUpdateGif: (key: string, gif: boolean) => void
+  onRemoveOne: (key: string) => void
+}
+
+const QueueItemRow = memo(function QueueItemRow({
+  item,
+  isFirst,
+  isLast,
+  checked,
+  downloading,
+  animState,
+  shredDelay,
+  isLoadingMeta,
+  isFailedMeta,
+  dressMode,
+  onToggleOne,
+  onUpdateGif,
+  onRemoveOne
+}: QueueItemRowProps) {
+  const cover = queueItemCover(item)
+  const title = queueItemTitle(item)
+  const pkgHasGif = item.kind === 'pkg' && item.pkg.hasGif
+  const pkgGifEnabled = item.kind === 'pkg' ? (item.gif ?? item.pkg.hasGif) : false
+  const isBusy = downloading || animState !== 'idle'
+
+  return (
+    <div className="mx-auto max-w-[1040px]">
+      <div
+        className={cn(
+          'overflow-hidden border-x border-border/75 bg-card',
+          isFirst ? 'rounded-t-2xl border-t' : 'border-t border-t-border/55',
+          isLast && 'rounded-b-2xl border-b'
+        )}
+      >
+        <ShredderRow animState={animState} shredDelay={shredDelay}>
+          <div
+            onClick={() => {
+              if (!isBusy) onToggleOne(item.key, !checked)
+            }}
+            className={cn(
+              'flex items-center gap-3 px-4 py-2.5 transition-colors duration-150',
+              isBusy ? 'pointer-events-none opacity-80' : 'cursor-pointer',
+              checked ? 'bg-primary/[0.06]' : 'hover:bg-muted/40'
+            )}
+          >
+            <div onClick={(e) => e.stopPropagation()} className="flex shrink-0 items-center">
+              <Checkbox
+                checked={checked}
+                disabled={isBusy}
+                onCheckedChange={(v) => onToggleOne(item.key, v)}
+                aria-label={`选择 ${title}`}
+              />
+            </div>
+
+            <div className="sticker-stage flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/65">
+              {cover ? (
+                <BiliImage
+                  src={biliThumbUrl(cover, 128)}
+                  fallbackSrc={cover}
+                  alt={title}
+                  iconSize="xs"
+                  className="size-full object-cover"
+                />
+              ) : (
+                <span className="text-[9px] text-muted-foreground">无封面</span>
+              )}
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <Badge variant="secondary" size="sm">
+                  {queueItemKindLabel(item)}
+                </Badge>
+                <span className="truncate text-[13px] font-medium text-foreground">{title}</span>
+              </div>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                {isLoadingMeta && item.imageCount === undefined && (
+                  <Loader2 className="size-3 shrink-0 animate-spin" />
+                )}
+                <QueueItemHint
+                  item={item}
+                  dressMode={dressMode}
+                  isLoading={isLoadingMeta}
+                  isFailed={isFailedMeta}
+                />
+              </p>
+            </div>
+
+            {pkgHasGif && (
+              <label
+                onClick={(e) => e.stopPropagation()}
+                className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2 py-1 text-[11px] text-foreground transition-colors hover:bg-muted"
+              >
+                <Checkbox
+                  checked={pkgGifEnabled}
+                  disabled={isBusy}
+                  onCheckedChange={(v) => onUpdateGif(item.key, v)}
+                />
+                <span>GIF</span>
+              </label>
+            )}
+
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={(e) => {
+                e.stopPropagation()
+                onRemoveOne(item.key)
+              }}
+              title="移出队列"
+              className="flex size-7.5 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          </div>
+        </ShredderRow>
+      </div>
+    </div>
+  )
+})
 
 /**
  * 桌面级下载队列页：顶部固定筛选栏 + 中间独立滚动清单 + 底部固定执行控制条。
  * 每个含动图的表情包项均支持在队列内直接切换是否下载 GIF。
  */
-export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
+export const DownloadPage = memo(function DownloadPage({ snapshot, queue }: DownloadPageProps) {
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [kindFilter, setKindFilter] = useState<KindFilter>('all')
   const [dressMode, setDressMode] = useState<DressDownloadMode>('both')
   const [downloading, setDownloading] = useState(false)
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [loadingMetaKeys, setLoadingMetaKeys] = useState<Set<string>>(new Set())
+  const [removingKeys, setRemovingKeys] = useState<Set<string>>(new Set())
   const [shreddingKeys, setShreddingKeys] = useState<Set<string>>(new Set())
   const [, setFailedVersion] = useState(0)
   const inflightMetaRef = useRef<Set<string>>(new Set())
-  const shredTimerRef = useRef<number | null>(null)
+  const pendingTimersRef = useRef<Set<number>>(new Set())
 
   useEffect(() => {
+    const timers = pendingTimersRef.current
     return () => {
-      if (shredTimerRef.current !== null) {
-        window.clearTimeout(shredTimerRef.current)
+      for (const timer of timers) {
+        window.clearTimeout(timer)
       }
+      timers.clear()
     }
   }, [])
 
@@ -228,26 +414,53 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
     })
   }
 
-  const handleToggleOne = (key: string, checked: boolean): void => {
+  const handleToggleOne = useCallback((key: string, checked: boolean): void => {
     setSelectedKeys((prev) => {
       const next = new Set(prev)
       if (checked) next.add(key)
       else next.delete(key)
       return next
     })
-  }
+  }, [])
+
+  const scheduleAnimatedRemove = useCallback(
+    (keys: string[]): void => {
+      if (keys.length === 0) return
+      setRemovingKeys((prev) => new Set([...prev, ...keys]))
+      setSelectedKeys((prev) => {
+        let changed = false
+        const next = new Set(prev)
+        for (const k of keys) {
+          if (next.delete(k)) changed = true
+        }
+        return changed ? next : prev
+      })
+      const timer = window.setTimeout(() => {
+        pendingTimersRef.current.delete(timer)
+        queue.removeByKeys(keys)
+        setRemovingKeys((prev) => {
+          const next = new Set(prev)
+          for (const k of keys) next.delete(k)
+          return next
+        })
+      }, 190)
+      pendingTimersRef.current.add(timer)
+    },
+    [queue.removeByKeys]
+  )
+
+  const handleRemoveOne = useCallback(
+    (key: string): void => {
+      scheduleAnimatedRemove([key])
+    },
+    [scheduleAnimatedRemove]
+  )
 
   const handleRemoveSelected = (): void => {
     const keysToRemove = visibleItems
-      .filter((item) => selectedKeys.has(item.key))
+      .filter((item) => selectedKeys.has(item.key) && !removingKeys.has(item.key))
       .map((item) => item.key)
-    if (keysToRemove.length === 0) return
-    queue.removeByKeys(keysToRemove)
-    setSelectedKeys((prev) => {
-      const next = new Set(prev)
-      for (const k of keysToRemove) next.delete(k)
-      return next
-    })
+    scheduleAnimatedRemove(keysToRemove)
   }
 
   const handleStartBatch = async (): Promise<void> => {
@@ -287,17 +500,19 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
         .filter(([, outcome]) => outcome.allOk)
         .map(([key]) => key)
       if (succeededKeys.length > 0) {
-        // 先播放碎纸清除动效，再从队列中移除对应项
+        // 先播放纯 GPU 完成扫光与右滑淡出动效，再从队列中移除对应项
         setShreddingKeys((prev) => new Set([...prev, ...succeededKeys]))
-        shredTimerRef.current = window.setTimeout(() => {
+        const maxStaggerMs = Math.min(Math.max(0, succeededKeys.length - 1) * 20, 120)
+        const timer = window.setTimeout(() => {
+          pendingTimersRef.current.delete(timer)
           queue.removeByKeys(succeededKeys)
           setShreddingKeys((prev) => {
             const next = new Set(prev)
             for (const k of succeededKeys) next.delete(k)
             return next
           })
-          shredTimerRef.current = null
-        }, 680)
+        }, 380 + maxStaggerMs)
+        pendingTimersRef.current.add(timer)
       }
 
       if (report.failed === 0) {
@@ -321,6 +536,25 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
   const progressPct =
     progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null
   const downloadCount = selectedVisibleCount > 0 ? selectedVisibleCount : visibleItems.length
+  const listViewKey =
+    queue.items.length === 0
+      ? 'empty-all'
+      : visibleItems.length === 0
+        ? `empty-${kindFilter}-${dressMode === 'video' ? 'v' : 'a'}`
+        : `list-${kindFilter}`
+
+  const shredDelayMap = useMemo(() => {
+    const map = new Map<string, number>()
+    if (shreddingKeys.size === 0) return map
+    let order = 0
+    for (const item of visibleItems) {
+      if (shreddingKeys.has(item.key)) {
+        map.set(item.key, Math.min(order * 0.024, 0.16))
+        order += 1
+      }
+    }
+    return map
+  }, [visibleItems, shreddingKeys])
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -368,156 +602,118 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
         )}
       </div>
 
-      {/* 中央独立滚动任务列表 */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        {queue.items.length === 0 ? (
-          <div className="flex h-full items-center justify-center">
-            <EmptyState
-              icon={<Inbox className="size-6" />}
-              title="下载队列为空"
-              description="在「表情包」或「收藏集」中勾选项目，通过底部悬浮操作岛批量加入队列。"
-              className="max-w-md"
-            />
-          </div>
-        ) : visibleItems.length === 0 ? (
-          <div className="flex h-full items-center justify-center">
-            <EmptyState
-              icon={<Inbox className="size-6" />}
-              title="当前分类下没有待下载项"
-              description="切换上方分类，或查看全部队列。"
-              action={
-                <Button size="sm" variant="secondary" onClick={() => setKindFilter('all')}>
-                  查看全部 ({queue.items.length})
-                </Button>
-              }
-              className="max-w-md"
-            />
-          </div>
-        ) : (
-          <div className="mx-auto max-w-[1040px] rounded-2xl border border-border/75 bg-card">
-            <div className="divide-y divide-border/55">
-              <AnimatePresence initial={false}>
-                {visibleItems.map((item) => {
-                  const checked = selectedKeys.has(item.key)
-                  const isShredding = shreddingKeys.has(item.key)
-                  const cover = queueItemCover(item)
-                  const title = queueItemTitle(item)
-                  const pkgHasGif = item.kind === 'pkg' && item.pkg.hasGif
-                  const pkgGifEnabled = item.kind === 'pkg' ? (item.gif ?? item.pkg.hasGif) : false
-
+      {/* 中央虚拟滚动任务列表：仅挂载视口内行，避免长队列勾选/筛选/滚动掉帧 */}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        <AnimatePresence mode="wait" initial={false}>
+          {queue.items.length === 0 ? (
+            <motion.div
+              key={listViewKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+              className="flex h-full items-center justify-center p-4"
+            >
+              <EmptyState
+                icon={<Inbox className="size-6" />}
+                title="下载队列为空"
+                description="在「表情包」或「收藏集」中勾选项目，通过底部悬浮操作岛批量加入队列。"
+                className="max-w-md"
+              />
+            </motion.div>
+          ) : visibleItems.length === 0 ? (
+            <motion.div
+              key={listViewKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+              className="flex h-full items-center justify-center p-4"
+            >
+              <EmptyState
+                icon={<Inbox className="size-6" />}
+                title="当前分类下没有待下载项"
+                description="切换上方分类，或查看全部队列。"
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => setKindFilter('all')}>
+                    查看全部 ({queue.items.length})
+                  </Button>
+                }
+                className="max-w-md"
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key={listViewKey}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: EASE_OUT }}
+              className="h-full will-change-[transform,opacity]"
+            >
+              <Virtuoso
+                data={visibleItems}
+                computeItemKey={(_idx, item) => item.key}
+                increaseViewportBy={240}
+                className="h-full"
+                components={VIRTUAL_LIST_COMPONENTS}
+                itemContent={(idx, item) => {
+                  const animState: QueueRowAnimState = shreddingKeys.has(item.key)
+                    ? 'shredding'
+                    : removingKeys.has(item.key)
+                      ? 'removing'
+                      : 'idle'
                   return (
-                    <ShredderRow key={item.key} shredding={isShredding}>
-                      <div
-                        onClick={() => {
-                          if (!downloading && !isShredding) handleToggleOne(item.key, !checked)
-                        }}
-                        className={cn(
-                          'flex items-center gap-3 px-4 py-2.5 transition-colors duration-150',
-                          downloading || isShredding
-                            ? 'pointer-events-none opacity-80'
-                            : 'cursor-pointer',
-                          checked ? 'bg-primary/[0.06]' : 'hover:bg-muted/40'
-                        )}
-                      >
-                        <div onClick={(e) => e.stopPropagation()} className="flex shrink-0 items-center">
-                          <Checkbox
-                            checked={checked}
-                            disabled={downloading || isShredding}
-                            onCheckedChange={(v) => handleToggleOne(item.key, v)}
-                            aria-label={`选择 ${title}`}
-                          />
-                        </div>
-
-                        <div className="sticker-stage flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/65">
-                          {cover ? (
-                            <BiliImage
-                              src={biliThumbUrl(cover, 128)}
-                              fallbackSrc={cover}
-                              alt={title}
-                              iconSize="xs"
-                              className="size-full object-cover"
-                            />
-                          ) : (
-                            <span className="text-[9px] text-muted-foreground">无封面</span>
-                          )}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Badge variant="secondary" size="sm">
-                              {queueItemKindLabel(item)}
-                            </Badge>
-                            <span className="truncate text-[13px] font-medium text-foreground">
-                              {title}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-muted-foreground">
-                            {loadingMetaKeys.has(item.key) && item.imageCount === undefined && (
-                              <Loader2 className="size-3 shrink-0 animate-spin" />
-                            )}
-                            <span className="truncate">
-                              {itemContentHint(
-                                item,
-                                dressMode,
-                                loadingMetaKeys.has(item.key),
-                                failedMetaKeys.has(item.key)
-                              )}
-                            </span>
-                          </p>
-                        </div>
-
-                        {pkgHasGif && (
-                          <label
-                            onClick={(e) => e.stopPropagation()}
-                            className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border/70 bg-muted/40 px-2 py-1 text-[11px] text-foreground transition-colors hover:bg-muted"
-                          >
-                            <Checkbox
-                              checked={pkgGifEnabled}
-                              disabled={downloading || isShredding}
-                              onCheckedChange={(v) => queue.updatePackageGif(item.key, v)}
-                            />
-                            <span>GIF</span>
-                          </label>
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={downloading || isShredding}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            queue.removeByKeys([item.key])
-                          }}
-                          title="移出队列"
-                          className="flex size-7.5 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </div>
-                    </ShredderRow>
+                    <div className="px-4">
+                      <QueueItemRow
+                        item={item}
+                        isFirst={idx === 0}
+                        isLast={idx === visibleItems.length - 1}
+                        checked={selectedKeys.has(item.key)}
+                        downloading={downloading}
+                        animState={animState}
+                        shredDelay={shredDelayMap.get(item.key) ?? 0}
+                        isLoadingMeta={loadingMetaKeys.has(item.key)}
+                        isFailedMeta={failedMetaKeys.has(item.key)}
+                        dressMode={dressMode}
+                        onToggleOne={handleToggleOne}
+                        onUpdateGif={queue.updatePackageGif}
+                        onRemoveOne={handleRemoveOne}
+                      />
+                    </div>
                   )
-                })}
-              </AnimatePresence>
-            </div>
-          </div>
-        )}
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* 底部固定执行控制栏：无论列表多长，操作永远触手可及 */}
       <div className="shrink-0 border-t border-border/70 bg-card px-4 py-2.5">
-        {downloading && (
-          <div className="mb-2.5">
-            <Progress
-              value={progress?.phase === 'prepare' ? null : progressPct}
-              label={
-                progress?.phase === 'prepare'
-                  ? `正在获取详情并构建任务 (${progress.done} / ${progress.total})…`
-                  : `正在并发下载 (${progress?.done ?? 0} / ${progress?.total ?? 0})`
-              }
-              showValue={progress?.phase !== 'prepare'}
-              size="sm"
-            />
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {downloading && (
+            <motion.div
+              key="download-progress"
+              initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+              animate={{ opacity: 1, height: 'auto', marginBottom: 10 }}
+              exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+              transition={{ duration: 0.18, ease: EASE_OUT }}
+              className="overflow-hidden"
+            >
+              <Progress
+                value={progress?.phase === 'prepare' ? null : progressPct}
+                label={
+                  progress?.phase === 'prepare'
+                    ? `正在获取详情并构建任务 (${progress.done} / ${progress.total})…`
+                    : `正在并发下载 (${progress?.done ?? 0} / ${progress?.total ?? 0})`
+                }
+                showValue={progress?.phase !== 'prepare'}
+                size="sm"
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -575,4 +771,4 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
       </div>
     </div>
   )
-}
+})

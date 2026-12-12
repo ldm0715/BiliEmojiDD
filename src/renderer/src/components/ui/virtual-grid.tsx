@@ -27,6 +27,14 @@ export const VIRTUAL_SIDEBAR_COMPONENTS = {
 }
 
 /**
+ * 标准虚拟列表上下留白组件（保持模块级稳定引用，避免 Virtuoso 重复重建）。
+ */
+export const VIRTUAL_LIST_COMPONENTS = {
+  Header: SpacerTop,
+  Footer: SpacerBottom
+}
+
+/**
  * 上下视口预渲染缓冲区（像素）。
  * 仅使用对称的 increaseViewportBy，不与单向 overscan 混用，
  * 避免列表触底或数据量较小时触发 react-virtuoso 内部 visibleRange 乒乓死循环。
