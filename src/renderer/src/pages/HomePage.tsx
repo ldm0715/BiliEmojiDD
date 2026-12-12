@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { queueItemCover, queueItemTitle, type QueueItem } from '@/hooks/useDownloadQueue'
 import type { NavigationIntentPayload } from '@/types/navigation'
+import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
 import { errorMessage, getCookieLight } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -151,9 +152,11 @@ export function HomePage({ onNavigate, onIntent, snapshot, queueItems }: HomePag
             <span className="flex size-full items-center justify-center overflow-hidden rounded-full bg-muted text-muted-foreground ring-1 ring-border/70">
               {account?.face ? (
                 <img
-                  src={account.face}
+                  src={biliThumbUrl(account.face, 128)}
                   alt={account.name}
+                  decoding="async"
                   referrerPolicy="no-referrer"
+                  onError={(e) => fallbackToOriginalImage(e, account.face)}
                   className="size-full object-cover"
                   draggable={false}
                 />
@@ -262,9 +265,11 @@ export function HomePage({ onNavigate, onIntent, snapshot, queueItems }: HomePag
                   >
                     {cover ? (
                       <img
-                        src={cover}
+                        src={biliThumbUrl(cover, 128)}
                         alt={queueItemTitle(item)}
+                        decoding="async"
                         referrerPolicy="no-referrer"
+                        onError={(e) => fallbackToOriginalImage(e, cover)}
                         className="size-full object-cover"
                         draggable={false}
                       />

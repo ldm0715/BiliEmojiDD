@@ -18,6 +18,7 @@ import {
   ZoomOut
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { biliCachedImageUrl, fallbackToOriginalImage } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -428,10 +429,11 @@ export function ImageLightbox({
                   className="flex size-full items-center justify-center p-4"
                 >
                   <img
-                    src={displayUrl}
+                    src={biliCachedImageUrl(displayUrl)}
                     alt={current.name}
                     decoding="async"
                     referrerPolicy="no-referrer"
+                    onError={(e) => fallbackToOriginalImage(e, displayUrl)}
                     onLoad={(e) => {
                       const img = e.currentTarget
                       setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight })
@@ -516,6 +518,7 @@ export function ImageLightbox({
                           loading="lazy"
                           decoding="async"
                           referrerPolicy="no-referrer"
+                          onError={(e) => fallbackToOriginalImage(e, item.staticUrl || item.url)}
                           className="max-h-full max-w-full object-contain p-1"
                           draggable={false}
                         />

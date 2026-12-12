@@ -17,6 +17,7 @@ import {
   type DownloadQueueActions,
   type QueueItem
 } from '@/hooks/useDownloadQueue'
+import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -429,10 +430,12 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
                         <div className="sticker-stage flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/65">
                           {cover ? (
                             <img
-                              src={cover}
+                              src={biliThumbUrl(cover, 128)}
                               alt={title}
                               loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
+                              onError={(e) => fallbackToOriginalImage(e, cover)}
                               className="size-full object-cover"
                               draggable={false}
                             />
