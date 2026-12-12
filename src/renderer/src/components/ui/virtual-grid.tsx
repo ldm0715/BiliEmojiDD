@@ -14,6 +14,18 @@ function SpacerBottomDock() {
   return <div className="h-20" />
 }
 
+function SidebarSpacer() {
+  return <div className="h-2.5" />
+}
+
+/**
+ * 详情分栏左侧快速切换列表的虚拟化留白组件（保持模块级稳定引用）。
+ */
+export const VIRTUAL_SIDEBAR_COMPONENTS = {
+  Header: SidebarSpacer,
+  Footer: SidebarSpacer
+}
+
 /**
  * 上下视口预渲染缓冲区（像素）。
  * 仅使用对称的 increaseViewportBy，不与单向 overscan 混用，

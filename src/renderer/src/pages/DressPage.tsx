@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
+import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
+import { Virtuoso, VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
   ArrowLeft,
   Check,
@@ -41,6 +41,7 @@ import {
   VIRTUAL_GRID_COMPONENTS,
   VIRTUAL_GRID_DOCK_COMPONENTS,
   VIRTUAL_GRID_INCREASE_VIEWPORT,
+  VIRTUAL_SIDEBAR_COMPONENTS,
   type GridDensityPresets
 } from '@/components/ui/virtual-grid'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
@@ -696,61 +697,74 @@ export const DressPage = memo(function DressPage({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.985 }}
               transition={{ duration: 0.18, ease: EASE_OUT }}
-              className="absolute inset-0 z-10 flex overflow-hidden bg-background"
+              className="absolute inset-0 z-10 flex overflow-hidden bg-background will-change-[transform,opacity]"
             >
-              {/* 左侧宽屏快速切换栏 */}
-              <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
-                <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-                  <div className="flex flex-col gap-1">
-                    {visibleResults.map((item) => {
-                      const isActive = detail.summary.key === item.key
-                      const isDone = downloadedKeys.has(item.key)
-                      const inQ = queue.contains(collectionQueueKey(item))
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          onClick={() => void handleOpenDetail(item)}
-                          className={cn(
-                            'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
-                            isActive
-                              ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
-                              : 'hover:bg-muted/60',
-                            !item.isCollection && 'opacity-55'
-                          )}
-                        >
-                          <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
-                            {item.imageCover ? (
-                              <BiliImage
-                                src={biliThumbUrl(item.imageCover, 128)}
-                                fallbackSrc={item.imageCover}
-                                alt={item.name}
-                                iconSize="xs"
-                                className="size-full object-cover"
-                              />
-                            ) : null}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="line-clamp-2 text-xs leading-snug font-medium text-foreground">
-                              {item.name}
-                            </div>
-                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                              {item.salePriceYuan !== null && (
-                                <span className="text-primary">¥{item.salePriceYuan}</span>
+              {/* 左侧宽屏快速切换栏：虚拟化仅挂载视口内项，避免进入详情首帧一次性挂载全部搜索结果 */}
+              <LayoutGroup id="dress-detail-sidebar">
+                <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
+                  <div className="min-h-0 flex-1 overflow-hidden">
+                    <Virtuoso
+                      data={visibleResults}
+                      computeItemKey={(_idx, item) => item.key}
+                      increaseViewportBy={200}
+                      className="h-full"
+                      components={VIRTUAL_SIDEBAR_COMPONENTS}
+                      itemContent={(_idx, item) => {
+                        const isActive = detail.summary.key === item.key
+                        const isDone = downloadedKeys.has(item.key)
+                        const inQ = queue.contains(collectionQueueKey(item))
+                        return (
+                          <div className="px-2.5 pb-1">
+                            <button
+                              type="button"
+                              onClick={() => void handleOpenDetail(item)}
+                              className={cn(
+                                'relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
+                                isActive ? 'text-foreground' : 'hover:bg-muted/60',
+                                !item.isCollection && 'opacity-55'
                               )}
-                              {isDone && <span className="text-success">已下</span>}
-                              {inQ && <span className="text-brand-blue">队列</span>}
-                            </div>
+                            >
+                              {isActive && (
+                                <motion.span
+                                  layoutId="dress-detail-sidebar-pill"
+                                  transition={{ type: 'spring', stiffness: 480, damping: 38 }}
+                                  className="pointer-events-none absolute inset-0 rounded-xl bg-primary/12 ring-1 ring-primary/25"
+                                />
+                              )}
+                              <div className="relative z-10 h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
+                                {item.imageCover ? (
+                                  <BiliImage
+                                    src={biliThumbUrl(item.imageCover, 128)}
+                                    fallbackSrc={item.imageCover}
+                                    alt={item.name}
+                                    iconSize="xs"
+                                    className="size-full object-cover"
+                                  />
+                                ) : null}
+                              </div>
+                              <div className="relative z-10 min-w-0 flex-1">
+                                <div className="line-clamp-2 text-xs leading-snug font-medium text-foreground">
+                                  {item.name}
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                                  {item.salePriceYuan !== null && (
+                                    <span className="text-primary">¥{item.salePriceYuan}</span>
+                                  )}
+                                  {isDone && <span className="text-success">已下</span>}
+                                  {inQ && <span className="text-brand-blue">队列</span>}
+                                </div>
+                              </div>
+                              {loadingDetailKey === item.key && (
+                                <Loader2 className="relative z-10 size-3.5 shrink-0 animate-spin text-primary" />
+                              )}
+                            </button>
                           </div>
-                          {loadingDetailKey === item.key && (
-                            <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />
-                          )}
-                        </button>
-                      )
-                    })}
+                        )
+                      }}
+                    />
                   </div>
                 </div>
-              </div>
+              </LayoutGroup>
 
               {/* 右侧详情工作区 */}
               <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
