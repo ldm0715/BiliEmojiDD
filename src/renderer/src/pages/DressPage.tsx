@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
   ArrowLeft,
   Check,
@@ -34,8 +35,13 @@ import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
 import { SplitButton } from '@/components/ui/split-button'
 import { EmptyState } from '@/components/ui/surface'
+import {
+  VIRTUAL_GRID_COMPONENTS,
+  VIRTUAL_GRID_DOCK_COMPONENTS
+} from '@/components/ui/virtual-grid'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import type { GridDensity, NavigationIntent } from '@/types/navigation'
+import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -83,16 +89,20 @@ export function DressPage({
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [activeVideoIdx, setActiveVideoIdx] = useState(0)
+  const [videoSourceIdx, setVideoSourceIdx] = useState(0)
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const searchGridRef = useRef<VirtuosoGridHandle | null>(null)
+  const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
   const detailOpenKeyRef = useRef<string | null>(null)
-  const detailOpenDensityRef = useRef<GridDensity>(density)
+  const videoRefreshAtRef = useRef<Map<string, number>>(new Map())
 
   const downloadDir = snapshot?.config.downloadDir
 
   useEffect(() => {
     if (detail) {
       detailScrollRef.current?.scrollTo({ top: 0 })
+      detailGridRef.current?.scrollTo({ top: 0 })
     }
   }, [detail?.summary.key])
 
@@ -187,6 +197,7 @@ export function DressPage({
       try {
         const list = await window.api.searchDress(kw, 60)
         setResults(list)
+        searchGridRef.current?.scrollTo({ top: 0 })
         const nextHist = await window.api.addSearchHistory('dress', kw).catch(() => null)
         if (nextHist) setHistory(nextHist)
       } catch (err) {
@@ -221,12 +232,12 @@ export function DressPage({
       const isDone = Boolean(exists)
       if (openingFromGrid) {
         detailOpenKeyRef.current = summary.key
-        detailOpenDensityRef.current = density
       }
       setDetailDownloaded(isDone)
       setDetail({ summary, collection })
       setDetailTab('image')
       setActiveVideoIdx(0)
+      setVideoSourceIdx(0)
       setProgress(null)
     } catch (err) {
       toast.error(errorMessage(err, '获取收藏集详情失败'))
@@ -353,12 +364,17 @@ export function DressPage({
         key: `${it.cardId ?? idx}`,
         name: it.cardName || `视频 ${idx + 1}`,
         poster: it.cardImgDownload || '',
-        videoUrl: it.videoList[0]
+        videoUrls: it.videoList
       }))
   }, [detail])
 
   const lightboxItems: LightboxItem[] = useMemo(
-    () => imageItems.map((it) => ({ name: it.name, url: it.url, thumbUrl: it.url })),
+    () =>
+      imageItems.map((it) => ({
+        name: it.name,
+        url: it.url,
+        thumbUrl: biliThumbUrl(it.url, 160)
+      })),
     [imageItems]
   )
 
@@ -367,8 +383,36 @@ export function DressPage({
 
   const detailInQueue = detail ? queue.contains(collectionQueueKey(detail.summary)) : false
   const currentVideo = videoItems[activeVideoIdx] ?? videoItems[0] ?? null
+  const currentVideoUrl = currentVideo
+    ? currentVideo.videoUrls[videoSourceIdx] ?? currentVideo.videoUrls[0] ?? ''
+    : ''
   const selectionMode = selectedKeys.size > 0
   const showingSplit = Boolean(detail)
+
+  // 视频播放出错时先切换备用 CDN 线路，全部失败再强制刷新一次最新防盗链签名
+  const handleVideoError = useCallback(async () => {
+    if (!detail || !currentVideo) return
+    if (videoSourceIdx + 1 < currentVideo.videoUrls.length) {
+      setVideoSourceIdx((idx) => idx + 1)
+      return
+    }
+    const { key, dlcActId, dlcLotteryId } = detail.summary
+    const lastRefreshedAt = videoRefreshAtRef.current.get(key) ?? 0
+    if (dlcActId && dlcLotteryId && Date.now() - lastRefreshedAt > 60_000) {
+      videoRefreshAtRef.current.set(key, Date.now())
+      try {
+        const fresh = await window.api.getDressDetail(dlcActId, dlcLotteryId, true)
+        setDetail((prev) =>
+          prev && prev.summary.key === key ? { summary: prev.summary, collection: fresh } : prev
+        )
+        setVideoSourceIdx(0)
+        return
+      } catch {
+        // 刷新失败后走下方错误提示
+      }
+    }
+    toast.error('视频流加载失败，可能受网络或代理影响')
+  }, [detail, currentVideo, videoSourceIdx])
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -437,26 +481,28 @@ export function DressPage({
 
       {/* 主工作区 */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* 底层常驻全宽搜索网格：进出详情时零重排、零卸载 */}
+        {/* 底层常驻全宽虚拟搜索网格：仅渲染视口内卡片，进出详情零重排、零卸载 */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-hidden">
             {searching && visibleResults.length === 0 ? (
-              <div className={cn('grid', CARD_GRID_CLASS[density])}>
-                {Array.from({ length: 10 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card"
-                  >
-                    <div className="skeleton-shimmer aspect-[3/4] w-full bg-muted/50" />
-                    <div className="space-y-1.5 border-t border-border/50 p-2.5">
-                      <div className="skeleton-shimmer h-3 w-4/5 rounded-full bg-muted" />
-                      <div className="skeleton-shimmer h-2.5 w-2/5 rounded-full bg-muted/70" />
+              <div className="h-full overflow-y-auto p-4">
+                <div className={cn('grid', CARD_GRID_CLASS[density])}>
+                  {Array.from({ length: 10 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card"
+                    >
+                      <div className="skeleton-shimmer aspect-[3/4] w-full bg-muted/50" />
+                      <div className="space-y-1.5 border-t border-border/50 p-2.5">
+                        <div className="skeleton-shimmer h-3 w-4/5 rounded-full bg-muted" />
+                        <div className="skeleton-shimmer h-2.5 w-2/5 rounded-full bg-muted/70" />
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             ) : visibleResults.length === 0 ? (
-              <div className="flex h-full items-center justify-center">
+              <div className="flex h-full items-center justify-center p-4">
                 <EmptyState
                   icon={<Sparkles className="size-6" />}
                   title={
@@ -473,12 +519,17 @@ export function DressPage({
                 />
               </div>
             ) : (
-              /* 全宽卡片网格：原生节点 + 单层 CSS GPU 合成动画 */
-              <div
-                key={`dress-${density}-${onlyCollections ? 'c' : 'a'}-${visibleResults.length}`}
-                className={cn('grid-enter grid pb-16', CARD_GRID_CLASS[density])}
-              >
-                {visibleResults.map((item) => {
+              <VirtuosoGrid
+                ref={searchGridRef}
+                data={visibleResults}
+                computeItemKey={(_idx, item) => item.key}
+                increaseViewportBy={{ top: 280, bottom: 400 }}
+                overscan={200}
+                className="h-full"
+                listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
+                itemClassName="min-w-0"
+                components={VIRTUAL_GRID_DOCK_COMPONENTS}
+                itemContent={(_idx, item) => {
                   const checked = selectedKeys.has(item.key)
                   const isDone = downloadedKeys.has(item.key)
                   const inQ = queue.contains(collectionQueueKey(item))
@@ -486,7 +537,6 @@ export function DressPage({
 
                   return (
                     <div
-                      key={item.key}
                       onClick={() => void handleOpenDetail(item)}
                       className={cn(
                         'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
@@ -533,11 +583,12 @@ export function DressPage({
                       <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
                         {item.imageCover ? (
                           <img
-                            src={item.imageCover}
+                            src={biliThumbUrl(item.imageCover, 400)}
                             alt={item.name}
                             loading="lazy"
                             decoding="async"
                             referrerPolicy="no-referrer"
+                            onError={(e) => fallbackToOriginalImage(e, item.imageCover)}
                             className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                             draggable={false}
                           />
@@ -571,8 +622,8 @@ export function DressPage({
                       </div>
                     </div>
                   )
-                })}
-              </div>
+                }}
+              />
             )}
           </div>
         </div>
@@ -612,11 +663,12 @@ export function DressPage({
                           <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
                             {item.imageCover ? (
                               <img
-                                src={item.imageCover}
+                                src={biliThumbUrl(item.imageCover, 128)}
                                 alt={item.name}
                                 loading="lazy"
                                 decoding="async"
                                 referrerPolicy="no-referrer"
+                                onError={(e) => fallbackToOriginalImage(e, item.imageCover)}
                                 className="size-full object-cover"
                                 draggable={false}
                               />
@@ -669,9 +721,11 @@ export function DressPage({
 
                   {detail.summary.imageCover && (
                     <img
-                      src={detail.summary.imageCover}
+                      src={biliThumbUrl(detail.summary.imageCover, 128)}
                       alt={detail.summary.name}
+                      decoding="async"
                       referrerPolicy="no-referrer"
+                      onError={(e) => fallbackToOriginalImage(e, detail.summary.imageCover)}
                       className="h-10 w-7.5 shrink-0 rounded-md border border-border/70 object-cover"
                       draggable={false}
                     />
@@ -815,12 +869,14 @@ export function DressPage({
               )}
             </div>
 
-            {/* 详情独立滚动区：静态卡片与动态视频切换带平滑过渡 */}
+            {/* 详情主内容区：静态卡片采用虚拟网格，动态视频保持自适应剧场 */}
             <div
               ref={detailScrollRef}
               className={cn(
-                'min-h-0 flex-1 overflow-y-auto p-4',
-                detailTab === 'video' && 'lg:overflow-hidden'
+                'min-h-0 flex-1',
+                detailTab === 'image'
+                  ? 'overflow-hidden'
+                  : 'overflow-y-auto p-4 lg:overflow-hidden'
               )}
             >
               <AnimatePresence mode="wait" initial={false}>
@@ -831,32 +887,37 @@ export function DressPage({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.18, ease: EASE_OUT }}
+                    className="h-full"
                   >
                     {imageItems.length === 0 ? (
-                      <EmptyState icon={<ImageIcon className="size-6" />} title="该收藏集没有静态卡片" />
+                      <div className="p-4">
+                        <EmptyState icon={<ImageIcon className="size-6" />} title="该收藏集没有静态卡片" />
+                      </div>
                     ) : (
-                      <div
-                        key={`dress-imgs-${detail.summary.key}-${density}`}
-                        className={cn(
-                          detailOpenDensityRef.current !== density && 'grid-enter',
-                          'grid',
-                          CARD_GRID_CLASS[density]
-                        )}
-                      >
-                        {imageItems.map((item, idx) => (
+                      <VirtuosoGrid
+                        ref={detailGridRef}
+                        data={imageItems}
+                        computeItemKey={(_idx, item) => item.key}
+                        increaseViewportBy={{ top: 280, bottom: 400 }}
+                        overscan={200}
+                        className="h-full"
+                        listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
+                        itemClassName="min-w-0"
+                        components={VIRTUAL_GRID_COMPONENTS}
+                        itemContent={(idx, item) => (
                           <button
-                            key={item.key}
                             type="button"
                             onClick={() => setLightboxIdx(idx)}
-                            className="group flex cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint] hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
+                            className="group flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint] hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
                           >
                             <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
                               <img
-                                src={item.url}
+                                src={biliThumbUrl(item.url, 400)}
                                 alt={item.name}
                                 loading="lazy"
                                 decoding="async"
                                 referrerPolicy="no-referrer"
+                                onError={(e) => fallbackToOriginalImage(e, item.url)}
                                 className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                                 draggable={false}
                               />
@@ -870,8 +931,8 @@ export function DressPage({
                               {item.name}
                             </div>
                           </button>
-                        ))}
-                      </div>
+                        )}
+                      />
                     )}
                   </motion.div>
                 ) : (
@@ -890,24 +951,22 @@ export function DressPage({
                   {/* 左侧主播放器 */}
                   <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-neutral-950 p-3">
                     <div
-                      key={currentVideo?.videoUrl ?? 'empty'}
+                      key={currentVideo?.key ?? 'empty'}
                       className="grid-enter relative min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-black"
                     >
-                      {currentVideo && (
+                      {currentVideo && currentVideoUrl && (
                         <video
                           ref={videoRef}
-                          key={currentVideo.videoUrl}
-                          src={currentVideo.videoUrl}
-                          poster={currentVideo.poster}
+                          key={currentVideoUrl}
+                          src={currentVideoUrl}
+                          poster={biliThumbUrl(currentVideo.poster, 640)}
                           controls
                           autoPlay
                           muted
                           loop
                           playsInline
                           preload="metadata"
-                          onError={() => {
-                            toast.error('视频流加载失败，可能受网络或代理影响')
-                          }}
+                          onError={() => void handleVideoError()}
                           className="absolute inset-0 size-full object-contain"
                         />
                       )}
@@ -934,7 +993,10 @@ export function DressPage({
                           <button
                             key={vid.key}
                             type="button"
-                            onClick={() => setActiveVideoIdx(idx)}
+                            onClick={() => {
+                              setActiveVideoIdx(idx)
+                              setVideoSourceIdx(0)
+                            }}
                             className={cn(
                               'flex w-full cursor-pointer items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors',
                               isActive
@@ -945,10 +1007,12 @@ export function DressPage({
                             <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded-lg bg-muted/50">
                               {vid.poster ? (
                                 <img
-                                  src={vid.poster}
+                                  src={biliThumbUrl(vid.poster, 128)}
                                   alt={vid.name}
                                   loading="lazy"
+                                  decoding="async"
                                   referrerPolicy="no-referrer"
+                                  onError={(e) => fallbackToOriginalImage(e, vid.poster)}
                                   className="size-full object-cover"
                                   draggable={false}
                                 />

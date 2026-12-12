@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
   Check,
   Clock,
@@ -35,12 +36,14 @@ import { Button } from '@/components/ui/button'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
 import { EmptyState } from '@/components/ui/surface'
+import { VIRTUAL_GRID_DOCK_COMPONENTS } from '@/components/ui/virtual-grid'
 import {
   liveQueueKey,
   packageQueueKey,
   type DownloadQueueActions
 } from '@/hooks/useDownloadQueue'
 import type { GridDensity, NavigationIntent } from '@/types/navigation'
+import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -113,7 +116,7 @@ export function EmojiPage({
   const [detailPkg, setDetailPkg] = useState<EmotePackage | null>(null)
   const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null)
   const loadedCookieRef = useRef<string>('')
-  const listScrollRef = useRef<HTMLDivElement | null>(null)
+  const pkgGridRef = useRef<VirtuosoGridHandle | null>(null)
   const detailOpenPageRef = useRef<number | null>(null)
 
   // ---- Tab 2: 按 ID 查询 ----
@@ -132,7 +135,6 @@ export function EmojiPage({
   const [liveDownloading, setLiveDownloading] = useState(false)
   const [liveProgress, setLiveProgress] = useState<DownloadProgressEvent | null>(null)
   const [liveFilter, setLiveFilter] = useState('')
-  const liveScrollRef = useRef<HTMLDivElement | null>(null)
 
   const hasCookie = Boolean(snapshot?.config.cookie)
   const downloadDir = snapshot?.config.downloadDir
@@ -228,7 +230,6 @@ export function EmojiPage({
         setLivePack(pack)
         setLiveFilter('')
         setLiveProgress(null)
-        liveScrollRef.current?.scrollTo({ top: 0 })
         const nextHist = await window.api.addSearchHistory('live_room', raw).catch(() => null)
         if (nextHist) setRoomHistory(nextHist)
       } catch (err) {
@@ -353,7 +354,7 @@ export function EmojiPage({
 
   const handlePageChange = useCallback((nextPage: number) => {
     setPage(nextPage)
-    listScrollRef.current?.scrollTo({ top: 0 })
+    pkgGridRef.current?.scrollTo({ top: 0 })
   }, [])
 
   const toggleSelectId = (id: number, checked: boolean): void => {
@@ -681,28 +682,37 @@ export function EmojiPage({
               </div>
             ) : (
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
-                {/* 底层常驻全宽网格：进入/退出详情时零重排、零卸载，滚动位置自然保留 */}
+                {/* 底层常驻全宽虚拟网格：仅渲染视口内卡片，进出详情零重排、滚动位置自然保留 */}
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                  <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
+                  <div className="min-h-0 flex-1 overflow-hidden">
                     {loadingAll && allPackages.length === 0 ? (
-                      <SkeletonGrid density={density} />
+                      <div className="h-full overflow-y-auto p-4">
+                        <SkeletonGrid density={density} />
+                      </div>
                     ) : pageItems.length === 0 ? (
-                      <EmptyState
-                        icon={<Search className="size-6" />}
-                        title={
-                          filterText
-                            ? `没有匹配「${filterText}」的表情包`
-                            : '当前筛选条件下没有表情包'
-                        }
-                        description="调整关键词或关闭「仅看 GIF」后再试。"
-                      />
+                      <div className="h-full overflow-y-auto p-4">
+                        <EmptyState
+                          icon={<Search className="size-6" />}
+                          title={
+                            filterText
+                              ? `没有匹配「${filterText}」的表情包`
+                              : '当前筛选条件下没有表情包'
+                          }
+                          description="调整关键词或关闭「仅看 GIF」后再试。"
+                        />
+                      </div>
                     ) : (
-                      /* 全宽网格模式：原生节点 + 单层 CSS GPU 合成动画，避免挂载 48 个 JS 动画实例 */
-                      <div
-                        key={`pkg-${currentPage}-${density}-${onlyGif ? 'g' : 'a'}-${filterText.trim() ? 'f' : 'n'}`}
-                        className={cn('grid-enter grid pb-14', PACKAGE_GRID_CLASS[density])}
-                      >
-                        {pageItems.map((pkg) => {
+                      <VirtuosoGrid
+                        ref={pkgGridRef}
+                        data={pageItems}
+                        computeItemKey={(_idx, pkg) => pkg.id}
+                        increaseViewportBy={{ top: 240, bottom: 360 }}
+                        overscan={200}
+                        className="h-full"
+                        listClassName={cn('grid px-4', PACKAGE_GRID_CLASS[density])}
+                        itemClassName="min-w-0"
+                        components={VIRTUAL_GRID_DOCK_COMPONENTS}
+                        itemContent={(_idx, pkg) => {
                           const checked = selectedIds.has(pkg.id)
                           const isDone = downloadedSet.has(pkg.id)
                           const inQ = queue.contains(packageQueueKey(pkg.id))
@@ -710,7 +720,6 @@ export function EmojiPage({
 
                           return (
                             <div
-                              key={pkg.id}
                               onClick={() => void handleOpenPackageDetail(pkg)}
                               className={cn(
                                 'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
@@ -770,11 +779,12 @@ export function EmojiPage({
                               >
                                 {pkg.url ? (
                                   <img
-                                    src={pkg.url}
+                                    src={biliThumbUrl(pkg.url, 256)}
                                     alt={pkg.text}
                                     loading="lazy"
                                     decoding="async"
                                     referrerPolicy="no-referrer"
+                                    onError={(e) => fallbackToOriginalImage(e, pkg.url)}
                                     className="max-h-full max-w-full object-contain transition-transform duration-150 group-hover:scale-105"
                                     draggable={false}
                                   />
@@ -805,8 +815,8 @@ export function EmojiPage({
                               </div>
                             </div>
                           )
-                        })}
-                      </div>
+                        }}
+                      />
                     )}
                   </div>
 
@@ -870,11 +880,12 @@ export function EmojiPage({
                                   <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60">
                                     {pkg.url ? (
                                       <img
-                                        src={pkg.url}
+                                        src={biliThumbUrl(pkg.url, 128)}
                                         alt={pkg.text}
                                         loading="lazy"
                                         decoding="async"
                                         referrerPolicy="no-referrer"
+                                        onError={(e) => fallbackToOriginalImage(e, pkg.url)}
                                         className="max-h-full max-w-full object-contain p-0.5"
                                         draggable={false}
                                       />
@@ -1055,7 +1066,7 @@ export function EmojiPage({
                         {livePack.anchorFace ? (
                           <AvatarRoot size="md" className="ring-1 ring-border">
                             <AvatarImage
-                              src={livePack.anchorFace}
+                              src={biliThumbUrl(livePack.anchorFace, 128)}
                               alt={livePack.roomName}
                               referrerPolicy="no-referrer"
                             />
@@ -1216,11 +1227,12 @@ export function EmojiPage({
                     )}
                   </div>
 
-                  {/* 独立滚动表情网格 */}
-                  <div ref={liveScrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
+                  {/* 虚拟滚动表情网格 */}
+                  <div className="min-h-0 flex-1 overflow-hidden">
                     <EmoteGrid
                       items={visibleLiveTiles}
                       density={density}
+                      resetScrollKey={livePack.roomId}
                       emptyText={
                         liveFilter
                           ? `没有匹配「${liveFilter}」的表情`

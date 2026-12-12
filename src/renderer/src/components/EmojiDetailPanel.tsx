@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { packageQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import type { GridDensity } from '@/types/navigation'
+import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 
 interface EmojiDetailPanelProps {
@@ -49,7 +50,6 @@ export function EmojiDetailPanel({
   const [downloading, setDownloading] = useState(false)
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [emoteFilter, setEmoteFilter] = useState('')
-  const scrollRef = useRef<HTMLDivElement | null>(null)
 
   const inQueue = queue.contains(packageQueueKey(pkg.id))
   const initialDownloadedRef = useRef(initialDownloaded)
@@ -63,7 +63,6 @@ export function EmojiDetailPanel({
     setProgress(null)
     setEmoteFilter('')
     setDownloaded(initialDownloadedRef.current ?? null)
-    scrollRef.current?.scrollTo({ top: 0 })
   }, [pkg])
 
   // 页面切回前台、切换表情包或下载目录变化时实时校验本地文件夹是否存在
@@ -193,9 +192,11 @@ export function EmojiDetailPanel({
             {pkg.url && (
               <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg ring-1 ring-border/70">
                 <img
-                  src={pkg.url}
+                  src={biliThumbUrl(pkg.url, 128)}
                   alt={pkg.text}
+                  decoding="async"
                   referrerPolicy="no-referrer"
+                  onError={(e) => fallbackToOriginalImage(e, pkg.url)}
                   className="max-h-full max-w-full object-contain p-0.5"
                   draggable={false}
                 />
@@ -350,11 +351,12 @@ export function EmojiDetailPanel({
         )}
       </div>
 
-      {/* 独立滚动表情画布 */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
+      {/* 虚拟滚动表情画布 */}
+      <div className="min-h-0 flex-1 overflow-hidden">
         <EmoteGrid
           items={visibleTiles}
           density={density}
+          resetScrollKey={pkg.id}
           emptyText={
             emoteFilter
               ? `没有匹配「${emoteFilter}」的表情`

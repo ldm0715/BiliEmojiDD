@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import { Check, Copy, ImageOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
+import { VIRTUAL_GRID_COMPONENTS } from '@/components/ui/virtual-grid'
 import type { GridDensity } from '@/types/navigation'
+import { biliCachedImageUrl, biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -18,6 +21,7 @@ interface EmoteGridProps {
   items: EmoteTile[]
   density?: GridDensity
   emptyText?: string
+  resetScrollKey?: string | number
 }
 
 const GRID_CLASS: Record<GridDensity, string> = {
@@ -26,10 +30,22 @@ const GRID_CLASS: Record<GridDensity, string> = {
   large: 'grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3'
 }
 
-export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情' }: EmoteGridProps) {
+export function EmoteGrid({
+  items,
+  density = 'normal',
+  emptyText = '暂无表情',
+  resetScrollKey
+}: EmoteGridProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const gridRef = useRef<VirtuosoGridHandle | null>(null)
+
+  useEffect(() => {
+    if (resetScrollKey !== undefined) {
+      gridRef.current?.scrollTo({ top: 0 })
+    }
+  }, [resetScrollKey])
 
   useEffect(() => {
     if (!copiedKey) return
@@ -59,48 +75,55 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
     }
   }
 
+  const lightboxItems: LightboxItem[] = useMemo(
+    () =>
+      items.map((it) => {
+        const thumbOriginal = it.staticUrl || it.animatedUrl || ''
+        return {
+          name: it.name,
+          url: it.animatedUrl || it.staticUrl,
+          staticUrl: it.animatedUrl && it.staticUrl !== it.animatedUrl ? it.staticUrl : undefined,
+          thumbUrl: thumbOriginal ? biliThumbUrl(thumbOriginal, 128) : undefined,
+          isGif: it.isGif
+        }
+      }),
+    [items]
+  )
+
   if (items.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 bg-card/40 py-14 text-center">
-        <ImageOff className="size-6 text-muted-foreground/70" />
-        <p className="text-xs text-muted-foreground">{emptyText}</p>
+      <div className="p-4">
+        <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border/80 bg-card/40 py-14 text-center">
+          <ImageOff className="size-6 text-muted-foreground/70" />
+          <p className="text-xs text-muted-foreground">{emptyText}</p>
+        </div>
       </div>
     )
   }
 
-  const lightboxItems: LightboxItem[] = items.map((it) => ({
-    name: it.name,
-    url: it.animatedUrl || it.staticUrl,
-    staticUrl: it.animatedUrl && it.staticUrl !== it.animatedUrl ? it.staticUrl : undefined,
-    thumbUrl: it.staticUrl || it.animatedUrl || undefined,
-    isGif: it.isGif
-  }))
-
-  const listSignature = `${density}-${items.length}-${items[0]?.key ?? ''}`
-  // 首次挂载由外层详情容器承接进场动效，避免双重位移；切包/筛选/切密度时再启用 grid-enter
-  const initialSigRef = useRef(listSignature)
-  const shouldAnimateGridRef = useRef(false)
-  if (listSignature !== initialSigRef.current) {
-    shouldAnimateGridRef.current = true
-  }
-
   return (
     <>
-      <div
-        key={listSignature}
-        className={cn(shouldAnimateGridRef.current && 'grid-enter', 'grid', GRID_CLASS[density])}
-      >
-        {items.map((item, idx) => {
+      <VirtuosoGrid
+        ref={gridRef}
+        data={items}
+        computeItemKey={(_idx, item) => item.key}
+        increaseViewportBy={{ top: 240, bottom: 360 }}
+        overscan={200}
+        className="h-full"
+        listClassName={cn('grid px-4', GRID_CLASS[density])}
+        itemClassName="min-w-0"
+        components={VIRTUAL_GRID_COMPONENTS}
+        itemContent={(idx, item) => {
           const isHovering = hoveredKey === item.key
           const isCopied = copiedKey === item.key
+          const staticOriginal = item.staticUrl || item.animatedUrl || ''
           const displaySrc =
             isHovering && item.animatedUrl
-              ? item.animatedUrl
-              : item.staticUrl || item.animatedUrl || ''
+              ? biliCachedImageUrl(item.animatedUrl)
+              : biliThumbUrl(staticOriginal, 256)
 
           return (
             <div
-              key={item.key}
               onMouseEnter={() => setHoveredKey(item.key)}
               onMouseLeave={() => setHoveredKey((prev) => (prev === item.key ? null : prev))}
               onClick={() => setLightboxIdx(idx)}
@@ -121,6 +144,12 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
                     loading="lazy"
                     decoding="async"
                     referrerPolicy="no-referrer"
+                    onError={(e) =>
+                      fallbackToOriginalImage(
+                        e,
+                        isHovering && item.animatedUrl ? item.animatedUrl : staticOriginal
+                      )
+                    }
                     className="max-h-full max-w-full object-contain transition-transform duration-150 group-hover:scale-105"
                     draggable={false}
                   />
@@ -170,8 +199,8 @@ export function EmoteGrid({ items, density = 'normal', emptyText = '暂无表情
               </div>
             </div>
           )
-        })}
-      </div>
+        }}
+      />
 
       <ImageLightbox items={lightboxItems} index={lightboxIdx} onIndexChange={setLightboxIdx} />
     </>
