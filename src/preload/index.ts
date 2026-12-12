@@ -44,6 +44,7 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
 const api: ElectronAPI = {
   // 应用与窗口
   getAppInfo: () => invoke(IPC_CHANNELS.APP_INFO),
+  checkUpdate: () => invoke(IPC_CHANNELS.APP_CHECK_UPDATE),
   windowMinimize: () => invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
   windowToggleMaximize: () => invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),
   windowClose: () => invoke(IPC_CHANNELS.WINDOW_CLOSE),

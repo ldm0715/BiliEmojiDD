@@ -17,12 +17,14 @@ import type {
   MixedBatchRequest,
   QrCodeInfo,
   QrPollResult,
-  SearchHistoryNamespace
+  SearchHistoryNamespace,
+  UpdateCheckResult
 } from './types'
 
 export const IPC_CHANNELS = {
   // 应用与窗口
   APP_INFO: 'app:info',
+  APP_CHECK_UPDATE: 'app:check-update',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
   WINDOW_CLOSE: 'window:close',
@@ -79,6 +81,7 @@ export const IPC_CHANNELS = {
 export interface ElectronAPI {
   // 应用与窗口
   getAppInfo: () => Promise<AppInfo>
+  checkUpdate: () => Promise<UpdateCheckResult>
   windowMinimize: () => Promise<void>
   windowToggleMaximize: () => Promise<boolean>
   windowClose: () => Promise<void>

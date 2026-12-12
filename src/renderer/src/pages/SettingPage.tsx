@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   CheckCircle2,
+  Download,
   ExternalLink,
   FolderOpen,
   Globe,
@@ -10,17 +11,26 @@ import {
   Monitor,
   Moon,
   QrCode,
+  RefreshCw,
   ShieldCheck,
   Sun,
   Trash2,
   User
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { AppInfo, CacheStats, ConfigSnapshot, ProxyMode, ThemeMode } from '@shared/types'
+import type {
+  AppInfo,
+  CacheStats,
+  ConfigSnapshot,
+  ProxyMode,
+  ThemeMode,
+  UpdateCheckResult
+} from '@shared/types'
 import appLogo from '@/assets/logo.png'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge, { StatusDot } from '@/components/smoothui/badge'
 import Input from '@/components/smoothui/input'
+import Switch from '@/components/smoothui/switch'
 import { ManualCookieDialog } from '@/components/ManualCookieDialog'
 import { QrLoginDialog } from '@/components/QrLoginDialog'
 import { Button } from '@/components/ui/button'
@@ -36,6 +46,8 @@ interface SettingPageProps {
   snapshot: ConfigSnapshot | null
   onSnapshotChange: (next: ConfigSnapshot) => void
   appInfo: AppInfo | null
+  updateInfo?: UpdateCheckResult | null
+  onUpdateFound?: (res: UpdateCheckResult) => void
 }
 
 const GITHUB_REPO_URL = 'https://github.com/ldm0715/BiliEmojiDD'
@@ -121,14 +133,20 @@ export function SettingPage({
   onThemeModeChange,
   snapshot,
   onSnapshotChange,
-  appInfo
+  appInfo,
+  updateInfo,
+  onUpdateFound
 }: SettingPageProps) {
   const [qrOpen, setQrOpen] = useState(false)
   const [manualOpen, setManualOpen] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [probing, setProbing] = useState(false)
   const [clearingCache, setClearingCache] = useState(false)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [localUpdateResult, setLocalUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null)
+
+  const updateResult = localUpdateResult ?? updateInfo ?? null
 
   const [proxyDraft, setProxyDraft] = useState('')
   const [workersDraft, setWorkersDraft] = useState('8')
@@ -330,6 +348,32 @@ export function SettingPage({
     }
   }
 
+  const handleCheckUpdate = async (): Promise<void> => {
+    setCheckingUpdate(true)
+    try {
+      const res = await window.api.checkUpdate()
+      setLocalUpdateResult(res)
+      if (res.hasUpdate) {
+        onUpdateFound?.(res)
+      } else {
+        toast.success(`当前已是最新版本 (v${res.currentVersion})`)
+      }
+    } catch (err) {
+      toast.error(`检查更新失败：${errorMessage(err)}`)
+    } finally {
+      setCheckingUpdate(false)
+    }
+  }
+
+  const handleAutoCheckUpdateChange = async (checked: boolean): Promise<void> => {
+    try {
+      const next = await window.api.updateConfig({ autoCheckUpdate: checked })
+      onSnapshotChange(next)
+    } catch (err) {
+      toast.error(errorMessage(err, '保存自动更新设置失败'))
+    }
+  }
+
   const proxyMode = cfg?.proxyMode ?? 'off'
 
   const proxySubtitle = (() => {
@@ -373,11 +417,16 @@ export function SettingPage({
                     BiliEmojiDD
                   </h1>
                   <Badge variant="default" size="sm" className="font-mono tabular-nums">
-                    v{appInfo?.version ?? '0.2.0'}
+                    v{appInfo?.version ?? '1.0.0'}
                   </Badge>
                   <Badge variant="secondary" size="sm">
                     AGPL-3.0
                   </Badge>
+                  {updateResult?.hasUpdate && (
+                    <Badge variant="success" size="sm" className="font-mono tabular-nums">
+                      可更新 v{updateResult.latestVersion}
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground">
                   B 站表情包与收藏集桌面下载器，支持动图预览、批量并发落盘与一键复制
@@ -385,23 +434,46 @@ export function SettingPage({
               </div>
             </div>
 
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => void handleOpenRepo()}
-              title={GITHUB_REPO_URL}
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-                className="size-4"
+            <div className="flex flex-wrap items-center gap-2">
+              {updateResult?.hasUpdate ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => onUpdateFound?.(updateResult)}
+                >
+                  <Download className="size-3.5" />
+                  查看更新 v{updateResult.latestVersion}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={checkingUpdate}
+                  onClick={() => void handleCheckUpdate()}
+                >
+                  <RefreshCw className="size-3.5" />
+                  检查更新
+                </Button>
+              )}
+
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void handleOpenRepo()}
+                title={GITHUB_REPO_URL}
               >
-                <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
-              </svg>
-              GitHub 仓库
-              <ExternalLink className="size-3 text-muted-foreground" />
-            </Button>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="size-4"
+                >
+                  <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+                </svg>
+                GitHub 仓库
+                <ExternalLink className="size-3 text-muted-foreground" />
+              </Button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3.5">
@@ -670,8 +742,8 @@ export function SettingPage({
         </SettingRow>
       </SectionCard>
 
-      {/* 窗口 */}
-      <SectionCard title="窗口">
+      {/* 窗口与更新 */}
+      <SectionCard title="窗口与更新">
         <SettingRow
           title="关闭窗口时"
           subtitle="点击标题栏关闭按钮或按 Alt+F4 时的行为"
@@ -681,6 +753,17 @@ export function SettingPage({
             options={CLOSE_BEHAVIOR_OPTIONS}
             value={cfg?.confirmOnClose === false ? 'exit' : 'ask'}
             onValueChange={(value) => void handleCloseBehaviorChange(value)}
+          />
+        </SettingRow>
+
+        <SettingRow
+          title="启动时自动检查更新"
+          subtitle="开启后每次启动应用会在后台静默查询 GitHub Releases 新版本"
+        >
+          <Switch
+            aria-label="启动时自动检查更新"
+            checked={cfg?.autoCheckUpdate ?? true}
+            onCheckedChange={(checked) => void handleAutoCheckUpdateChange(checked)}
           />
         </SettingRow>
       </SectionCard>

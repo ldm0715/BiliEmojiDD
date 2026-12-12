@@ -1,0 +1,112 @@
+name: release
+
+# 打 tag 即发布：推 v* 标签 -> 校验测试 -> 从 CHANGES.md 抽取更新说明 -> 打包 NSIS 安装包与便携 zip -> 发布 GitHub Release。
+# 也支持在 Actions 页手动触发（workflow_dispatch）：只编译打包并上传 Artifacts，不创建 Release。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（形如 v1.0.0；留空则读取 package.json 中的 version）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve release version and verify package.json
+        id: meta
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          $pkgVersion = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $raw = if ($env:INPUT_VERSION) { $env:INPUT_VERSION } elseif ($env:TAG_NAME) { $env:TAG_NAME } else { $pkgVersion }
+          $ver = $raw.Trim() -replace '^[vV]', ''
+
+          if ($env:TAG_NAME -and $ver -ne $pkgVersion) {
+            throw "Tag 版本 ($ver) 与 package.json 中的 version ($pkgVersion) 不一致，请先同步后再打 tag。"
+          }
+
+          $isPrerelease = if ($ver -match '-') { 'true' } else { 'false' }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "tag=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Extract release notes from CHANGES.md
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          node scripts/extract-changelog.mjs $env:RELEASE_VERSION release/release_notes.md
+
+      - name: Typecheck and unit tests
+        run: |
+          pnpm run typecheck
+          pnpm run test
+
+      - name: Build NSIS installer and portable zip
+        run: pnpm run dist:win
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $files = @(
+            Get-ChildItem -Path release -Filter 'BiliEmojiDD-Setup-*.exe'
+            Get-ChildItem -Path release -Filter 'BiliEmojiDD-*-win64.zip'
+          )
+          if ($files.Count -lt 2) {
+            throw "缺少预期的构建产物（需要 NSIS .exe 安装包与便携 .zip）。"
+          }
+          $lines = foreach ($f in $files) {
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($f.Name)"
+          }
+          $lines | Out-File -FilePath release/SHA256SUMS.txt -Encoding utf8
+
+      - name: Upload build artifacts (manual run)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BiliEmojiDD-${{ steps.meta.outputs.version }}-win64
+          path: |
+            release/BiliEmojiDD-Setup-*.exe
+            release/BiliEmojiDD-*-win64.zip
+            release/SHA256SUMS.txt
+            release/release_notes.md
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: release/release_notes.md
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          files: |
+            release/BiliEmojiDD-Setup-*.exe
+            release/BiliEmojiDD-*-win64.zip
+            release/SHA256SUMS.txt

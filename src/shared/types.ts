@@ -13,6 +13,27 @@ export interface AppInfo {
   nodeVersion: string
 }
 
+export interface UpdateReleaseEntry {
+  version: string
+  name: string
+  releaseUrl: string
+  downloadUrl: string
+  notes: string
+  publishedAt: string | null
+}
+
+export interface UpdateCheckResult {
+  hasUpdate: boolean
+  currentVersion: string
+  latestVersion: string
+  releaseUrl: string
+  downloadUrl: string
+  releaseNotes: string
+  publishedAt: string | null
+  /** 按版本号降序排列的全部未更新版本记录（高于当前版本的所有正式 Release） */
+  releases: UpdateReleaseEntry[]
+}
+
 // ---- 应用配置、缓存、历史与状态 ----
 
 export type CookieState = 'no_cookie' | 'checking' | 'valid' | 'invalid' | 'unknown'

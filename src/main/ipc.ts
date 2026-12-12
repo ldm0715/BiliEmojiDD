@@ -43,6 +43,7 @@ import {
   syncSessionProxy
 } from './services/proxyRuntime'
 import type { SearchHistoryStore } from './services/searchHistory'
+import { checkGithubUpdate } from './services/updater'
 
 export interface MainServiceContainer {
   config: ConfigStore
@@ -178,6 +179,11 @@ export function registerAppIpc(
       chromeVersion: process.versions.chrome,
       nodeVersion: process.versions.node
     }
+  })
+
+  handleSafe(IPC_CHANNELS.APP_CHECK_UPDATE, async () => {
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
+    return checkGithubUpdate(app.getVersion(), { proxy })
   })
 
   handleSafe(IPC_CHANNELS.WINDOW_MINIMIZE, () => {

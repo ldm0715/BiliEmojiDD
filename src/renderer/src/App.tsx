@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Toaster } from 'sonner'
-import type { AppInfo, AppPage, ConfigSnapshot } from '@shared/types'
+import type { AppInfo, AppPage, ConfigSnapshot, UpdateCheckResult } from '@shared/types'
 import { useDownloadQueue } from '@/hooks/useDownloadQueue'
 import { useTheme } from '@/hooks/useTheme'
 import Checkbox from '@/components/smoothui/checkbox'
@@ -13,6 +13,7 @@ import {
   SIDEBAR_EXPANDED_WIDTH
 } from '@/components/Sidebar'
 import { TitleBar } from '@/components/TitleBar'
+import { UpdateDialog } from '@/components/UpdateDialog'
 import { HomePage } from '@/pages/HomePage'
 import { EmojiPage } from '@/pages/EmojiPage'
 import { DressPage } from '@/pages/DressPage'
@@ -65,6 +66,13 @@ export function App() {
   const [closePromptOpen, setClosePromptOpen] = useState(false)
   const [rememberClose, setRememberClose] = useState(false)
   const [closing, setClosing] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null)
+  const [updateDialogOpen, setUpdateDialogOpen] = useState(false)
+
+  const handleOpenUpdateDialog = useCallback((res: UpdateCheckResult) => {
+    setUpdateInfo(res)
+    setUpdateDialogOpen(true)
+  }, [])
 
   const { mode, isDark, setMode, toggle } = useTheme()
   const queue = useDownloadQueue()
@@ -112,12 +120,13 @@ export function App() {
     })
   }, [])
 
-  const reloadConfig = useCallback(async () => {
+  const reloadConfig = useCallback(async (): Promise<ConfigSnapshot | null> => {
     try {
       const snap = await window.api.getConfig()
       setConfigSnapshot(snap)
+      return snap
     } catch {
-      // ignore
+      return null
     }
   }, [])
 
@@ -174,9 +183,29 @@ export function App() {
   }, [navigate])
 
   useEffect(() => {
-    void window.api.getAppInfo().then(setAppInfo)
-    void reloadConfig().then(() => {
+    let cancelled = false
+    let updateTimer: number | null = null
+
+    void window.api.getAppInfo().then((info) => {
+      if (!cancelled) setAppInfo(info)
+    })
+    void reloadConfig().then((snap) => {
+      if (cancelled) return
       void window.api.ensureCookieChecked().catch(() => undefined)
+      // 启用启动自动检查更新时，延迟 1.8 秒静默查询一次，发现新版本后弹出更新详情框
+      if (snap?.config.autoCheckUpdate) {
+        updateTimer = window.setTimeout(() => {
+          updateTimer = null
+          void window.api
+            .checkUpdate()
+            .then((res) => {
+              if (cancelled || !res.hasUpdate) return
+              setUpdateInfo(res)
+              setUpdateDialogOpen(true)
+            })
+            .catch(() => undefined)
+        }, 1800)
+      }
     })
 
     const unsubCookie = window.api.onCookieStateChange((ev) => {
@@ -197,6 +226,8 @@ export function App() {
     })
 
     return () => {
+      cancelled = true
+      if (updateTimer !== null) window.clearTimeout(updateTimer)
       unsubCookie()
       unsubClose()
     }
@@ -300,6 +331,8 @@ export function App() {
                 snapshot={configSnapshot}
                 onSnapshotChange={setConfigSnapshot}
                 appInfo={appInfo}
+                updateInfo={updateInfo}
+                onUpdateFound={handleOpenUpdateDialog}
               />
             </KeepAlivePane>
           )}
@@ -323,6 +356,12 @@ export function App() {
         richColors
         closeButton
         offset={16}
+      />
+
+      <UpdateDialog
+        open={updateDialogOpen}
+        onOpenChange={setUpdateDialogOpen}
+        update={updateInfo}
       />
 
       <Dialog

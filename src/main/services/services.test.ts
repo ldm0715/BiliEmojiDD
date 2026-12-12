@@ -8,6 +8,7 @@ import { ConfigStore } from './config'
 import { CookieStatusManager, INVALID_TRUST_MS, VALID_TRUST_MS } from './cookieStatus'
 import { DiskCache } from './diskCache'
 import { SearchHistoryStore } from './searchHistory'
+import { collectPendingReleases, compareSemver } from './updater'
 import {
   DEFAULT_WINDOW_METRICS,
   WindowStateStore,
@@ -342,5 +343,30 @@ describe('AppCacheManager dress video deadline', () => {
     const after = cache.clearAll()
     expect(after.totalBytes).toBe(0)
     expect(after.fileCount).toBe(0)
+  })
+})
+
+describe('updater compareSemver & collectPendingReleases', () => {
+  it('compares release and prerelease semver tags accurately', () => {
+    expect(compareSemver('1.0.0', '0.1.5')).toBe(1)
+    expect(compareSemver('v1.0.1', '1.0.0')).toBe(1)
+    expect(compareSemver('1.0.0', '1.0.0')).toBe(0)
+    expect(compareSemver('1.0.0', '1.0.0-alpha.1')).toBe(1)
+    expect(compareSemver('1.0.0-alpha.2', '1.0.0-alpha.1')).toBe(1)
+    expect(compareSemver('0.9.9', '1.0.0')).toBe(-1)
+  })
+
+  it('collects all newer non-draft/non-prerelease versions sorted descending', () => {
+    const list = collectPendingReleases('0.1.2', [
+      { tag_name: 'v0.1.3', name: 'v0.1.3', body: 'notes 3', html_url: 'https://example.com/3' },
+      { tag_name: 'v0.1.5', name: 'v0.1.5', body: 'notes 5', html_url: 'https://example.com/5' },
+      { tag_name: 'v0.1.4', name: 'v0.1.4', body: 'notes 4', html_url: 'https://example.com/4' },
+      { tag_name: 'v0.1.6-beta.1', prerelease: true, body: 'beta' },
+      { tag_name: 'v0.1.7', draft: true, body: 'draft' },
+      { tag_name: 'v0.1.2', name: 'v0.1.2', body: 'current' },
+      { tag_name: 'v0.1.1', name: 'v0.1.1', body: 'older' }
+    ])
+    expect(list.map((r) => r.version)).toEqual(['0.1.5', '0.1.4', '0.1.3'])
+    expect(list[0].notes).toBe('notes 5')
   })
 })
