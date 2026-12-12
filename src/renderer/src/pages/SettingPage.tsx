@@ -787,14 +787,7 @@ export function SettingPage({
             })}
             value={themeMode}
             onValueChange={(next) => {
-              const activeEl = document.activeElement
-              const rect = activeEl instanceof HTMLElement ? activeEl.getBoundingClientRect() : null
-              onThemeModeChange(
-                next,
-                rect
-                  ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-                  : undefined
-              )
+              onThemeModeChange(next)
             }}
           />
         </SettingRow>
