@@ -711,8 +711,8 @@ export function EmojiPage({
                         data={pageItems}
                         computeItemKey={(_idx, pkg) => pkg.id}
                         increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
-                        className="h-full px-4"
-                        listClassName={cn('grid', PACKAGE_GRID_CLASS[density])}
+                        className="h-full"
+                        listClassName={cn('grid px-4', PACKAGE_GRID_CLASS[density])}
                         itemClassName="min-w-0"
                         components={VIRTUAL_GRID_DOCK_COMPONENTS}
                         itemContent={(_idx, pkg) => {

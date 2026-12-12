@@ -526,8 +526,8 @@ export function DressPage({
                 data={visibleResults}
                 computeItemKey={(_idx, item) => item.key}
                 increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
-                className="h-full px-4"
-                listClassName={cn('grid', CARD_GRID_CLASS[density])}
+                className="h-full"
+                listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
                 itemClassName="min-w-0"
                 components={VIRTUAL_GRID_DOCK_COMPONENTS}
                 itemContent={(_idx, item) => {
@@ -895,8 +895,8 @@ export function DressPage({
                         data={imageItems}
                         computeItemKey={(_idx, item) => item.key}
                         increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
-                        className="h-full px-4"
-                        listClassName={cn('grid', CARD_GRID_CLASS[density])}
+                        className="h-full"
+                        listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
                         itemClassName="min-w-0"
                         components={VIRTUAL_GRID_COMPONENTS}
                         itemContent={(idx, item) => (
