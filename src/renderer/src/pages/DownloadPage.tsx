@@ -7,6 +7,7 @@ import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
 import Progress from '@/components/smoothui/progress'
 import { ShredderRow } from '@/components/ShredderRow'
+import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
 import { Segmented } from '@/components/ui/segmented'
 import { EmptyState } from '@/components/ui/surface'
@@ -17,7 +18,7 @@ import {
   type DownloadQueueActions,
   type QueueItem
 } from '@/hooks/useDownloadQueue'
-import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -429,15 +430,12 @@ export function DownloadPage({ snapshot, queue }: DownloadPageProps) {
 
                         <div className="sticker-stage flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/65">
                           {cover ? (
-                            <img
+                            <BiliImage
                               src={biliThumbUrl(cover, 128)}
+                              fallbackSrc={cover}
                               alt={title}
-                              loading="lazy"
-                              decoding="async"
-                              referrerPolicy="no-referrer"
-                              onError={(e) => fallbackToOriginalImage(e, cover)}
+                              iconSize="xs"
                               className="size-full object-cover"
-                              draggable={false}
                             />
                           ) : (
                             <span className="text-[9px] text-muted-foreground">无封面</span>

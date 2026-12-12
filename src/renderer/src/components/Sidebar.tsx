@@ -11,7 +11,8 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { AppPage, ConfigSnapshot } from '@shared/types'
-import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { BiliImage } from '@/components/ui/bili-image'
+import { biliThumbUrl } from '@/lib/biliImage'
 import { getCookieLight } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -213,14 +214,13 @@ export function Sidebar({
           <span className="relative flex size-8 shrink-0">
             <span className="flex size-full items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-primary/20 to-brand-blue/20 text-[11px] font-bold text-primary ring-1 ring-border/70">
               {account?.face ? (
-                <img
+                <BiliImage
                   src={biliThumbUrl(account.face, 128)}
+                  fallbackSrc={account.face}
                   alt={displayName}
-                  decoding="async"
+                  iconSize="xs"
+                  loading="eager"
                   className="size-full object-cover"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => fallbackToOriginalImage(e, account.face)}
-                  draggable={false}
                 />
               ) : account ? (
                 initial

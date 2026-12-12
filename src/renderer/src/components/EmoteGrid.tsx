@@ -3,9 +3,10 @@ import { VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import { Check, Copy, ImageOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
+import { BiliImage } from '@/components/ui/bili-image'
 import { VIRTUAL_GRID_COMPONENTS } from '@/components/ui/virtual-grid'
 import type { GridDensity } from '@/types/navigation'
-import { biliCachedImageUrl, biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { biliCachedImageUrl, biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -117,10 +118,9 @@ export function EmoteGrid({
           const isHovering = hoveredKey === item.key
           const isCopied = copiedKey === item.key
           const staticOriginal = item.staticUrl || item.animatedUrl || ''
-          const displaySrc =
-            isHovering && item.animatedUrl
-              ? biliCachedImageUrl(item.animatedUrl)
-              : biliThumbUrl(staticOriginal, 256)
+          const showHoverAnim = Boolean(
+            isHovering && item.animatedUrl && item.animatedUrl !== staticOriginal
+          )
 
           return (
             <div
@@ -137,22 +137,24 @@ export function EmoteGrid({
                   density === 'compact' ? 'p-2' : 'p-3'
                 )}
               >
-                {displaySrc ? (
-                  <img
-                    src={displaySrc}
-                    alt={item.name}
-                    loading="lazy"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={(e) =>
-                      fallbackToOriginalImage(
-                        e,
-                        isHovering && item.animatedUrl ? item.animatedUrl : staticOriginal
-                      )
-                    }
-                    className="max-h-full max-w-full object-contain transition-transform duration-150 group-hover:scale-105"
-                    draggable={false}
-                  />
+                {staticOriginal ? (
+                  <>
+                    <BiliImage
+                      src={biliThumbUrl(staticOriginal, 256)}
+                      fallbackSrc={staticOriginal}
+                      alt={item.name}
+                      iconSize="sm"
+                      className="max-h-full max-w-full object-contain group-hover:scale-105"
+                    />
+                    {showHoverAnim && item.animatedUrl && (
+                      <HoverAnimatedOverlay
+                        src={biliCachedImageUrl(item.animatedUrl)}
+                        fallbackSrc={item.animatedUrl}
+                        alt={item.name}
+                        paddingClass={density === 'compact' ? 'p-2' : 'p-3'}
+                      />
+                    )}
+                  </>
                 ) : (
                   <span className="text-[10px] text-muted-foreground">无图片</span>
                 )}
@@ -204,5 +206,53 @@ export function EmoteGrid({
 
       <ImageLightbox items={lightboxItems} index={lightboxIdx} onIndexChange={setLightboxIdx} />
     </>
+  )
+}
+
+/**
+ * 悬停动图叠加层：在底层静态缩略图上方静默加载 GIF，加载完成后再淡入覆盖，避免悬停瞬间闪白或露裂图。
+ */
+function HoverAnimatedOverlay({
+  src,
+  fallbackSrc,
+  alt,
+  paddingClass
+}: {
+  src: string
+  fallbackSrc: string
+  alt: string
+  paddingClass: string
+}) {
+  const [activeSrc, setActiveSrc] = useState(src)
+  const [triedFallback, setTriedFallback] = useState(false)
+  const [ready, setReady] = useState(false)
+
+  return (
+    <span
+      className={cn(
+        'sticker-stage pointer-events-none absolute inset-0 flex items-center justify-center transition-opacity duration-150',
+        paddingClass,
+        ready ? 'opacity-100' : 'opacity-0'
+      )}
+    >
+      <img
+        key={activeSrc}
+        src={activeSrc}
+        alt={alt}
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth > 0) setReady(true)
+        }}
+        onError={() => {
+          if (!triedFallback && fallbackSrc && fallbackSrc !== activeSrc) {
+            setTriedFallback(true)
+            setActiveSrc(fallbackSrc)
+          }
+        }}
+        className="max-h-full max-w-full scale-105 object-contain"
+        draggable={false}
+      />
+    </span>
   )
 }

@@ -18,7 +18,8 @@ import {
   ZoomOut
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { biliCachedImageUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { BiliImage } from '@/components/ui/bili-image'
+import { biliCachedImageUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -428,14 +429,15 @@ export function ImageLightbox({
                   transition={spring.moderate}
                   className="flex size-full items-center justify-center p-4"
                 >
-                  <img
+                  <BiliImage
                     src={biliCachedImageUrl(displayUrl)}
+                    fallbackSrc={displayUrl}
                     alt={current.name}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => fallbackToOriginalImage(e, displayUrl)}
-                    onLoad={(e) => {
-                      const img = e.currentTarget
+                    loading="eager"
+                    iconSize="lg"
+                    dark={backdrop !== 'light'}
+                    errorLabel="图片加载失败"
+                    onLoad={(img) => {
                       setNaturalSize({ w: img.naturalWidth, h: img.naturalHeight })
                     }}
                     style={{
@@ -443,9 +445,8 @@ export function ImageLightbox({
                     }}
                     className={cn(
                       'max-h-full max-w-full object-contain',
-                      dragging ? '' : 'transition-transform duration-150 ease-out'
+                      dragging && 'transition-none'
                     )}
-                    draggable={false}
                   />
                 </motion.div>
               </AnimatePresence>
@@ -512,15 +513,14 @@ export function ImageLightbox({
                             : 'border-white/12 opacity-60 hover:border-white/35 hover:opacity-100'
                         )}
                       >
-                        <img
+                        <BiliImage
                           src={thumb}
+                          fallbackSrc={item.staticUrl || item.url}
                           alt={item.name}
-                          loading="lazy"
-                          decoding="async"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => fallbackToOriginalImage(e, item.staticUrl || item.url)}
-                          className="max-h-full max-w-full object-contain p-1"
-                          draggable={false}
+                          iconSize="xs"
+                          dark
+                          containerClassName="p-1"
+                          className="max-h-full max-w-full object-contain"
                         />
                         {item.isGif && (
                           <span className="pointer-events-none absolute right-0.5 bottom-0.5 rounded bg-primary/90 px-1 text-[8px] font-bold text-white">

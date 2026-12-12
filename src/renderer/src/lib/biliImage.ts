@@ -1,5 +1,3 @@
-import type { SyntheticEvent } from 'react'
-
 const STATIC_IMAGE_EXT_RE = /\.(png|jpe?g|webp)$/i
 const MEDIA_PROTOCOL_PREFIX = 'bili-media://img?url='
 
@@ -73,18 +71,4 @@ export function biliThumbUrl(url: string | null | undefined, width: number): str
   }
 
   return biliCachedImageUrl(resized)
-}
-
-/**
- * 缩略图或本地缓存协议加载失败时的安全兜底：自动回退一次到原始 HTTPS URL，避免裂图。
- */
-export function fallbackToOriginalImage(
-  e: SyntheticEvent<HTMLImageElement>,
-  originalUrl?: string | null
-): void {
-  const img = e.currentTarget
-  if (!originalUrl || img.dataset.fallbackApplied === originalUrl) return
-  if (img.src === originalUrl) return
-  img.dataset.fallbackApplied = originalUrl
-  img.src = originalUrl
 }

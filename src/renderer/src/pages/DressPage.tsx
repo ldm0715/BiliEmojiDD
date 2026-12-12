@@ -30,6 +30,7 @@ import Progress from '@/components/smoothui/progress'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
 import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
+import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
@@ -41,7 +42,7 @@ import {
 } from '@/components/ui/virtual-grid'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import type { GridDensity, NavigationIntent } from '@/types/navigation'
-import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -582,15 +583,12 @@ export function DressPage({
 
                       <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
                         {item.imageCover ? (
-                          <img
+                          <BiliImage
                             src={biliThumbUrl(item.imageCover, 400)}
+                            fallbackSrc={item.imageCover}
                             alt={item.name}
-                            loading="lazy"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            onError={(e) => fallbackToOriginalImage(e, item.imageCover)}
-                            className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                            draggable={false}
+                            iconSize="md"
+                            className="size-full object-cover duration-300 group-hover:scale-[1.03]"
                           />
                         ) : (
                           <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
@@ -662,15 +660,12 @@ export function DressPage({
                         >
                           <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
                             {item.imageCover ? (
-                              <img
+                              <BiliImage
                                 src={biliThumbUrl(item.imageCover, 128)}
+                                fallbackSrc={item.imageCover}
                                 alt={item.name}
-                                loading="lazy"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                onError={(e) => fallbackToOriginalImage(e, item.imageCover)}
+                                iconSize="xs"
                                 className="size-full object-cover"
-                                draggable={false}
                               />
                             ) : null}
                           </div>
@@ -720,15 +715,16 @@ export function DressPage({
                   </Button>
 
                   {detail.summary.imageCover && (
-                    <img
-                      src={biliThumbUrl(detail.summary.imageCover, 128)}
-                      alt={detail.summary.name}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onError={(e) => fallbackToOriginalImage(e, detail.summary.imageCover)}
-                      className="h-10 w-7.5 shrink-0 rounded-md border border-border/70 object-cover"
-                      draggable={false}
-                    />
+                    <div className="h-10 w-7.5 shrink-0 overflow-hidden rounded-md border border-border/70 bg-muted/40">
+                      <BiliImage
+                        src={biliThumbUrl(detail.summary.imageCover, 128)}
+                        fallbackSrc={detail.summary.imageCover}
+                        alt={detail.summary.name}
+                        iconSize="xs"
+                        loading="eager"
+                        className="size-full object-cover"
+                      />
+                    </div>
                   )}
 
                   <div className="min-w-0">
@@ -911,15 +907,12 @@ export function DressPage({
                             className="group flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint] hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
                           >
                             <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
-                              <img
+                              <BiliImage
                                 src={biliThumbUrl(item.url, 400)}
+                                fallbackSrc={item.url}
                                 alt={item.name}
-                                loading="lazy"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                onError={(e) => fallbackToOriginalImage(e, item.url)}
-                                className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                                draggable={false}
+                                iconSize="md"
+                                className="size-full object-cover duration-300 group-hover:scale-[1.03]"
                               />
                               <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/25 group-hover:opacity-100">
                                 <span className="flex size-8 items-center justify-center rounded-full bg-black/70 text-white shadow-sm">
@@ -1006,15 +999,12 @@ export function DressPage({
                           >
                             <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded-lg bg-muted/50">
                               {vid.poster ? (
-                                <img
+                                <BiliImage
                                   src={biliThumbUrl(vid.poster, 128)}
+                                  fallbackSrc={vid.poster}
                                   alt={vid.name}
-                                  loading="lazy"
-                                  decoding="async"
-                                  referrerPolicy="no-referrer"
-                                  onError={(e) => fallbackToOriginalImage(e, vid.poster)}
+                                  iconSize="xs"
                                   className="size-full object-cover"
-                                  draggable={false}
                                 />
                               ) : (
                                 <div className="flex size-full items-center justify-center text-muted-foreground">

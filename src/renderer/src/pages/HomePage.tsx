@@ -13,10 +13,11 @@ import {
   UserRound
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
 import { queueItemCover, queueItemTitle, type QueueItem } from '@/hooks/useDownloadQueue'
 import type { NavigationIntentPayload } from '@/types/navigation'
-import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage, getCookieLight } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -151,14 +152,13 @@ export function HomePage({ onNavigate, onIntent, snapshot, queueItems }: HomePag
           <span className="relative flex size-10 shrink-0">
             <span className="flex size-full items-center justify-center overflow-hidden rounded-full bg-muted text-muted-foreground ring-1 ring-border/70">
               {account?.face ? (
-                <img
+                <BiliImage
                   src={biliThumbUrl(account.face, 128)}
+                  fallbackSrc={account.face}
                   alt={account.name}
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => fallbackToOriginalImage(e, account.face)}
+                  iconSize="xs"
+                  loading="eager"
                   className="size-full object-cover"
-                  draggable={false}
                 />
               ) : (
                 <UserRound className="size-4" />
@@ -264,14 +264,12 @@ export function HomePage({ onNavigate, onIntent, snapshot, queueItems }: HomePag
                     className="sticker-stage flex size-10 items-center justify-center overflow-hidden rounded-lg border-2 border-card shadow-2xs"
                   >
                     {cover ? (
-                      <img
+                      <BiliImage
                         src={biliThumbUrl(cover, 128)}
+                        fallbackSrc={cover}
                         alt={queueItemTitle(item)}
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => fallbackToOriginalImage(e, cover)}
+                        iconSize="xs"
                         className="size-full object-cover"
-                        draggable={false}
                       />
                     ) : (
                       <Download className="size-3.5 text-muted-foreground" />

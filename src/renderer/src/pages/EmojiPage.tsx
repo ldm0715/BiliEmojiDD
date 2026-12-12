@@ -32,6 +32,7 @@ import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
 import { PaginationBar } from '@/components/PaginationBar'
 import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
+import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
@@ -43,7 +44,7 @@ import {
   type DownloadQueueActions
 } from '@/hooks/useDownloadQueue'
 import type { GridDensity, NavigationIntent } from '@/types/navigation'
-import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -778,15 +779,12 @@ export function EmojiPage({
                                 )}
                               >
                                 {pkg.url ? (
-                                  <img
+                                  <BiliImage
                                     src={biliThumbUrl(pkg.url, 256)}
+                                    fallbackSrc={pkg.url}
                                     alt={pkg.text}
-                                    loading="lazy"
-                                    decoding="async"
-                                    referrerPolicy="no-referrer"
-                                    onError={(e) => fallbackToOriginalImage(e, pkg.url)}
-                                    className="max-h-full max-w-full object-contain transition-transform duration-150 group-hover:scale-105"
-                                    draggable={false}
+                                    iconSize="sm"
+                                    className="max-h-full max-w-full object-contain group-hover:scale-105"
                                   />
                                 ) : (
                                   <span className="text-[11px] text-muted-foreground">无封面</span>
@@ -877,17 +875,14 @@ export function EmojiPage({
                                       : 'hover:bg-muted/60'
                                   )}
                                 >
-                                  <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60">
+                                  <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 p-0.5">
                                     {pkg.url ? (
-                                      <img
+                                      <BiliImage
                                         src={biliThumbUrl(pkg.url, 128)}
+                                        fallbackSrc={pkg.url}
                                         alt={pkg.text}
-                                        loading="lazy"
-                                        decoding="async"
-                                        referrerPolicy="no-referrer"
-                                        onError={(e) => fallbackToOriginalImage(e, pkg.url)}
-                                        className="max-h-full max-w-full object-contain p-0.5"
-                                        draggable={false}
+                                        iconSize="xs"
+                                        className="max-h-full max-w-full object-contain"
                                       />
                                     ) : (
                                       <span className="text-[9px] text-muted-foreground">无</span>

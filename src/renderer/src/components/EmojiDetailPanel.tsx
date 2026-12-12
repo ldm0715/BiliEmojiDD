@@ -8,11 +8,12 @@ import Checkbox from '@/components/smoothui/checkbox'
 import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
+import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { packageQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import type { GridDensity } from '@/types/navigation'
-import { biliThumbUrl, fallbackToOriginalImage } from '@/lib/biliImage'
+import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 
 interface EmojiDetailPanelProps {
@@ -190,15 +191,14 @@ export function EmojiDetailPanel({
             )}
 
             {pkg.url && (
-              <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg ring-1 ring-border/70">
-                <img
+              <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg p-0.5 ring-1 ring-border/70">
+                <BiliImage
                   src={biliThumbUrl(pkg.url, 128)}
+                  fallbackSrc={pkg.url}
                   alt={pkg.text}
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  onError={(e) => fallbackToOriginalImage(e, pkg.url)}
-                  className="max-h-full max-w-full object-contain p-0.5"
-                  draggable={false}
+                  iconSize="xs"
+                  loading="eager"
+                  className="max-h-full max-w-full object-contain"
                 />
               </div>
             )}
