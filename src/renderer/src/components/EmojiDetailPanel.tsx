@@ -15,6 +15,7 @@ import { packageQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQ
 import type { GridDensity } from '@/types/navigation'
 import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 interface EmojiDetailPanelProps {
   pkg: EmotePackage
@@ -51,6 +52,14 @@ export function EmojiDetailPanel({
   const [downloading, setDownloading] = useState(false)
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null)
   const [emoteFilter, setEmoteFilter] = useState('')
+  const [prevPkgId, setPrevPkgId] = useState(pkg.id)
+  const [hasSwitchedPkg, setHasSwitchedPkg] = useState(false)
+
+  // 仅在组件已挂载后切换表情包时触发头部进场动画，避免与外层详情展开动效叠加
+  if (pkg.id !== prevPkgId) {
+    setPrevPkgId(pkg.id)
+    if (!hasSwitchedPkg) setHasSwitchedPkg(true)
+  }
 
   const inQueue = queue.contains(packageQueueKey(pkg.id))
   const initialDownloadedRef = useRef(initialDownloaded)
@@ -190,34 +199,42 @@ export function EmojiDetailPanel({
               </Button>
             )}
 
-            {pkg.url && (
-              <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg p-0.5 ring-1 ring-border/70">
-                <BiliImage
-                  src={biliThumbUrl(pkg.url, 128)}
-                  fallbackSrc={pkg.url}
-                  alt={pkg.text}
-                  iconSize="xs"
-                  loading="eager"
-                  className="max-h-full max-w-full object-contain"
-                />
-              </div>
-            )}
+            <div
+              key={`pkg-head-${pkg.id}`}
+              className={cn(
+                hasSwitchedPkg && 'grid-enter',
+                'flex min-w-0 items-center gap-2.5'
+              )}
+            >
+              {pkg.url && (
+                <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg p-0.5 ring-1 ring-border/70">
+                  <BiliImage
+                    src={biliThumbUrl(pkg.url, 128)}
+                    fallbackSrc={pkg.url}
+                    alt={pkg.text}
+                    iconSize="xs"
+                    loading="eager"
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </div>
+              )}
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h2 className="truncate text-sm font-semibold text-foreground">{pkg.text}</h2>
-                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                  #{pkg.id}
-                </span>
-                {downloaded === true && (
-                  <Badge variant="success" size="sm">
-                    已下载
-                  </Badge>
-                )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="truncate text-sm font-semibold text-foreground">{pkg.text}</h2>
+                  <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                    #{pkg.id}
+                  </span>
+                  {downloaded === true && (
+                    <Badge variant="success" size="sm">
+                      已下载
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {allTiles.length} 个表情{hasRealGif ? ' · 含 GIF 动图' : ''} · 点击大图预览，右键复制
+                </p>
               </div>
-              <p className="text-[11px] text-muted-foreground tabular-nums">
-                {allTiles.length} 个表情{hasRealGif ? ' · 含 GIF 动图' : ''} · 点击大图预览，右键复制
-              </p>
             </div>
           </div>
 
@@ -351,18 +368,29 @@ export function EmojiDetailPanel({
         )}
       </div>
 
-      {/* 虚拟滚动表情画布 */}
+      {/* 虚拟滚动表情画布：切换表情包时与收藏集保持一致的过渡动效 */}
       <div className="min-h-0 flex-1 overflow-hidden">
-        <EmoteGrid
-          items={visibleTiles}
-          density={density}
-          resetScrollKey={pkg.id}
-          emptyText={
-            emoteFilter
-              ? `没有匹配「${emoteFilter}」的表情`
-              : '该表情包没有可预览的图片（可能为纯颜文字包）'
-          }
-        />
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={`emoji-pkg-${pkg.id}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: EASE_OUT }}
+            className="h-full"
+          >
+            <EmoteGrid
+              items={visibleTiles}
+              density={density}
+              resetScrollKey={pkg.id}
+              emptyText={
+                emoteFilter
+                  ? `没有匹配「${emoteFilter}」的表情`
+                  : '该表情包没有可预览的图片（可能为纯颜文字包）'
+              }
+            />
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   )
