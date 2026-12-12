@@ -185,7 +185,7 @@ export function EmojiDetailPanel({
       <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* 左侧：返回 + 封面 + 元信息 */}
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-[220px] flex-1 items-center gap-2.5">
             {onBack && (
               <Button
                 size="xs"

@@ -15,6 +15,11 @@ import { SearchHistoryStore } from './services/searchHistory'
 import {
   DEFAULT_WINDOW_METRICS,
   WindowStateStore,
+  findTargetWorkArea,
+  resolveEffectiveMinSize,
+  resolveWindowState,
+  type Rect,
+  type WindowMinSize,
   type WindowState
 } from './services/windowState'
 
@@ -46,6 +51,26 @@ function resolveAppIcon(): string | undefined {
   return candidates.find((p) => existsSync(p))
 }
 
+const DPI_BOUNDS_TOLERANCE = 4
+const ZOOM_SHORTCUT_KEYS = new Set(['=', '+', '-', '_', '0'])
+const ZOOM_SHORTCUT_CODES = new Set([
+  'Equal',
+  'Minus',
+  'Digit0',
+  'NumpadAdd',
+  'NumpadSubtract',
+  'Numpad0'
+])
+
+/**
+ * 返回主屏优先的工作区列表，确保回落居中时始终使用主显示器。
+ */
+function getOrderedWorkAreas(): Rect[] {
+  const primary = screen.getPrimaryDisplay()
+  const others = screen.getAllDisplays().filter((d) => d.id !== primary.id)
+  return [primary.workArea, ...others.map((d) => d.workArea)]
+}
+
 function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): BrowserWindow {
   closeFlow.force = false
   closeFlow.pending = false
@@ -54,16 +79,21 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
   const useDark =
     theme === 'dark' || (theme === 'system' && nativeTheme.shouldUseDarkColors)
 
-  const workAreas = screen.getAllDisplays().map((d) => d.workArea)
+  const workAreas = getOrderedWorkAreas()
   const initialState = windowStateStore.load(workAreas)
+  const initialWorkArea = findTargetWorkArea(initialState, workAreas)
+  let currentMinSize: WindowMinSize = resolveEffectiveMinSize(
+    initialWorkArea,
+    DEFAULT_WINDOW_METRICS
+  )
 
   const win = new BrowserWindow({
     width: initialState.width,
     height: initialState.height,
     x: initialState.x,
     y: initialState.y,
-    minWidth: DEFAULT_WINDOW_METRICS.minWidth,
-    minHeight: DEFAULT_WINDOW_METRICS.minHeight,
+    minWidth: currentMinSize.width,
+    minHeight: currentMinSize.height,
     show: false,
     frame: false,
     autoHideMenuBar: true,
@@ -89,10 +119,14 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
   const captureNormalBounds = (): void => {
     if (win.isDestroyed() || win.isMinimized()) return
     const bounds = win.isMaximized() ? win.getNormalBounds() : win.getBounds()
-    if (bounds.width >= DEFAULT_WINDOW_METRICS.minWidth && bounds.height >= DEFAULT_WINDOW_METRICS.minHeight) {
+    // 非 100% DPI 缩放下 Electron 的 getBounds 可能存在 1-2px 舍入误差，留容差防止丢弃最小尺寸时的窗口状态
+    if (
+      bounds.width >= currentMinSize.width - DPI_BOUNDS_TOLERANCE &&
+      bounds.height >= currentMinSize.height - DPI_BOUNDS_TOLERANCE
+    ) {
       lastNormalBounds = {
-        width: bounds.width,
-        height: bounds.height,
+        width: Math.max(currentMinSize.width, bounds.width),
+        height: Math.max(currentMinSize.height, bounds.height),
         x: bounds.x,
         y: bounds.y
       }
@@ -106,10 +140,13 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
     }
     if (win.isDestroyed()) return
     captureNormalBounds()
-    windowStateStore.save({
-      ...lastNormalBounds,
-      maximized: win.isMaximized()
-    })
+    windowStateStore.save(
+      {
+        ...lastNormalBounds,
+        maximized: win.isMaximized()
+      },
+      currentMinSize
+    )
   }
 
   const schedulePersist = (): void => {
@@ -121,7 +158,76 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
     }, 300)
   }
 
+  // 根据窗口当前所在显示器的工作区动态同步最小尺寸，防止切换 DPI 缩放或跨屏后窗口溢出屏幕
+  const syncWindowConstraints = (clampOverflow: boolean): void => {
+    if (win.isDestroyed() || win.isMinimized()) return
+    const refBounds = win.isMaximized() ? win.getNormalBounds() : win.getBounds()
+    const display = screen.getDisplayMatching(refBounds)
+    const nextMin = resolveEffectiveMinSize(display.workArea, DEFAULT_WINDOW_METRICS)
+    if (nextMin.width !== currentMinSize.width || nextMin.height !== currentMinSize.height) {
+      currentMinSize = nextMin
+      win.setMinimumSize(nextMin.width, nextMin.height)
+    }
+
+    if (clampOverflow && !win.isMaximized()) {
+      const latestWorkAreas = getOrderedWorkAreas()
+      const clamped = resolveWindowState(
+        { ...refBounds, maximized: false },
+        latestWorkAreas,
+        DEFAULT_WINDOW_METRICS
+      )
+      const targetArea = findTargetWorkArea(clamped, latestWorkAreas) ?? display.workArea
+      const targetX =
+        clamped.x ?? Math.round(targetArea.x + Math.max(0, (targetArea.width - clamped.width) / 2))
+      const targetY =
+        clamped.y ?? Math.round(targetArea.y + Math.max(0, (targetArea.height - clamped.height) / 2))
+      if (
+        clamped.width !== refBounds.width ||
+        clamped.height !== refBounds.height ||
+        targetX !== refBounds.x ||
+        targetY !== refBounds.y
+      ) {
+        win.setBounds({
+          x: targetX,
+          y: targetY,
+          width: clamped.width,
+          height: clamped.height
+        })
+      }
+      schedulePersist()
+    }
+  }
+
+  const handleDisplayChanged = (): void => {
+    syncWindowConstraints(true)
+  }
+
+  screen.on('display-metrics-changed', handleDisplayChanged)
+  screen.on('display-added', handleDisplayChanged)
+  screen.on('display-removed', handleDisplayChanged)
+
+  // 锁定应用界面缩放比例为 100%，避免误触 Chromium 页面缩放导致最小尺寸下布局错位
+  const resetPageZoom = (): void => {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) return
+    win.webContents.setZoomFactor(1)
+    void win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => undefined)
+  }
+
+  win.webContents.on('did-finish-load', resetPageZoom)
+  win.webContents.on('zoom-changed', resetPageZoom)
+  win.webContents.on('before-input-event', (event, input) => {
+    if (
+      input.type === 'keyDown' &&
+      (input.control || input.meta) &&
+      !input.alt &&
+      (ZOOM_SHORTCUT_KEYS.has(input.key) || ZOOM_SHORTCUT_CODES.has(input.code))
+    ) {
+      event.preventDefault()
+    }
+  })
+
   win.once('ready-to-show', () => {
+    resetPageZoom()
     if (initialState.maximized) {
       win.maximize()
     }
@@ -130,6 +236,10 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
 
   win.on('resize', schedulePersist)
   win.on('move', schedulePersist)
+  win.on('moved', () => {
+    syncWindowConstraints(false)
+    schedulePersist()
+  })
 
   win.on('maximize', () => {
     win.webContents.send(IPC_CHANNELS.WINDOW_MAXIMIZED_CHANGED, true)
@@ -138,6 +248,7 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
 
   win.on('unmaximize', () => {
     win.webContents.send(IPC_CHANNELS.WINDOW_MAXIMIZED_CHANGED, false)
+    syncWindowConstraints(false)
     persistWindowState()
   })
 
@@ -150,6 +261,19 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
     if (closeFlow.pending || win.webContents.isDestroyed()) return
     closeFlow.pending = true
     win.webContents.send(IPC_CHANNELS.WINDOW_CLOSE_REQUESTED)
+  })
+
+  win.on('closed', () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    screen.removeListener('display-metrics-changed', handleDisplayChanged)
+    screen.removeListener('display-added', handleDisplayChanged)
+    screen.removeListener('display-removed', handleDisplayChanged)
+    if (mainWindow === win) {
+      mainWindow = null
+    }
   })
 
   // 渲染进程崩溃时不再阻塞关闭流程

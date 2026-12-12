@@ -779,7 +779,7 @@ export const DressPage = memo(function DressPage({
               </LayoutGroup>
 
               {/* 右侧详情工作区 */}
-              <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+              <div className="@container flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
                 {/* 固定顶部详情栏 */}
                 <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -787,7 +787,7 @@ export const DressPage = memo(function DressPage({
                       key={`dress-head-${detail.summary.key}`}
                       className={cn(
                         detailOpenKeyRef.current !== detail.summary.key && 'grid-enter',
-                        'flex min-w-0 items-center gap-2.5'
+                        'flex min-w-[220px] flex-1 items-center gap-2.5'
                       )}
                     >
                   <Button
@@ -932,7 +932,7 @@ export const DressPage = memo(function DressPage({
                   onValueChange={setDetailTab}
                 />
                 <span className="text-[11px] text-muted-foreground">
-                  {detailTab === 'image' ? '点击任意卡片进入画廊模式预览' : '右侧点选切换视频'}
+                  {detailTab === 'image' ? '点击任意卡片进入画廊模式预览' : '点选列表切换视频'}
                 </span>
               </div>
 
@@ -952,14 +952,14 @@ export const DressPage = memo(function DressPage({
               )}
             </div>
 
-            {/* 详情主内容区：静态卡片采用虚拟网格，动态视频保持自适应剧场 */}
+            {/* 详情主内容区：静态卡片采用虚拟网格，动态视频按详情容器宽度自适应剧场布局 */}
             <div
               ref={detailScrollRef}
               className={cn(
                 'min-h-0 flex-1',
                 detailTab === 'image'
                   ? 'overflow-hidden'
-                  : 'overflow-y-auto p-4 lg:overflow-hidden'
+                  : 'overflow-y-auto p-4 @[700px]:overflow-hidden'
               )}
             >
               <AnimatePresence mode="wait" initial={false}>
@@ -1008,7 +1008,7 @@ export const DressPage = memo(function DressPage({
                     {videoItems.length === 0 ? (
                       <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
                     ) : (
-                <div className="grid h-full grid-cols-1 grid-rows-[minmax(320px,1fr)_minmax(160px,35%)] gap-4 lg:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[minmax(0,1fr)]">
+                <div className="grid h-full grid-cols-1 grid-rows-[minmax(280px,1fr)_minmax(150px,35%)] gap-4 @[700px]:grid-cols-[minmax(0,1fr)_260px] @[700px]:grid-rows-[minmax(0,1fr)]">
                   {/* 左侧主播放器 */}
                   <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-neutral-950 p-3">
                     <div

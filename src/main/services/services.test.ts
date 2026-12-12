@@ -8,7 +8,12 @@ import { ConfigStore } from './config'
 import { CookieStatusManager, INVALID_TRUST_MS, VALID_TRUST_MS } from './cookieStatus'
 import { DiskCache } from './diskCache'
 import { SearchHistoryStore } from './searchHistory'
-import { WindowStateStore, resolveWindowState } from './windowState'
+import {
+  DEFAULT_WINDOW_METRICS,
+  WindowStateStore,
+  resolveEffectiveMinSize,
+  resolveWindowState
+} from './windowState'
 import { ValidationError } from './bili'
 
 const tempDirs: string[] = []
@@ -228,8 +233,31 @@ describe('WindowStateStore', () => {
 
     // 低于最小尺寸会被夹紧回 minWidth/minHeight
     const tiny = resolveWindowState({ width: 200, height: 100, x: 50, y: 50 }, [primary])
-    expect(tiny.width).toBe(860)
-    expect(tiny.height).toBe(600)
+    expect(tiny.width).toBe(DEFAULT_WINDOW_METRICS.minWidth)
+    expect(tiny.height).toBe(DEFAULT_WINDOW_METRICS.minHeight)
+    expect(tiny.width).toBe(1064)
+    expect(tiny.height).toBe(694)
+
+    // 高 DPI 缩放（如 1080p @ 150% -> workArea 1280x680）下最小尺寸退让到工作区，避免溢出任务栏
+    const scaled150 = { x: 0, y: 0, width: 1280, height: 680 }
+    expect(resolveEffectiveMinSize(scaled150)).toEqual({ width: 1064, height: 680 })
+    const clamped150 = resolveWindowState({ width: 1120, height: 740, x: 20, y: -30 }, [scaled150])
+    expect(clamped150.width).toBe(1120)
+    expect(clamped150.height).toBe(680)
+    expect(clamped150.y).toBe(0)
+
+    // 极端高缩放（如 1080p @ 200% -> workArea 960x500）下宽高均不超过工作区
+    const scaled200 = { x: 0, y: 0, width: 960, height: 500 }
+    expect(resolveEffectiveMinSize(scaled200)).toEqual({ width: 960, height: 500 })
+    const clamped200 = resolveWindowState({ width: 1064, height: 694, x: 10, y: 10 }, [scaled200])
+    expect(clamped200.width).toBe(960)
+    expect(clamped200.height).toBe(500)
+
+    // 小屏保存后切回大屏自动夹紧回默认最小尺寸
+    store.save({ width: 960, height: 500, x: 10, y: 10, maximized: false }, { width: 960, height: 500 })
+    const backToLarge = store.load([primary])
+    expect(backToLarge.width).toBe(1064)
+    expect(backToLarge.height).toBe(694)
   })
 })
 
