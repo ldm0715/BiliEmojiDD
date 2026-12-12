@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Virtuoso, VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
   ArrowLeft,
@@ -33,6 +33,7 @@ import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
 import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
+import { CardCheckbox } from '@/components/ui/card-checkbox'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
 import { SplitButton } from '@/components/ui/split-button'
@@ -77,6 +78,167 @@ const CARD_GRID_PRESETS: GridDensityPresets = {
 }
 
 const NOOP_PAGE_CHANGE = (): void => undefined
+
+interface DressResultCardProps {
+  item: DressCollectionSummary
+  checked: boolean
+  selectionMode: boolean
+  isDone: boolean
+  inQueue: boolean
+  isLoading: boolean
+  onOpen: (item: DressCollectionSummary) => void
+  onToggleSelect: (key: string, checked: boolean) => void
+}
+
+const DressResultCard = memo(function DressResultCard({
+  item,
+  checked,
+  selectionMode,
+  isDone,
+  inQueue,
+  isLoading,
+  onOpen,
+  onToggleSelect
+}: DressResultCardProps) {
+  return (
+    <div
+      onClick={() => onOpen(item)}
+      className={cn(
+        'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
+        checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/75'
+      )}
+    >
+      {item.isCollection && !isDone && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            'absolute top-2 left-2 z-10 flex transition-opacity duration-150',
+            checked || selectionMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          )}
+        >
+          <CardCheckbox
+            checked={checked}
+            onCheckedChange={(v) => onToggleSelect(item.key, v)}
+            aria-label={`选择 ${item.name}`}
+          />
+        </div>
+      )}
+
+      <div className="pointer-events-none absolute top-2 right-2 z-10 flex flex-wrap items-center justify-end gap-1">
+        <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+          {item.categoryName}
+        </span>
+        {isDone && (
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            <Check className="size-2.5 text-emerald-400" />
+            已下
+          </span>
+        )}
+        {inQueue && (
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            <Clock className="size-2.5 text-sky-300" />
+            队列
+          </span>
+        )}
+      </div>
+
+      <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+        {item.imageCover ? (
+          <BiliImage
+            src={biliThumbUrl(item.imageCover, 400)}
+            fallbackSrc={item.imageCover}
+            alt={item.name}
+            iconSize="md"
+            className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
+            无封面
+          </div>
+        )}
+        {isLoading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/50">
+            <Loader2 className="size-6 animate-spin text-white" />
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1 border-t border-border/50 p-2.5">
+        <div
+          title={item.name}
+          className="line-clamp-2 min-h-[2.2rem] text-xs leading-snug font-medium text-foreground"
+        >
+          {item.name}
+        </div>
+        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+          <span className="font-medium text-primary">
+            {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
+          </span>
+          {item.dlcLotteryId && <span className="font-mono">#{item.dlcLotteryId}</span>}
+        </div>
+      </div>
+    </div>
+  )
+})
+
+interface DressSidebarItemProps {
+  item: DressCollectionSummary
+  isActive: boolean
+  isDone: boolean
+  inQueue: boolean
+  isLoading: boolean
+  onOpen: (item: DressCollectionSummary) => void
+}
+
+const DressSidebarItem = memo(function DressSidebarItem({
+  item,
+  isActive,
+  isDone,
+  inQueue,
+  isLoading,
+  onOpen
+}: DressSidebarItemProps) {
+  return (
+    <div className="px-2.5 pb-1">
+      <button
+        type="button"
+        onClick={() => onOpen(item)}
+        className={cn(
+          'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors duration-120',
+          isActive
+            ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
+            : 'hover:bg-muted/60',
+          !item.isCollection && 'opacity-55'
+        )}
+      >
+        <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
+          {item.imageCover ? (
+            <BiliImage
+              src={biliThumbUrl(item.imageCover, 128)}
+              fallbackSrc={item.imageCover}
+              alt={item.name}
+              iconSize="xs"
+              className="size-full object-cover"
+            />
+          ) : null}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="line-clamp-2 text-xs leading-snug font-medium text-foreground">
+            {item.name}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            {item.salePriceYuan !== null && (
+              <span className="text-primary">¥{item.salePriceYuan}</span>
+            )}
+            {isDone && <span className="text-success">已下</span>}
+            {inQueue && <span className="text-brand-blue">队列</span>}
+          </div>
+        </div>
+        {isLoading && <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />}
+      </button>
+    </div>
+  )
+})
 
 export const DressPage = memo(function DressPage({
   active,
@@ -146,9 +308,20 @@ export const DressPage = memo(function DressPage({
     return onlyCollections ? results.filter((item) => item.isCollection) : results
   }, [results, onlyCollections])
 
-  // 检测当前搜索结果里哪些收藏集已下载（页面切回前台或下载目录变化时自动复检）
+  const lastListCheckRef = useRef<{
+    items: DressCollectionSummary[] | null
+    dir?: string
+    at: number
+  }>({ items: null, dir: undefined, at: 0 })
+
+  // 检测当前搜索结果里哪些收藏集已下载（结果或目录变更时立即检测；来回切页 3 秒内跳过冗余 IPC）
   useEffect(() => {
     if (!active || visibleResults.length === 0) return
+    const prev = lastListCheckRef.current
+    if (prev.items === visibleResults && prev.dir === downloadDir && Date.now() - prev.at < 3000) {
+      return
+    }
+    lastListCheckRef.current = { items: visibleResults, dir: downloadDir, at: Date.now() }
     let cancelled = false
     void window.api
       .checkDownloaded(visibleResults.map((s) => ({ kind: 'coll' as const, name: s.name })))
@@ -188,9 +361,24 @@ export const DressPage = memo(function DressPage({
     }
   }, [active, visibleResults, downloadDir])
 
+  const lastDetailCheckRef = useRef<{ key: string; dir?: string; at: number }>({
+    key: '',
+    dir: undefined,
+    at: 0
+  })
+
   // 页面切回前台或下载目录变化时同步复检当前详情收藏集的本地存在状态
   useEffect(() => {
     if (!active || !detail) return
+    const prev = lastDetailCheckRef.current
+    if (
+      prev.key === detail.summary.key &&
+      prev.dir === downloadDir &&
+      Date.now() - prev.at < 3000
+    ) {
+      return
+    }
+    lastDetailCheckRef.current = { key: detail.summary.key, dir: downloadDir, at: Date.now() }
     let cancelled = false
     void window.api
       .checkDownloaded([
@@ -249,12 +437,19 @@ export const DressPage = memo(function DressPage({
     onIntentConsumed(intent.id)
   }, [intent, onIntentConsumed, handleSearch])
 
-  const handleOpenDetail = async (summary: DressCollectionSummary): Promise<void> => {
+  const detailRef = useRef(detail)
+  detailRef.current = detail
+  const downloadedKeysRef = useRef(downloadedKeys)
+  downloadedKeysRef.current = downloadedKeys
+  const downloadDirRef = useRef(downloadDir)
+  downloadDirRef.current = downloadDir
+
+  const handleOpenDetail = useCallback(async (summary: DressCollectionSummary): Promise<void> => {
     if (!summary.isCollection || !summary.dlcActId || !summary.dlcLotteryId) {
       toast.info('普通装扮不包含可下载的收藏集卡片，请选择带「收藏集」标识的项目')
       return
     }
-    const openingFromGrid = detail === null
+    const openingFromGrid = detailRef.current === null
     setLoadingDetailKey(summary.key)
     try {
       const collection = await window.api.getDressDetail(summary.dlcActId, summary.dlcLotteryId)
@@ -264,6 +459,11 @@ export const DressPage = memo(function DressPage({
       const isDone = Boolean(exists)
       if (openingFromGrid) {
         detailOpenKeyRef.current = summary.key
+      }
+      lastDetailCheckRef.current = {
+        key: summary.key,
+        dir: downloadDirRef.current,
+        at: Date.now()
       }
       setDetailDownloaded(isDone)
       setDetail({ summary, collection })
@@ -276,17 +476,17 @@ export const DressPage = memo(function DressPage({
     } finally {
       setLoadingDetailKey(null)
     }
-  }
+  }, [])
 
-  const toggleSelect = (key: string, checked: boolean): void => {
-    if (checked && downloadedKeys.has(key)) return
+  const toggleSelect = useCallback((key: string, checked: boolean): void => {
+    if (checked && downloadedKeysRef.current.has(key)) return
     setSelectedKeys((prev) => {
       const next = new Set(prev)
       if (checked) next.add(key)
       else next.delete(key)
       return next
     })
-  }
+  }, [])
 
   const selectableVisible = useMemo(
     () => visibleResults.filter((item) => item.isCollection && !downloadedKeys.has(item.key)),
@@ -524,8 +724,13 @@ export const DressPage = memo(function DressPage({
 
       {/* 主工作区 */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* 底层常驻全宽虚拟搜索网格：仅渲染视口内卡片，进出详情零重排、零卸载 */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* 底层常驻全宽虚拟搜索网格：进入详情覆层后隔离绘制，退出时零重排瞬间恢复 */}
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col overflow-hidden',
+            showingSplit && 'invisible pointer-events-none [contain:strict]'
+          )}
+        >
           <div className="min-h-0 flex-1 overflow-hidden">
             {searching && visibleResults.length === 0 ? (
               <div className="h-full overflow-y-auto p-4">
@@ -576,97 +781,18 @@ export const DressPage = memo(function DressPage({
                   listClassName="virtual-density-grid px-4"
                   itemClassName="min-w-0"
                   components={VIRTUAL_GRID_DOCK_COMPONENTS}
-                  itemContent={(_idx, item) => {
-                  const checked = selectedKeys.has(item.key)
-                  const isDone = downloadedKeys.has(item.key)
-                  const inQ = queue.contains(collectionQueueKey(item))
-                  const isLoadingThis = loadingDetailKey === item.key
-
-                  return (
-                    <div
-                      onClick={() => void handleOpenDetail(item)}
-                      className={cn(
-                        'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
-                        checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/75'
-                      )}
-                    >
-                      {item.isCollection && !isDone && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className={cn(
-                            'absolute top-2 left-2 z-10 flex transition-opacity duration-150',
-                            checked || selectionMode
-                              ? 'opacity-100'
-                              : 'opacity-0 group-hover:opacity-100'
-                          )}
-                        >
-                          <Checkbox
-                            checked={checked}
-                            onCheckedChange={(v) => toggleSelect(item.key, v)}
-                            aria-label={`选择 ${item.name}`}
-                            className="size-[18px] rounded-md border-white/80 bg-white/95 shadow-sm data-unchecked:border-white/80 data-unchecked:bg-white/95"
-                          />
-                        </div>
-                      )}
-
-                      <div className="pointer-events-none absolute top-2 right-2 z-10 flex flex-wrap items-center justify-end gap-1">
-                        <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                          {item.categoryName}
-                        </span>
-                        {isDone && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                            <Check className="size-2.5 text-emerald-400" />
-                            已下
-                          </span>
-                        )}
-                        {inQ && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                            <Clock className="size-2.5 text-sky-300" />
-                            队列
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
-                        {item.imageCover ? (
-                          <BiliImage
-                            src={biliThumbUrl(item.imageCover, 400)}
-                            fallbackSrc={item.imageCover}
-                            alt={item.name}
-                            iconSize="md"
-                            className="size-full object-cover duration-300 group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                            无封面
-                          </div>
-                        )}
-                        {isLoadingThis && (
-                          <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-                            <Loader2 className="size-6 animate-spin text-white" />
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-col gap-1 border-t border-border/50 p-2.5">
-                        <div
-                          title={item.name}
-                          className="line-clamp-2 min-h-[2.2rem] text-xs leading-snug font-medium text-foreground"
-                        >
-                          {item.name}
-                        </div>
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                          <span className="font-medium text-primary">
-                            {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
-                          </span>
-                          {item.dlcLotteryId && (
-                            <span className="font-mono">#{item.dlcLotteryId}</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                }}
+                  itemContent={(_idx, item) => (
+                    <DressResultCard
+                      item={item}
+                      checked={selectedKeys.has(item.key)}
+                      selectionMode={selectionMode}
+                      isDone={downloadedKeys.has(item.key)}
+                      inQueue={queue.contains(collectionQueueKey(item))}
+                      isLoading={loadingDetailKey === item.key}
+                      onOpen={handleOpenDetail}
+                      onToggleSelect={toggleSelect}
+                    />
+                  )}
                 />
               </div>
             )}
@@ -692,91 +818,47 @@ export const DressPage = memo(function DressPage({
           />
         </div>
 
-        {/* 独立覆盖式分栏详情层：进出严格对称（原位浮起展开 / 原路收合回网格） */}
+        {/* 独立覆盖式分栏详情层：纯 GPU opacity 过渡，避免整屏 scale 重采样卡顿 */}
         <AnimatePresence>
           {detail && (
             <motion.div
               key="dress-split-overlay"
-              initial={{ opacity: 0, y: 10, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.985 }}
-              transition={{ duration: 0.18, ease: EASE_OUT }}
-              className="absolute inset-0 z-10 flex overflow-hidden bg-background will-change-[transform,opacity]"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14, ease: EASE_OUT }}
+              className="absolute inset-0 z-10 flex overflow-hidden bg-background"
             >
-              {/* 左侧宽屏快速切换栏：虚拟化仅挂载视口内项，避免进入详情首帧一次性挂载全部搜索结果 */}
-              <LayoutGroup id="dress-detail-sidebar">
-                <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
-                  <div className="min-h-0 flex-1 overflow-hidden">
-                    <Virtuoso
-                      data={visibleResults}
-                      computeItemKey={(_idx, item) => item.key}
-                      increaseViewportBy={200}
-                      className="h-full"
-                      components={VIRTUAL_SIDEBAR_COMPONENTS}
-                      itemContent={(_idx, item) => {
-                        const isActive = detail.summary.key === item.key
-                        const isDone = downloadedKeys.has(item.key)
-                        const inQ = queue.contains(collectionQueueKey(item))
-                        return (
-                          <div className="px-2.5 pb-1">
-                            <button
-                              type="button"
-                              onClick={() => void handleOpenDetail(item)}
-                              className={cn(
-                                'relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
-                                isActive ? 'text-foreground' : 'hover:bg-muted/60',
-                                !item.isCollection && 'opacity-55'
-                              )}
-                            >
-                              {isActive && (
-                                <motion.span
-                                  layoutId="dress-detail-sidebar-pill"
-                                  transition={{ type: 'spring', stiffness: 480, damping: 38 }}
-                                  className="pointer-events-none absolute inset-0 rounded-xl bg-primary/12 ring-1 ring-primary/25"
-                                />
-                              )}
-                              <div className="relative z-10 h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
-                                {item.imageCover ? (
-                                  <BiliImage
-                                    src={biliThumbUrl(item.imageCover, 128)}
-                                    fallbackSrc={item.imageCover}
-                                    alt={item.name}
-                                    iconSize="xs"
-                                    className="size-full object-cover"
-                                  />
-                                ) : null}
-                              </div>
-                              <div className="relative z-10 min-w-0 flex-1">
-                                <div className="line-clamp-2 text-xs leading-snug font-medium text-foreground">
-                                  {item.name}
-                                </div>
-                                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                                  {item.salePriceYuan !== null && (
-                                    <span className="text-primary">¥{item.salePriceYuan}</span>
-                                  )}
-                                  {isDone && <span className="text-success">已下</span>}
-                                  {inQ && <span className="text-brand-blue">队列</span>}
-                                </div>
-                              </div>
-                              {loadingDetailKey === item.key && (
-                                <Loader2 className="relative z-10 size-3.5 shrink-0 animate-spin text-primary" />
-                              )}
-                            </button>
-                          </div>
-                        )
-                      }}
-                    />
-                  </div>
-
-                  <PaginationBar
-                    page={1}
-                    totalPages={1}
-                    totalItems={visibleResults.length}
-                    onPageChange={NOOP_PAGE_CHANGE}
-                    compact
+              {/* 左侧宽屏快速切换栏：虚拟化 + 纯 CSS 选中态，避免虚拟列表内 layoutId 全局测量 */}
+              <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <Virtuoso
+                    data={visibleResults}
+                    computeItemKey={(_idx, item) => item.key}
+                    increaseViewportBy={200}
+                    className="h-full"
+                    components={VIRTUAL_SIDEBAR_COMPONENTS}
+                    itemContent={(_idx, item) => (
+                      <DressSidebarItem
+                        item={item}
+                        isActive={detail.summary.key === item.key}
+                        isDone={downloadedKeys.has(item.key)}
+                        inQueue={queue.contains(collectionQueueKey(item))}
+                        isLoading={loadingDetailKey === item.key}
+                        onOpen={handleOpenDetail}
+                      />
+                    )}
                   />
                 </div>
-              </LayoutGroup>
+
+                <PaginationBar
+                  page={1}
+                  totalPages={1}
+                  totalItems={visibleResults.length}
+                  onPageChange={NOOP_PAGE_CHANGE}
+                  compact
+                />
+              </div>
 
               {/* 右侧详情工作区 */}
               <div className="@container flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
@@ -965,11 +1047,11 @@ export const DressPage = memo(function DressPage({
               <AnimatePresence mode="wait" initial={false}>
                 {detailTab === 'image' ? (
                   <motion.div
-                    key={`dress-tab-image-${detail.summary.key}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.18, ease: EASE_OUT }}
+                    key="dress-tab-image"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.14, ease: EASE_OUT }}
                     className="h-full"
                   >
                     {imageItems.length === 0 ? (

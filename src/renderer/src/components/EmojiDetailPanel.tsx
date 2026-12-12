@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Check, Download, FolderOpen, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -34,7 +34,7 @@ interface EmojiDetailPanelProps {
  * 表情包详情工作区：顶部操作栏永久固定（不随下方表情滚动），
  * 支持包内搜索过滤、网格密度切换、GIF 选项、加入队列与立即下载。
  */
-export function EmojiDetailPanel({
+export const EmojiDetailPanel = memo(function EmojiDetailPanel({
   pkg,
   active = true,
   downloadDir,
@@ -66,6 +66,10 @@ export function EmojiDetailPanel({
   initialDownloadedRef.current = initialDownloaded
   const onDownloadedChangeRef = useRef(onDownloadedChange)
   onDownloadedChangeRef.current = onDownloadedChange
+  const lastCheckedRef = useRef<{ key: string; at: number }>({
+    key: initialDownloaded !== undefined ? `${pkg.id}:${downloadDir ?? ''}` : '',
+    at: initialDownloaded !== undefined ? Date.now() : 0
+  })
 
   // 切换表情包时重置包内状态并同步初始已下载状态，避免首帧闪烁
   useEffect(() => {
@@ -73,12 +77,26 @@ export function EmojiDetailPanel({
     setProgress(null)
     setEmoteFilter('')
     setDownloaded(initialDownloadedRef.current ?? null)
-  }, [pkg])
+    if (initialDownloadedRef.current !== undefined) {
+      lastCheckedRef.current = {
+        key: `${pkg.id}:${downloadDir ?? ''}`,
+        at: Date.now()
+      }
+    }
+  }, [pkg, downloadDir])
 
-  // 页面切回前台、切换表情包或下载目录变化时实时校验本地文件夹是否存在
+  // 页面切回前台或下载目录变化时实时校验本地文件夹是否存在（刚由父级校验过时跳过重复 IPC）
   useEffect(() => {
     if (!active) return
+    const checkKey = `${pkg.id}:${downloadDir ?? ''}`
+    if (
+      lastCheckedRef.current.key === checkKey &&
+      Date.now() - lastCheckedRef.current.at < 3000
+    ) {
+      return
+    }
     let cancelled = false
+    lastCheckedRef.current = { key: checkKey, at: Date.now() }
     void window.api
       .checkDownloaded([{ kind: 'pkg', id: pkg.id, text: pkg.text }])
       .then(([exists]) => {
@@ -368,31 +386,20 @@ export function EmojiDetailPanel({
         )}
       </div>
 
-      {/* 虚拟滚动表情画布：切换表情包时与收藏集保持一致的过渡动效 */}
+      {/* 虚拟滚动表情画布：原地复用 VirtuosoGrid 实例，避免切包时整棵卸载重建 */}
       <div className="min-h-0 flex-1 overflow-hidden">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={`emoji-pkg-${pkg.id}`}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18, ease: EASE_OUT }}
-            className="h-full"
-          >
-            <EmoteGrid
-              items={visibleTiles}
-              density={density}
-              resetScrollKey={pkg.id}
-              active={active}
-              emptyText={
-                emoteFilter
-                  ? `没有匹配「${emoteFilter}」的表情`
-                  : '该表情包没有可预览的图片（可能为纯颜文字包）'
-              }
-            />
-          </motion.div>
-        </AnimatePresence>
+        <EmoteGrid
+          items={visibleTiles}
+          density={density}
+          resetScrollKey={pkg.id}
+          active={active}
+          emptyText={
+            emoteFilter
+              ? `没有匹配「${emoteFilter}」的表情`
+              : '该表情包没有可预览的图片（可能为纯颜文字包）'
+          }
+        />
       </div>
     </div>
   )
-}
+})

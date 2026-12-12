@@ -113,11 +113,9 @@ function buildLiveItem(pack: LiveEmotePack): QueueItem {
 
 export function useDownloadQueue(): DownloadQueueActions {
   const [items, setItems] = useState<QueueItem[]>([])
+  const keySet = useMemo(() => new Set(items.map((item) => item.key)), [items])
 
-  const contains = useCallback(
-    (key: string) => items.some((item) => item.key === key),
-    [items]
-  )
+  const contains = useCallback((key: string) => keySet.has(key), [keySet])
 
   const addManyInternal = useCallback((candidates: QueueItem[]): number => {
     let added = 0

@@ -6,6 +6,60 @@ export const MEDIA_PROTOCOL_SCHEME = 'bili-media'
 
 const MAX_CACHEABLE_BYTES = 25 * 1024 * 1024
 const FETCH_TIMEOUT_MS = 15_000
+const HOT_MEM_MAX_BYTES = 32 * 1024 * 1024
+const HOT_MEM_MAX_ITEM_BYTES = 512 * 1024
+
+interface HotCacheEntry {
+  buf: Buffer
+  contentType: string
+}
+
+/**
+ * 轻量主进程热点缩略图内存 LRU：
+ * 虚拟列表来回滚动、详情与网格切换、页面间来回切换时直接内存命中，零磁盘 I/O。
+ */
+class HotMediaMemoryCache {
+  private readonly map = new Map<string, HotCacheEntry>()
+  private totalBytes = 0
+
+  get(key: string): HotCacheEntry | undefined {
+    const hit = this.map.get(key)
+    if (!hit) return undefined
+    this.map.delete(key)
+    this.map.set(key, hit)
+    return hit
+  }
+
+  set(key: string, entry: HotCacheEntry): void {
+    const size = entry.buf.length
+    if (size <= 0 || size > HOT_MEM_MAX_ITEM_BYTES) return
+    const existing = this.map.get(key)
+    if (existing) {
+      this.totalBytes -= existing.buf.length
+      this.map.delete(key)
+    }
+    this.map.set(key, entry)
+    this.totalBytes += size
+    while (this.totalBytes > HOT_MEM_MAX_BYTES && this.map.size > 0) {
+      const oldestKey = this.map.keys().next().value as string | undefined
+      if (!oldestKey) break
+      const oldest = this.map.get(oldestKey)
+      this.map.delete(oldestKey)
+      if (oldest) this.totalBytes -= oldest.buf.length
+    }
+  }
+
+  clear(): void {
+    this.map.clear()
+    this.totalBytes = 0
+  }
+}
+
+const hotMemCache = new HotMediaMemoryCache()
+
+export function clearHotMediaMemoryCache(): void {
+  hotMemCache.clear()
+}
 
 const MIME_BY_EXT: Record<string, string> = {
   '.png': 'image/png',
@@ -46,7 +100,8 @@ function detectMime(buf: Buffer, fallbackHeader?: string | null): string {
 }
 
 function buildImageResponse(buf: Buffer, contentType: string): Response {
-  return new Response(new Uint8Array(buf), {
+  const view = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
+  return new Response(view, {
     status: 200,
     headers: {
       'Content-Type': contentType,
@@ -119,14 +174,23 @@ export function registerMediaCacheProtocol(cache: AppCacheManager): void {
       return new Response('Forbidden media host', { status: 403 })
     }
 
+    const memHit = hotMemCache.get(targetUrl)
+    if (memHit) {
+      return buildImageResponse(memHit.buf, memHit.contentType)
+    }
+
     const cached = await cache.mediaStore.getAsync(targetUrl)
     if (cached && cached.length > 0) {
-      return buildImageResponse(cached, detectMime(cached))
+      const contentType = detectMime(cached)
+      hotMemCache.set(targetUrl, { buf: cached, contentType })
+      return buildImageResponse(cached, contentType)
     }
 
     const fetched = await fetchAndCache(targetUrl)
     if (fetched.status === 200 && fetched.buf) {
-      return buildImageResponse(fetched.buf, fetched.contentType ?? detectMime(fetched.buf))
+      const contentType = fetched.contentType ?? detectMime(fetched.buf)
+      hotMemCache.set(targetUrl, { buf: fetched.buf, contentType })
+      return buildImageResponse(fetched.buf, contentType)
     }
     return new Response('Upstream media fetch failed', { status: fetched.status || 502 })
   })

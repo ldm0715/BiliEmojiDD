@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Virtuoso, VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
   Check,
@@ -24,7 +24,6 @@ import type {
 } from '@shared/types'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge from '@/components/smoothui/badge'
-import Checkbox from '@/components/smoothui/checkbox'
 import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
 import { EmojiDetailPanel } from '@/components/EmojiDetailPanel'
@@ -34,6 +33,7 @@ import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
 import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
+import { CardCheckbox } from '@/components/ui/card-checkbox'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
 import { EmptyState } from '@/components/ui/surface'
@@ -106,6 +106,173 @@ function SkeletonGrid({ density }: { density: GridDensity }) {
   )
 }
 
+interface EmojiPackageCardProps {
+  pkg: EmotePackage
+  checked: boolean
+  selectionMode: boolean
+  isDone: boolean
+  inQueue: boolean
+  isLoading: boolean
+  onOpen: (pkg: EmotePackage) => void
+  onToggleSelect: (id: number, checked: boolean) => void
+}
+
+/**
+ * 表情包网格单卡片（memo 隔离）：
+ * 点选、加载详情或切页回前台时仅重渲染状态实际变化的卡片。
+ */
+const EmojiPackageCard = memo(function EmojiPackageCard({
+  pkg,
+  checked,
+  selectionMode,
+  isDone,
+  inQueue,
+  isLoading,
+  onOpen,
+  onToggleSelect
+}: EmojiPackageCardProps) {
+  return (
+    <div
+      onClick={() => onOpen(pkg)}
+      className={cn(
+        'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
+        checked ? 'border-primary ring-2 ring-primary/25' : 'border-border/75'
+      )}
+    >
+      {!isDone && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={cn(
+            'absolute top-2 left-2 z-10 flex transition-opacity duration-150',
+            checked || selectionMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+          )}
+        >
+          <CardCheckbox
+            checked={checked}
+            onCheckedChange={(v) => onToggleSelect(pkg.id, v)}
+            aria-label={`选择 ${pkg.text}`}
+          />
+        </div>
+      )}
+
+      {(isDone || inQueue) && (
+        <div className="pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1">
+          {isDone && (
+            <span
+              title="已下载"
+              className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white"
+            >
+              <Check className="size-2.5 text-emerald-400" />
+              已下
+            </span>
+          )}
+          {inQueue && (
+            <span
+              title="已在下载队列"
+              className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white"
+            >
+              <Clock className="size-2.5 text-sky-300" />
+              队列
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="sticker-stage relative flex aspect-square w-full items-center justify-center p-[var(--grid-stage-pad)]">
+        {pkg.url ? (
+          <BiliImage
+            src={biliThumbUrl(pkg.url, 256)}
+            fallbackSrc={pkg.url}
+            alt={pkg.text}
+            iconSize="sm"
+            className="max-h-full max-w-full object-contain transition-transform duration-150 ease-out group-hover:scale-105"
+          />
+        ) : (
+          <span className="text-[11px] text-muted-foreground">无封面</span>
+        )}
+
+        {pkg.hasGif && (
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-primary/90 px-1.5 py-0.5 text-[9px] leading-none font-bold text-primary-foreground">
+            GIF
+          </span>
+        )}
+
+        {isLoading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-background/65">
+            <Loader2 className="size-5 animate-spin text-primary" />
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-1 border-t border-border/50 px-2.5 py-2">
+        <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
+          {pkg.text}
+        </span>
+        <span className="shrink-0 font-mono text-[10px] text-muted-foreground/80">
+          #{pkg.id}
+        </span>
+      </div>
+    </div>
+  )
+})
+
+interface EmojiSidebarItemProps {
+  pkg: EmotePackage
+  isCurrent: boolean
+  isDone: boolean
+  inQueue: boolean
+  isLoading: boolean
+  onOpen: (pkg: EmotePackage) => void
+}
+
+const EmojiSidebarItem = memo(function EmojiSidebarItem({
+  pkg,
+  isCurrent,
+  isDone,
+  inQueue,
+  isLoading,
+  onOpen
+}: EmojiSidebarItemProps) {
+  return (
+    <div className="px-2.5 pb-1">
+      <button
+        type="button"
+        onClick={() => onOpen(pkg)}
+        className={cn(
+          'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors duration-120',
+          isCurrent
+            ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
+            : 'hover:bg-muted/60'
+        )}
+      >
+        <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 p-0.5">
+          {pkg.url ? (
+            <BiliImage
+              src={biliThumbUrl(pkg.url, 128)}
+              fallbackSrc={pkg.url}
+              alt={pkg.text}
+              iconSize="xs"
+              className="max-h-full max-w-full object-contain"
+            />
+          ) : (
+            <span className="text-[9px] text-muted-foreground">无</span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xs font-medium text-foreground">{pkg.text}</div>
+          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            <span className="font-mono">#{pkg.id}</span>
+            {pkg.hasGif && <span className="text-primary">GIF</span>}
+            {isDone && <span className="text-success">已下</span>}
+            {inQueue && <span className="text-brand-blue">队列</span>}
+          </div>
+        </div>
+        {isLoading && <Loader2 className="size-3.5 shrink-0 animate-spin text-primary" />}
+      </button>
+    </div>
+  )
+})
+
 export const EmojiPage = memo(function EmojiPage({
   active,
   snapshot,
@@ -135,7 +302,6 @@ export const EmojiPage = memo(function EmojiPage({
     PACKAGE_GRID_PRESETS,
     active && tab === 'all' && !detailPkg
   )
-  const detailOpenPageRef = useRef<number | null>(null)
 
   // ---- Tab 2: 按 ID 查询 ----
   const [idQuery, setIdQuery] = useState('')
@@ -293,9 +459,20 @@ export const EmojiPage = memo(function EmojiPage({
     return filteredPackages.slice(start, start + PAGE_SIZE)
   }, [filteredPackages, currentPage])
 
-  // 检测当前页表情包是否已下载（页面切回前台或下载目录变化时自动复检）
+  const lastPageCheckRef = useRef<{ items: EmotePackage[] | null; dir?: string; at: number }>({
+    items: null,
+    dir: undefined,
+    at: 0
+  })
+
+  // 检测当前页表情包是否已下载（页面或下载目录变化时立即检测；来回切页 3 秒内跳过冗余 IPC）
   useEffect(() => {
     if (!active || pageItems.length === 0) return
+    const prev = lastPageCheckRef.current
+    if (prev.items === pageItems && prev.dir === downloadDir && Date.now() - prev.at < 3000) {
+      return
+    }
+    lastPageCheckRef.current = { items: pageItems, dir: downloadDir, at: Date.now() }
     let cancelled = false
     void window.api
       .checkDownloaded(pageItems.map((p) => ({ kind: 'pkg' as const, id: p.id, text: p.text })))
@@ -358,40 +535,46 @@ export const EmojiPage = memo(function EmojiPage({
     }
   }, [])
 
-  const handleOpenPackageDetail = async (pkg: EmotePackage): Promise<void> => {
-    const openingFromGrid = detailPkg === null
-    setLoadingDetailId(pkg.id)
-    try {
-      const full = await window.api.getCertainEmoji(pkg.id)
-      const [exists] = await window.api
-        .checkDownloaded([{ kind: 'pkg', id: full.id, text: full.text }])
-        .catch(() => [downloadedSet.has(pkg.id)])
-      handlePkgDownloadedChange(full.id, Boolean(exists))
-      if (openingFromGrid) {
-        detailOpenPageRef.current = currentPage
+  const downloadedSetRef = useRef(downloadedSet)
+  downloadedSetRef.current = downloadedSet
+
+  const handleOpenPackageDetail = useCallback(
+    async (pkg: EmotePackage): Promise<void> => {
+      setLoadingDetailId(pkg.id)
+      try {
+        const full = await window.api.getCertainEmoji(pkg.id)
+        const [exists] = await window.api
+          .checkDownloaded([{ kind: 'pkg', id: full.id, text: full.text }])
+          .catch(() => [downloadedSetRef.current.has(pkg.id)])
+        handlePkgDownloadedChange(full.id, Boolean(exists))
+        setDetailPkg(full)
+      } catch (err) {
+        toast.error(errorMessage(err, `读取表情包 ${pkg.id} 详情失败`))
+      } finally {
+        setLoadingDetailId(null)
       }
-      setDetailPkg(full)
-    } catch (err) {
-      toast.error(errorMessage(err, `读取表情包 ${pkg.id} 详情失败`))
-    } finally {
-      setLoadingDetailId(null)
-    }
-  }
+    },
+    [handlePkgDownloadedChange]
+  )
 
   const handlePageChange = useCallback((nextPage: number) => {
     setPage(nextPage)
     pkgGridRef.current?.scrollTo({ top: 0 })
   }, [])
 
-  const toggleSelectId = (id: number, checked: boolean): void => {
-    if (checked && downloadedSet.has(id)) return
+  const toggleSelectId = useCallback((id: number, checked: boolean): void => {
+    if (checked && downloadedSetRef.current.has(id)) return
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (checked) next.add(id)
       else next.delete(id)
       return next
     })
-  }
+  }, [])
+
+  const handleCloseDetail = useCallback(() => {
+    setDetailPkg(null)
+  }, [])
 
   const selectablePageItems = useMemo(
     () => pageItems.filter((p) => !downloadedSet.has(p.id)),
@@ -708,8 +891,13 @@ export const EmojiPage = memo(function EmojiPage({
               </div>
             ) : (
               <div className="relative flex min-h-0 flex-1 overflow-hidden">
-                {/* 底层常驻全宽虚拟网格：仅渲染视口内卡片，进出详情零重排、滚动位置自然保留 */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {/* 底层常驻全宽虚拟网格：进入详情覆层后隔离绘制，退出时零重排瞬间恢复 */}
+                <div
+                  className={cn(
+                    'flex min-h-0 flex-1 flex-col overflow-hidden',
+                    showingSplitDetail && 'invisible pointer-events-none [contain:strict]'
+                  )}
+                >
                   <div className="min-h-0 flex-1 overflow-hidden">
                     {loadingAll && allPackages.length === 0 ? (
                       <div className="h-full overflow-y-auto p-4">
@@ -742,102 +930,18 @@ export const EmojiPage = memo(function EmojiPage({
                           listClassName="virtual-density-grid px-4"
                           itemClassName="min-w-0"
                           components={VIRTUAL_GRID_DOCK_COMPONENTS}
-                          itemContent={(_idx, pkg) => {
-                          const checked = selectedIds.has(pkg.id)
-                          const isDone = downloadedSet.has(pkg.id)
-                          const inQ = queue.contains(packageQueueKey(pkg.id))
-                          const isLoadingThis = loadingDetailId === pkg.id
-
-                          return (
-                            <div
-                              onClick={() => void handleOpenPackageDetail(pkg)}
-                              className={cn(
-                                'group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-card transition-[border-color,transform] duration-150 [contain:layout_paint] hover:border-primary/45 active:scale-[0.98]',
-                                checked
-                                  ? 'border-primary ring-2 ring-primary/25'
-                                  : 'border-border/75'
-                              )}
-                            >
-                              {/* 选择框：已下载项不可勾选加入队列 */}
-                              {!isDone && (
-                                <div
-                                  onClick={(e) => e.stopPropagation()}
-                                  className={cn(
-                                    'absolute top-2 left-2 z-10 flex transition-opacity duration-150',
-                                    checked || selectionMode
-                                      ? 'opacity-100'
-                                      : 'opacity-0 group-hover:opacity-100'
-                                  )}
-                                >
-                                  <Checkbox
-                                    checked={checked}
-                                    onCheckedChange={(v) => toggleSelectId(pkg.id, v)}
-                                    aria-label={`选择 ${pkg.text}`}
-                                    className="size-[18px] rounded-md border-white/80 bg-white/95 shadow-sm data-unchecked:border-white/80 data-unchecked:bg-white/95"
-                                  />
-                                </div>
-                              )}
-
-                              {/* 状态标签 */}
-                              <div className="pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1">
-                                {isDone && (
-                                  <span
-                                    title="已下载"
-                                    className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white"
-                                  >
-                                    <Check className="size-2.5 text-emerald-400" />
-                                    已下
-                                  </span>
-                                )}
-                                {inQ && (
-                                  <span
-                                    title="已在下载队列"
-                                    className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white"
-                                  >
-                                    <Clock className="size-2.5 text-sky-300" />
-                                    队列
-                                  </span>
-                                )}
-                              </div>
-
-                              {/* 封面舞台 */}
-                              <div className="sticker-stage relative flex aspect-square w-full items-center justify-center p-[var(--grid-stage-pad)]">
-                                {pkg.url ? (
-                                  <BiliImage
-                                    src={biliThumbUrl(pkg.url, 256)}
-                                    fallbackSrc={pkg.url}
-                                    alt={pkg.text}
-                                    iconSize="sm"
-                                    className="max-h-full max-w-full object-contain group-hover:scale-105"
-                                  />
-                                ) : (
-                                  <span className="text-[11px] text-muted-foreground">无封面</span>
-                                )}
-
-                                {pkg.hasGif && (
-                                  <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-primary/90 px-1.5 py-0.5 text-[9px] leading-none font-bold text-primary-foreground">
-                                    GIF
-                                  </span>
-                                )}
-
-                                {isLoadingThis && (
-                                  <div className="absolute inset-0 flex items-center justify-center bg-background/65">
-                                    <Loader2 className="size-5 animate-spin text-primary" />
-                                  </div>
-                                )}
-                              </div>
-
-                              <div className="flex items-center justify-between gap-1 border-t border-border/50 px-2.5 py-2">
-                                <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-                                  {pkg.text}
-                                </span>
-                                <span className="shrink-0 font-mono text-[10px] text-muted-foreground/80">
-                                  #{pkg.id}
-                                </span>
-                              </div>
-                            </div>
-                          )
-                        }}
+                          itemContent={(_idx, pkg) => (
+                            <EmojiPackageCard
+                              pkg={pkg}
+                              checked={selectedIds.has(pkg.id)}
+                              selectionMode={selectionMode}
+                              isDone={downloadedSet.has(pkg.id)}
+                              inQueue={queue.contains(packageQueueKey(pkg.id))}
+                              isLoading={loadingDetailId === pkg.id}
+                              onOpen={handleOpenPackageDetail}
+                              onToggleSelect={toggleSelectId}
+                            />
+                          )}
                         />
                       </div>
                     )}
@@ -863,95 +967,48 @@ export const EmojiPage = memo(function EmojiPage({
                   />
                 </div>
 
-                {/* 独立覆盖式分栏详情层：进出严格对称（原位浮起展开 / 原路收合回网格） */}
+                {/* 独立覆盖式分栏详情层：纯 GPU opacity 过渡，避免整屏 scale 重采样卡顿 */}
                 <AnimatePresence>
                   {showingSplitDetail && detailPkg && (
                     <motion.div
                       key="emoji-split-overlay"
-                      initial={{ opacity: 0, y: 10, scale: 0.985 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 10, scale: 0.985 }}
-                      transition={{ duration: 0.18, ease: EASE_OUT }}
-                      className="absolute inset-0 z-10 flex overflow-hidden bg-background will-change-[transform,opacity]"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.14, ease: EASE_OUT }}
+                      className="absolute inset-0 z-10 flex overflow-hidden bg-background"
                     >
-                      {/* 左侧宽屏快速切换栏：虚拟化仅挂载视口内项，避免进入详情首帧一次性挂载 48 个图片卡片 */}
-                      <LayoutGroup id="emoji-detail-sidebar">
-                        <div className="hidden w-[256px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
-                          <div className="min-h-0 flex-1 overflow-hidden">
-                            <Virtuoso
-                              key={`sidebar-page-${currentPage}`}
-                              data={pageItems}
-                              computeItemKey={(_idx, pkg) => pkg.id}
-                              increaseViewportBy={200}
-                              className={cn(
-                                'h-full',
-                                detailOpenPageRef.current !== currentPage && 'grid-enter'
-                              )}
-                              components={VIRTUAL_SIDEBAR_COMPONENTS}
-                              itemContent={(_idx, pkg) => {
-                                const isCurrent = detailPkg.id === pkg.id
-                                const isDone = downloadedSet.has(pkg.id)
-                                const inQ = queue.contains(packageQueueKey(pkg.id))
-                                return (
-                                  <div className="px-2.5 pb-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleOpenPackageDetail(pkg)}
-                                      className={cn(
-                                        'relative flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors',
-                                        isCurrent ? 'text-foreground' : 'hover:bg-muted/60'
-                                      )}
-                                    >
-                                      {isCurrent && (
-                                        <motion.span
-                                          layoutId="emoji-detail-sidebar-pill"
-                                          transition={{ type: 'spring', stiffness: 480, damping: 38 }}
-                                          className="pointer-events-none absolute inset-0 rounded-xl bg-primary/12 ring-1 ring-primary/25"
-                                        />
-                                      )}
-                                      <div className="sticker-stage relative z-10 flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 p-0.5">
-                                        {pkg.url ? (
-                                          <BiliImage
-                                            src={biliThumbUrl(pkg.url, 128)}
-                                            fallbackSrc={pkg.url}
-                                            alt={pkg.text}
-                                            iconSize="xs"
-                                            className="max-h-full max-w-full object-contain"
-                                          />
-                                        ) : (
-                                          <span className="text-[9px] text-muted-foreground">无</span>
-                                        )}
-                                      </div>
-                                      <div className="relative z-10 min-w-0 flex-1">
-                                        <div className="truncate text-xs font-medium text-foreground">
-                                          {pkg.text}
-                                        </div>
-                                        <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                                          <span className="font-mono">#{pkg.id}</span>
-                                          {pkg.hasGif && <span className="text-primary">GIF</span>}
-                                          {isDone && <span className="text-success">已下</span>}
-                                          {inQ && <span className="text-brand-blue">队列</span>}
-                                        </div>
-                                      </div>
-                                      {loadingDetailId === pkg.id && (
-                                        <Loader2 className="relative z-10 size-3.5 shrink-0 animate-spin text-primary" />
-                                      )}
-                                    </button>
-                                  </div>
-                                )
-                              }}
-                            />
-                          </div>
-
-                          <PaginationBar
-                            page={currentPage}
-                            totalPages={totalPages}
-                            totalItems={filteredPackages.length}
-                            onPageChange={handlePageChange}
-                            compact
+                      {/* 左侧宽屏快速切换栏：虚拟化 + 纯 CSS 选中态，避免虚拟列表内 layoutId 全局测量 */}
+                      <div className="hidden w-[256px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
+                        <div className="min-h-0 flex-1 overflow-hidden">
+                          <Virtuoso
+                            key={`sidebar-page-${currentPage}`}
+                            data={pageItems}
+                            computeItemKey={(_idx, pkg) => pkg.id}
+                            increaseViewportBy={200}
+                            className="h-full"
+                            components={VIRTUAL_SIDEBAR_COMPONENTS}
+                            itemContent={(_idx, pkg) => (
+                              <EmojiSidebarItem
+                                pkg={pkg}
+                                isCurrent={detailPkg.id === pkg.id}
+                                isDone={downloadedSet.has(pkg.id)}
+                                inQueue={queue.contains(packageQueueKey(pkg.id))}
+                                isLoading={loadingDetailId === pkg.id}
+                                onOpen={handleOpenPackageDetail}
+                              />
+                            )}
                           />
                         </div>
-                      </LayoutGroup>
+
+                        <PaginationBar
+                          page={currentPage}
+                          totalPages={totalPages}
+                          totalItems={filteredPackages.length}
+                          onPageChange={handlePageChange}
+                          compact
+                        />
+                      </div>
 
                       {/* 右侧详情工作区 */}
                       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
@@ -964,7 +1021,7 @@ export const EmojiPage = memo(function EmojiPage({
                           onDensityChange={setDensity}
                           initialDownloaded={downloadedSet.has(detailPkg.id)}
                           onDownloadedChange={handlePkgDownloadedChange}
-                          onBack={() => setDetailPkg(null)}
+                          onBack={handleCloseDetail}
                         />
                       </div>
                     </motion.div>

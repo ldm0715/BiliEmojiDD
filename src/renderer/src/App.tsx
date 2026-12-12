@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { motion } from 'motion/react'
 import { Toaster } from 'sonner'
 import type { AppInfo, AppPage, ConfigSnapshot } from '@shared/types'
 import { useDownloadQueue } from '@/hooks/useDownloadQueue'
 import { useTheme } from '@/hooks/useTheme'
 import Checkbox from '@/components/smoothui/checkbox'
 import Dialog from '@/components/smoothui/dialog'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/CommandPalette'
 import {
@@ -33,21 +31,18 @@ function KeepAlivePane({
   children: React.ReactNode
 }) {
   return (
-    <motion.div
+    <div
       inert={!active}
-      initial={false}
-      animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
-      transition={{ duration: 0.16, ease: EASE_OUT }}
       className={cn(
         'absolute inset-0 h-full',
         scrollable ? 'overflow-y-auto' : 'overflow-hidden',
         active
-          ? 'visible z-10'
-          : 'invisible pointer-events-none z-0 [contain:strict]'
+          ? 'visible z-10 opacity-100 transition-opacity duration-120 ease-out motion-reduce:transition-none'
+          : 'invisible pointer-events-none z-0 opacity-0 [contain:strict]'
       )}
     >
       {children}
-    </motion.div>
+    </div>
   )
 }
 

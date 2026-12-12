@@ -1,6 +1,22 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { ImageOff, Loader2 } from 'lucide-react'
+import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { ImageOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
+
+const MAX_LOADED_URL_CACHE = 4000
+const loadedImageUrls = new Set<string>()
+
+function markUrlLoaded(url: string): void {
+  if (!url || loadedImageUrls.has(url)) return
+  if (loadedImageUrls.size >= MAX_LOADED_URL_CACHE) {
+    let removed = 0
+    for (const key of loadedImageUrls) {
+      loadedImageUrls.delete(key)
+      removed += 1
+      if (removed >= 1000) break
+    }
+  }
+  loadedImageUrls.add(url)
+}
 
 export interface BiliImageProps {
   /** 主加载地址（缩略图或 bili-media:// 缓存地址） */
@@ -34,11 +50,11 @@ const ICON_SIZE_CLASS: Record<NonNullable<BiliImageProps['iconSize']>, string> =
 
 /**
  * 统一图片加载组件：
- * - 加载中隐藏原生 <img>，延迟 100ms 展示轻量加载图标（本地缓存秒出时不频闪）
- * - 主地址失败时静默切换 fallbackSrc 重试，期间保持加载态不露裂图
- * - 仅在最终确实失败时卸载原生 <img> 并展示自定义裂图图标，彻底杜绝默认浏览器裂图与 alt 闪烁
+ * - 已加载过的 URL 命中前端内存集合时直接以 loaded 态首帧渲染，避免虚拟列表滚回时闪烁与二次渲染
+ * - 主地址失败时静默切换 fallbackSrc 重试，期间保持占位态不露裂图
+ * - 仅在最终确实失败时卸载原生 <img> 并展示自定义裂图图标
  */
-export function BiliImage({
+export const BiliImage = memo(function BiliImage({
   src,
   fallbackSrc,
   alt,
@@ -54,41 +70,33 @@ export function BiliImage({
   const primary = src.trim()
   const fallback = fallbackSrc?.trim() || ''
 
+  const [prevPrimary, setPrevPrimary] = useState(primary)
   const [activeSrc, setActiveSrc] = useState(primary)
   const [triedFallback, setTriedFallback] = useState(false)
-  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
-    primary ? 'loading' : 'error'
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(() =>
+    !primary ? 'error' : loadedImageUrls.has(primary) ? 'loaded' : 'loading'
   )
   const imgRef = useRef<HTMLImageElement | null>(null)
   const onLoadRef = useRef(onLoad)
   onLoadRef.current = onLoad
 
-  // src 变更时重置状态链；同步检查内存缓存命中以做到零闪烁
-  useLayoutEffect(() => {
+  if (primary !== prevPrimary) {
+    setPrevPrimary(primary)
     setActiveSrc(primary)
     setTriedFallback(false)
-    if (!primary) {
-      setStatus('error')
-      return
-    }
-    const img = imgRef.current
-    if (img && img.getAttribute('src') === primary && img.complete && img.naturalWidth > 0) {
-      setStatus('loaded')
-      onLoadRef.current?.(img)
-    } else {
-      setStatus('loading')
-    }
-  }, [primary])
+    setStatus(!primary ? 'error' : loadedImageUrls.has(primary) ? 'loaded' : 'loading')
+  }
 
-  // activeSrc 切到 fallback 后同步检查一次缓存命中
+  // 未命中内存集合时再检查一次浏览器原生 complete 状态，避免已缓存图片闪过占位态
   useLayoutEffect(() => {
-    if (!activeSrc) return
+    if (!activeSrc || status === 'loaded') return
     const img = imgRef.current
     if (img && img.getAttribute('src') === activeSrc && img.complete && img.naturalWidth > 0) {
+      markUrlLoaded(activeSrc)
       setStatus('loaded')
       onLoadRef.current?.(img)
     }
-  }, [activeSrc])
+  }, [activeSrc, status])
 
   const handleLoad = (e: React.SyntheticEvent<HTMLImageElement>): void => {
     const img = e.currentTarget
@@ -96,15 +104,19 @@ export function BiliImage({
       handleError()
       return
     }
-    setStatus('loaded')
+    markUrlLoaded(activeSrc)
+    if (status !== 'loaded') {
+      setStatus('loaded')
+    }
     onLoadRef.current?.(img)
   }
 
   const handleError = (): void => {
+    loadedImageUrls.delete(activeSrc)
     if (!triedFallback && fallback && fallback !== activeSrc) {
       setTriedFallback(true)
       setActiveSrc(fallback)
-      setStatus('loading')
+      setStatus(loadedImageUrls.has(fallback) ? 'loaded' : 'loading')
       return
     }
     setStatus('error')
@@ -132,7 +144,7 @@ export function BiliImage({
           onError={handleError}
           style={style}
           className={cn(
-            'transition-[opacity,transform] duration-150 ease-out',
+            'transition-opacity duration-120 ease-out',
             className,
             status === 'loaded' ? 'opacity-100' : 'opacity-0'
           )}
@@ -143,13 +155,12 @@ export function BiliImage({
       {status === 'loading' && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 animate-[bili-fade-in_150ms_ease-out_100ms_forwards]"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 animate-[bili-fade-in_150ms_ease-out_140ms_forwards]"
         >
-          <Loader2
+          <span
             className={cn(
-              iconCls,
-              'animate-spin',
-              dark ? 'text-white/45' : 'text-muted-foreground/50'
+              'size-5 rounded-full',
+              dark ? 'bg-white/12' : 'bg-muted-foreground/15'
             )}
           />
         </span>
@@ -169,4 +180,4 @@ export function BiliImage({
       )}
     </span>
   )
-}
+})

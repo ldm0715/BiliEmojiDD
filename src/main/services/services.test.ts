@@ -14,7 +14,7 @@ import {
   resolveEffectiveMinSize,
   resolveWindowState
 } from './windowState'
-import { ValidationError } from './bili'
+import { ValidationError, downloadedExistsAsync } from './bili'
 
 const tempDirs: string[] = []
 
@@ -299,13 +299,32 @@ describe('AppCacheManager dress video deadline', () => {
     expect(cache.getDressCollection('act2', 'lot2')).toBeNull()
   })
 
-  it('supports async putAsync/getAsync on DiskCache without blocking', async () => {
+  it('supports async putAsync/getAsync/statsAsync and indexed LRU eviction on DiskCache', async () => {
     const dir = makeTempDir()
-    const dc = new DiskCache({ dir, maxBytes: () => 1024 * 1024 })
-    const payload = Buffer.from('hello-cached-webp')
-    await dc.putAsync('https://i0.hdslb.com/bfs/emote/demo.png@256w.webp', payload)
-    const got = await dc.getAsync('https://i0.hdslb.com/bfs/emote/demo.png@256w.webp')
-    expect(got?.toString('utf8')).toBe('hello-cached-webp')
+    const dc = new DiskCache({ dir, maxBytes: () => 25, evictDebounceMs: 0 })
+    await dc.putAsync('k1', Buffer.alloc(10, 1))
+    await dc.putAsync('k2', Buffer.alloc(10, 2))
+    expect(await dc.statsAsync()).toEqual({ bytes: 20, count: 2 })
+
+    await dc.putAsync('k3', Buffer.alloc(10, 3))
+    // 等待异步淘汰微任务落定
+    await new Promise((r) => setTimeout(r, 20))
+    const stats = await dc.statsAsync()
+    expect(stats.bytes).toBeLessThanOrEqual(25)
+    expect(stats.count).toBeLessThanOrEqual(2)
+  })
+
+  it('checks directory existence asynchronously without reading full directory', async () => {
+    const dir = makeTempDir()
+    const emptyDir = join(dir, 'empty')
+    const filledDir = join(dir, 'filled')
+    mkdirSync(emptyDir, { recursive: true })
+    mkdirSync(filledDir, { recursive: true })
+    writeFileSync(join(filledDir, 'a.png'), Buffer.from('x'))
+
+    expect(await downloadedExistsAsync(join(dir, 'missing'))).toBe(false)
+    expect(await downloadedExistsAsync(emptyDir)).toBe(false)
+    expect(await downloadedExistsAsync(filledDir)).toBe(true)
   })
 
   it('includes legacy cache/images in stats and removes it on clearAll', () => {

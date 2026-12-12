@@ -16,6 +16,7 @@ import {
   BiliError,
   collectionDownloadDir,
   downloadedExists,
+  downloadedExistsAsync,
   downloadMixedBatch,
   fetchAccount,
   fetchAllPackages,
@@ -35,6 +36,7 @@ import type { AppCacheManager } from './services/appCache'
 import { copyImageUrlToClipboard } from './services/clipboard'
 import type { ConfigStore } from './services/config'
 import type { CookieStatusManager } from './services/cookieStatus'
+import { clearHotMediaMemoryCache } from './services/mediaCacheProtocol'
 import {
   resolveRuntimeProxy,
   resolveRuntimeProxyRedacted,
@@ -117,6 +119,32 @@ function resolveDownloadedItemDir(base: string, item: DownloadedCheckItem): stri
   if (item.kind === 'live' && item.roomId) {
     const dir = liveDownloadDir(base, { roomId: item.roomId, roomName: item.roomName ?? '' })
     return downloadedExists(dir) ? dir : null
+  }
+  return null
+}
+
+async function resolveDownloadedItemDirAsync(
+  base: string,
+  item: DownloadedCheckItem
+): Promise<string | null> {
+  if (item.kind === 'pkg' && item.id !== undefined && item.text !== undefined) {
+    const dir = packageDownloadDir(base, { id: item.id, text: item.text })
+    return (await downloadedExistsAsync(dir)) ? dir : null
+  }
+  if (item.kind === 'coll') {
+    if (item.name) {
+      const mainDir = collectionDownloadDir(base, item.name)
+      if (await downloadedExistsAsync(mainDir)) return mainDir
+    }
+    if (item.altName) {
+      const altDir = collectionDownloadDir(base, item.altName)
+      if (await downloadedExistsAsync(altDir)) return altDir
+    }
+    return null
+  }
+  if (item.kind === 'live' && item.roomId) {
+    const dir = liveDownloadDir(base, { roomId: item.roomId, roomName: item.roomName ?? '' })
+    return (await downloadedExistsAsync(dir)) ? dir : null
   }
   return null
 }
@@ -315,7 +343,7 @@ export function registerAppIpc(
       throw new AuthRequiredError('未提供 Cookie，无法拉取全部表情包')
     }
     if (!forceRefresh) {
-      const cached = cache.getAllPackages(cookieSnapshot)
+      const cached = await cache.getAllPackagesAsync(cookieSnapshot)
       if (cached) {
         return { packages: cached, fromCache: true }
       }
@@ -323,7 +351,7 @@ export function registerAppIpc(
     const proxy = (await resolveRuntimeProxy(config)) || undefined
     try {
       const packages = await fetchAllPackages({ cookie: cookieSnapshot, proxy })
-      cache.putAllPackages(cookieSnapshot, packages)
+      void cache.putAllPackagesAsync(cookieSnapshot, packages)
       return { packages, fromCache: false }
     } catch (err) {
       if (err instanceof AuthRequiredError) {
@@ -335,7 +363,7 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.EMOJI_CERTAIN, async (packageId: number, forceRefresh = false) => {
     if (!forceRefresh) {
-      const cached = cache.getEmojiPackage(packageId)
+      const cached = await cache.getEmojiPackageAsync(packageId)
       if (cached) return cached
     }
     const proxy = (await resolveRuntimeProxy(config)) || undefined
@@ -343,7 +371,7 @@ export function registerAppIpc(
       cookie: config.get().cookie || undefined,
       proxy
     })
-    cache.putEmojiPackage(packageId, pkg)
+    void cache.putEmojiPackageAsync(packageId, pkg)
     return pkg
   })
 
@@ -365,7 +393,7 @@ export function registerAppIpc(
     async (keyword: string, limit: number = 50, forceRefresh: boolean = false) => {
       const normalizedKeyword = (keyword ?? '').trim()
       if (!forceRefresh) {
-        const cached = cache.getDressSearch(limit, normalizedKeyword)
+        const cached = await cache.getDressSearchAsync(limit, normalizedKeyword)
         if (cached) return cached
       }
       const proxy = (await resolveRuntimeProxy(config)) || undefined
@@ -373,7 +401,7 @@ export function registerAppIpc(
         cookie: config.get().cookie || undefined,
         proxy
       })
-      cache.putDressSearch(limit, normalizedKeyword, list)
+      void cache.putDressSearchAsync(limit, normalizedKeyword, list)
       return list
     }
   )
@@ -382,7 +410,7 @@ export function registerAppIpc(
     IPC_CHANNELS.DRESS_DETAIL,
     async (actId: string, lotteryId: string, forceRefresh: boolean = false) => {
       if (!forceRefresh) {
-        const cached = cache.getDressCollection(actId, lotteryId)
+        const cached = await cache.getDressCollectionAsync(actId, lotteryId)
         if (cached) return cached
       }
       const proxy = (await resolveRuntimeProxy(config)) || undefined
@@ -390,7 +418,7 @@ export function registerAppIpc(
         cookie: config.get().cookie || undefined,
         proxy
       })
-      cache.putDressCollection(actId, lotteryId, coll)
+      void cache.putDressCollectionAsync(actId, lotteryId, coll)
       return coll
     }
   )
@@ -429,9 +457,9 @@ export function registerAppIpc(
 
   handleSafe(
     IPC_CHANNELS.DOWNLOAD_CHECK_EXISTS,
-    (items: DownloadedCheckItem[], destDir?: string): boolean[] => {
+    async (items: DownloadedCheckItem[], destDir?: string): Promise<boolean[]> => {
       const base = destDir?.trim() || config.get().downloadDir
-      return items.map((item) => resolveDownloadedItemDir(base, item) !== null)
+      return Promise.all(items.map(async (item) => (await resolveDownloadedItemDirAsync(base, item)) !== null))
     }
   )
 
@@ -452,9 +480,10 @@ export function registerAppIpc(
 
   // ---- 缓存、搜索历史与剪贴板 ----
 
-  handleSafe(IPC_CHANNELS.CACHE_STATS, () => cache.stats())
+  handleSafe(IPC_CHANNELS.CACHE_STATS, () => cache.statsAsync())
 
   handleSafe(IPC_CHANNELS.CACHE_CLEAR, async () => {
+    clearHotMediaMemoryCache()
     const stats = cache.clearAll()
     await session.defaultSession.clearCache().catch(() => undefined)
     return stats

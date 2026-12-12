@@ -91,18 +91,38 @@ export class AppCacheManager {
     return this.apiStore.getJson<EmotePackage[]>(`emoji:all:${fp}`, TTL_ALL_PACKAGES_MS)
   }
 
+  async getAllPackagesAsync(cookie: string): Promise<EmotePackage[] | null> {
+    const fp = cookieFingerprint(cookie)
+    if (!fp) return null
+    return this.apiStore.getJsonAsync<EmotePackage[]>(`emoji:all:${fp}`, TTL_ALL_PACKAGES_MS)
+  }
+
   putAllPackages(cookie: string, packages: EmotePackage[]): void {
     const fp = cookieFingerprint(cookie)
     if (!fp) return
     this.apiStore.putJson(`emoji:all:${fp}`, packages)
   }
 
+  async putAllPackagesAsync(cookie: string, packages: EmotePackage[]): Promise<void> {
+    const fp = cookieFingerprint(cookie)
+    if (!fp) return
+    await this.apiStore.putJsonAsync(`emoji:all:${fp}`, packages)
+  }
+
   getEmojiPackage(packageId: number): EmotePackage | null {
     return this.apiStore.getJson<EmotePackage>(`emoji:pkg:${packageId}`, TTL_EMOJI_PACKAGE_MS)
   }
 
+  async getEmojiPackageAsync(packageId: number): Promise<EmotePackage | null> {
+    return this.apiStore.getJsonAsync<EmotePackage>(`emoji:pkg:${packageId}`, TTL_EMOJI_PACKAGE_MS)
+  }
+
   putEmojiPackage(packageId: number, pkg: EmotePackage): void {
     this.apiStore.putJson(`emoji:pkg:${packageId}`, pkg)
+  }
+
+  async putEmojiPackageAsync(packageId: number, pkg: EmotePackage): Promise<void> {
+    await this.apiStore.putJsonAsync(`emoji:pkg:${packageId}`, pkg)
   }
 
   getDressSearch(limit: number, keyword: string): DressCollectionSummary[] | null {
@@ -112,8 +132,26 @@ export class AppCacheManager {
     )
   }
 
+  async getDressSearchAsync(
+    limit: number,
+    keyword: string
+  ): Promise<DressCollectionSummary[] | null> {
+    return this.apiStore.getJsonAsync<DressCollectionSummary[]>(
+      `dress:search:${limit}:${keyword}`,
+      TTL_DRESS_SEARCH_MS
+    )
+  }
+
   putDressSearch(limit: number, keyword: string, list: DressCollectionSummary[]): void {
     this.apiStore.putJson(`dress:search:${limit}:${keyword}`, list)
+  }
+
+  async putDressSearchAsync(
+    limit: number,
+    keyword: string,
+    list: DressCollectionSummary[]
+  ): Promise<void> {
+    await this.apiStore.putJsonAsync(`dress:search:${limit}:${keyword}`, list)
   }
 
   getDressCollection(actId: string, lotteryId: string): DressCollection | null {
@@ -127,8 +165,27 @@ export class AppCacheManager {
     return cached
   }
 
+  async getDressCollectionAsync(actId: string, lotteryId: string): Promise<DressCollection | null> {
+    const cached = await this.apiStore.getJsonAsync<DressCollection>(
+      `dress:coll:${actId}:${lotteryId}`,
+      TTL_DRESS_COLLECTION_MS
+    )
+    if (!cached || hasExpiredDressVideoUrl(cached)) {
+      return null
+    }
+    return cached
+  }
+
   putDressCollection(actId: string, lotteryId: string, coll: DressCollection): void {
     this.apiStore.putJson(`dress:coll:${actId}:${lotteryId}`, coll)
+  }
+
+  async putDressCollectionAsync(
+    actId: string,
+    lotteryId: string,
+    coll: DressCollection
+  ): Promise<void> {
+    await this.apiStore.putJsonAsync(`dress:coll:${actId}:${lotteryId}`, coll)
   }
 
   private legacyImagesStats(): { bytes: number; count: number } {
@@ -163,6 +220,22 @@ export class AppCacheManager {
   stats(): CacheStats {
     const api = this.apiStore.stats()
     const media = this.mediaStore.stats()
+    const legacy = this.legacyImagesStats()
+    const mediaBytes = media.bytes + legacy.bytes
+    return {
+      apiBytes: api.bytes,
+      mediaBytes,
+      totalBytes: api.bytes + mediaBytes,
+      fileCount: api.count + media.count + legacy.count,
+      limitMb: this.config.get().cacheLimitMb
+    }
+  }
+
+  async statsAsync(): Promise<CacheStats> {
+    const [api, media] = await Promise.all([
+      this.apiStore.statsAsync(),
+      this.mediaStore.statsAsync()
+    ])
     const legacy = this.legacyImagesStats()
     const mediaBytes = media.bytes + legacy.bytes
     return {

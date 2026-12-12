@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'fs'
-import { mkdir } from 'fs/promises'
+import { mkdir, opendir } from 'fs/promises'
 import { dirname, join, resolve } from 'path'
 import type { Dispatcher } from 'undici'
 import type {
@@ -50,6 +50,23 @@ export function downloadedExists(folderPath: string): boolean {
   if (!existsSync(folderPath)) return false
   try {
     return readdirSync(folderPath).length > 0
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 异步判断目标下载目录是否已存在且非空：仅探测首条目录项后立即关闭句柄，避免阻塞主进程事件循环。
+ */
+export async function downloadedExistsAsync(folderPath: string): Promise<boolean> {
+  try {
+    const dir = await opendir(folderPath)
+    try {
+      const first = await dir.read()
+      return first !== null
+    } finally {
+      await dir.close()
+    }
   } catch {
     return false
   }
