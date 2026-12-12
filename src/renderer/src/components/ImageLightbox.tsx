@@ -65,6 +65,7 @@ export function ImageLightbox({
   const [dragging, setDragging] = useState(false)
   const [showStaticFrame, setShowStaticFrame] = useState(false)
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null)
+  const [stageEl, setStageEl] = useState<HTMLDivElement | null>(null)
 
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
   const filmstripRef = useRef<HTMLDivElement | null>(null)
@@ -171,10 +172,17 @@ export function ImageLightbox({
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [isOpen, index, items.length, onIndexChange, adjustZoom, resetView, allowCopy, handleCopy])
 
-  const handleStageWheel = (e: React.WheelEvent): void => {
-    e.preventDefault()
-    adjustZoom(e.deltaY < 0 ? 0.2 : -0.2)
-  }
+  // 主舞台滚轮缩放：React 的 onWheel 默认以 passive 注册，需原生非 passive 监听才能 preventDefault
+  useEffect(() => {
+    if (!isOpen || !stageEl) return
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault()
+      if (e.deltaY === 0) return
+      adjustZoom(e.deltaY < 0 ? 0.2 : -0.2)
+    }
+    stageEl.addEventListener('wheel', onWheel, { passive: false })
+    return () => stageEl.removeEventListener('wheel', onWheel)
+  }, [isOpen, stageEl, adjustZoom])
 
   const handlePointerDown = (e: React.PointerEvent): void => {
     if (zoom <= 1) return
@@ -403,12 +411,12 @@ export function ImageLightbox({
 
             {/* 图像画布容器 */}
             <motion.div
+              ref={setStageEl}
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.94 }}
               transition={spring.slow}
               onClick={(e) => e.stopPropagation()}
-              onWheel={handleStageWheel}
               onDoubleClick={() => (zoom === 1 ? setZoom(2) : resetView())}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}
