@@ -35,9 +35,9 @@ function KeepAlivePane({
       animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
       transition={{ duration: 0.16, ease: EASE_OUT }}
       className={cn(
-        'h-full',
+        'absolute inset-0 h-full',
         scrollable ? 'overflow-y-auto' : 'overflow-hidden',
-        active ? 'block' : 'hidden [content-visibility:hidden]'
+        active ? 'visible z-10' : 'invisible pointer-events-none z-0'
       )}
     >
       {children}
@@ -90,6 +90,10 @@ export function App() {
   const consumeIntent = useCallback((id: number) => {
     setIntent((prev) => (prev && prev.id === id ? null : prev))
   }, [])
+
+  const handleGoSetting = useCallback(() => {
+    navigate('setting')
+  }, [navigate])
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -215,7 +219,7 @@ export function App() {
           onOpenCommand={() => setCommandOpen(true)}
         />
 
-        <main className="min-h-0 flex-1 overflow-hidden">
+        <main className="relative min-h-0 flex-1 overflow-hidden">
           {visitedPages.has('home') && (
             <KeepAlivePane active={page === 'home'} scrollable>
               <HomePage
@@ -233,7 +237,7 @@ export function App() {
                 active={page === 'emoji'}
                 snapshot={configSnapshot}
                 queue={queue}
-                onGoSetting={() => navigate('setting')}
+                onGoSetting={handleGoSetting}
                 intent={intent}
                 onIntentConsumed={consumeIntent}
               />

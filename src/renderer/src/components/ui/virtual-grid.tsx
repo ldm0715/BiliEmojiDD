@@ -40,6 +40,7 @@ export const VIRTUAL_GRID_DOCK_COMPONENTS: GridComponents = {
 export interface GridDensityPreset {
   minWidth: string
   gap: string
+  stagePadding?: string
 }
 
 export type GridDensityPresets = Record<GridDensity, GridDensityPreset>
@@ -52,7 +53,8 @@ export type GridDensityPresets = Record<GridDensity, GridDensityPreset>
  */
 export function useGridDensityTransition(
   density: GridDensity,
-  presets: GridDensityPresets
+  presets: GridDensityPresets,
+  enabled = true
 ): {
   ref: RefObject<HTMLDivElement | null>
   style: CSSProperties
@@ -66,13 +68,14 @@ export function useGridDensityTransition(
     () =>
       ({
         '--grid-min': preset.minWidth,
-        '--grid-gap': preset.gap
+        '--grid-gap': preset.gap,
+        ...(preset.stagePadding ? { '--grid-stage-pad': preset.stagePadding } : null)
       }) as CSSProperties,
-    [preset.minWidth, preset.gap]
+    [preset.minWidth, preset.gap, preset.stagePadding]
   )
 
   if (prevDensityRef.current !== density) {
-    const el = containerRef.current
+    const el = enabled ? containerRef.current : null
     if (el) {
       const containerRect = el.getBoundingClientRect()
       if (containerRect.width > 0 && containerRect.height > 0) {
@@ -103,6 +106,7 @@ export function useGridDensityTransition(
     const oldRects = oldRectsRef.current
     oldRectsRef.current = null
 
+    if (!enabled) return
     const el = containerRef.current
     if (!el || !oldRects || oldRects.size === 0) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
@@ -184,7 +188,7 @@ export function useGridDensityTransition(
         anim.cancel()
       }
     }
-  }, [density])
+  }, [density, enabled])
 
   return { ref: containerRef, style }
 }

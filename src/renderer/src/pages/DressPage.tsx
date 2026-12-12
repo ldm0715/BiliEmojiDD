@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
@@ -74,7 +74,7 @@ const CARD_GRID_PRESETS: GridDensityPresets = {
   large: { minWidth: '216px', gap: '1rem' }
 }
 
-export function DressPage({
+export const DressPage = memo(function DressPage({
   active,
   snapshot,
   queue,
@@ -103,8 +103,12 @@ export function DressPage({
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const searchGridRef = useRef<VirtuosoGridHandle | null>(null)
   const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
-  const searchGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS)
-  const detailGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS)
+  const searchGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS, active && !detail)
+  const detailGridTransition = useGridDensityTransition(
+    density,
+    CARD_GRID_PRESETS,
+    active && Boolean(detail) && detailTab === 'image'
+  )
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
   const detailOpenKeyRef = useRef<string | null>(null)
   const videoRefreshAtRef = useRef<Map<string, number>>(new Map())
@@ -150,7 +154,19 @@ export function DressPage({
         visibleResults.forEach((item, idx) => {
           if (flags[idx]) next.add(item.key)
         })
-        setDownloadedKeys(next)
+        setDownloadedKeys((prev) => {
+          if (prev.size === next.size) {
+            let same = true
+            for (const key of next) {
+              if (!prev.has(key)) {
+                same = false
+                break
+              }
+            }
+            if (same) return prev
+          }
+          return next
+        })
         if (next.size > 0) {
           setSelectedKeys((prev) => {
             let changed = false
@@ -425,6 +441,35 @@ export function DressPage({
     }
     toast.error('视频流加载失败，可能受网络或代理影响')
   }, [detail, currentVideo, videoSourceIdx])
+
+  const renderDetailCard = useCallback(
+    (idx: number, item: { key: string; name: string; url: string }) => (
+      <button
+        type="button"
+        onClick={() => setLightboxIdx(idx)}
+        className="group flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint] hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
+      >
+        <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+          <BiliImage
+            src={biliThumbUrl(item.url, 400)}
+            fallbackSrc={item.url}
+            alt={item.name}
+            iconSize="md"
+            className="size-full object-cover duration-300 group-hover:scale-[1.03]"
+          />
+          <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/25 group-hover:opacity-100">
+            <span className="flex size-8 items-center justify-center rounded-full bg-black/70 text-white shadow-sm">
+              <Eye className="size-4" />
+            </span>
+          </span>
+        </div>
+        <div className="truncate border-t border-border/50 px-2.5 py-2 text-[11px] font-medium text-foreground">
+          {item.name}
+        </div>
+      </button>
+    ),
+    []
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -920,31 +965,7 @@ export function DressPage({
                           listClassName="virtual-density-grid px-4"
                           itemClassName="min-w-0"
                           components={VIRTUAL_GRID_COMPONENTS}
-                          itemContent={(idx, item) => (
-                          <button
-                            type="button"
-                            onClick={() => setLightboxIdx(idx)}
-                            className="group flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint] hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
-                          >
-                            <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
-                              <BiliImage
-                                src={biliThumbUrl(item.url, 400)}
-                                fallbackSrc={item.url}
-                                alt={item.name}
-                                iconSize="md"
-                                className="size-full object-cover duration-300 group-hover:scale-[1.03]"
-                              />
-                              <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/25 group-hover:opacity-100">
-                                <span className="flex size-8 items-center justify-center rounded-full bg-black/70 text-white shadow-sm">
-                                  <Eye className="size-4" />
-                                </span>
-                              </span>
-                            </div>
-                            <div className="truncate border-t border-border/50 px-2.5 py-2 text-[11px] font-medium text-foreground">
-                              {item.name}
-                            </div>
-                          </button>
-                        )}
+                          itemContent={renderDetailCard}
                         />
                       </div>
                     )}
@@ -1084,4 +1105,4 @@ export function DressPage({
       )}
     </div>
   )
-}
+})

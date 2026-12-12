@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { DressCollectionSummary, EmotePackage, LiveEmotePack } from '@shared/types'
 
 export type QueueItem =
@@ -191,17 +191,32 @@ export function useDownloadQueue(): DownloadQueueActions {
     setItems([])
   }, [])
 
-  return {
-    items,
-    contains,
-    addPackage,
-    addPackages,
-    addCollection,
-    addCollections,
-    addLivePack,
-    updateItemMeta,
-    updatePackageGif,
-    removeByKeys,
-    clear
-  }
+  return useMemo(
+    () => ({
+      items,
+      contains,
+      addPackage,
+      addPackages,
+      addCollection,
+      addCollections,
+      addLivePack,
+      updateItemMeta,
+      updatePackageGif,
+      removeByKeys,
+      clear
+    }),
+    [
+      items,
+      contains,
+      addPackage,
+      addPackages,
+      addCollection,
+      addCollections,
+      addLivePack,
+      updateItemMeta,
+      updatePackageGif,
+      removeByKeys,
+      clear
+    ]
+  )
 }

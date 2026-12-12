@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
@@ -79,9 +79,9 @@ const PACKAGE_GRID_CLASS: Record<GridDensity, string> = {
 }
 
 const PACKAGE_GRID_PRESETS: GridDensityPresets = {
-  compact: { minWidth: '122px', gap: '0.625rem' },
-  normal: { minWidth: '152px', gap: '0.75rem' },
-  large: { minWidth: '188px', gap: '0.875rem' }
+  compact: { minWidth: '122px', gap: '0.625rem', stagePadding: '0.75rem' },
+  normal: { minWidth: '152px', gap: '0.75rem', stagePadding: '1rem' },
+  large: { minWidth: '188px', gap: '0.875rem', stagePadding: '1rem' }
 }
 
 function SkeletonGrid({ density }: { density: GridDensity }) {
@@ -105,7 +105,7 @@ function SkeletonGrid({ density }: { density: GridDensity }) {
   )
 }
 
-export function EmojiPage({
+export const EmojiPage = memo(function EmojiPage({
   active,
   snapshot,
   queue,
@@ -129,7 +129,11 @@ export function EmojiPage({
   const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null)
   const loadedCookieRef = useRef<string>('')
   const pkgGridRef = useRef<VirtuosoGridHandle | null>(null)
-  const pkgGridTransition = useGridDensityTransition(density, PACKAGE_GRID_PRESETS)
+  const pkgGridTransition = useGridDensityTransition(
+    density,
+    PACKAGE_GRID_PRESETS,
+    active && tab === 'all' && !detailPkg
+  )
   const detailOpenPageRef = useRef<number | null>(null)
 
   // ---- Tab 2: 按 ID 查询 ----
@@ -297,16 +301,24 @@ export function EmojiPage({
       .then((flags) => {
         if (cancelled) return
         const doneInPage = new Set<number>()
+        pageItems.forEach((p, idx) => {
+          if (flags[idx]) doneInPage.add(p.id)
+        })
         setDownloadedSet((prev) => {
-          const next = new Set(prev)
-          pageItems.forEach((p, idx) => {
-            if (flags[idx]) {
-              next.add(p.id)
-              doneInPage.add(p.id)
-            } else {
-              next.delete(p.id)
+          let changed = false
+          for (const p of pageItems) {
+            const shouldHave = doneInPage.has(p.id)
+            if (prev.has(p.id) !== shouldHave) {
+              changed = true
+              break
             }
-          })
+          }
+          if (!changed) return prev
+          const next = new Set(prev)
+          for (const p of pageItems) {
+            if (doneInPage.has(p.id)) next.add(p.id)
+            else next.delete(p.id)
+          }
           return next
         })
         if (doneInPage.size > 0) {
@@ -788,12 +800,7 @@ export function EmojiPage({
                               </div>
 
                               {/* 封面舞台 */}
-                              <div
-                                className={cn(
-                                  'sticker-stage relative flex aspect-square w-full items-center justify-center',
-                                  density === 'compact' ? 'p-3' : 'p-4'
-                                )}
-                              >
+                              <div className="sticker-stage relative flex aspect-square w-full items-center justify-center p-[var(--grid-stage-pad)]">
                                 {pkg.url ? (
                                   <BiliImage
                                     src={biliThumbUrl(pkg.url, 256)}
@@ -1245,6 +1252,7 @@ export function EmojiPage({
                       items={visibleLiveTiles}
                       density={density}
                       resetScrollKey={livePack.roomId}
+                      active={active && tab === 'live'}
                       emptyText={
                         liveFilter
                           ? `没有匹配「${liveFilter}」的表情`
@@ -1277,4 +1285,4 @@ export function EmojiPage({
       </div>
     </div>
   )
-}
+})

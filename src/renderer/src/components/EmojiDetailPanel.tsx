@@ -383,6 +383,7 @@ export function EmojiDetailPanel({
               items={visibleTiles}
               density={density}
               resetScrollKey={pkg.id}
+              active={active}
               emptyText={
                 emoteFilter
                   ? `没有匹配「${emoteFilter}」的表情`
