@@ -11,6 +11,7 @@ files:
   - '!**/*.map'
 win:
   icon: static/logo.ico
+  artifactName: BiliEmojiDD-${version}-win64.${ext}
   target:
     - target: nsis
       arch:
@@ -27,5 +28,3 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: BiliEmojiDD
-zip:
-  artifactName: BiliEmojiDD-${version}-win64.zip
