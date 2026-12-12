@@ -72,21 +72,14 @@ jobs:
       - name: Build NSIS installer and portable zip
         run: pnpm run dist:win
 
-      - name: Generate SHA256SUMS.txt
+      - name: Verify build outputs
         shell: pwsh
         run: |
-          $files = @(
-            Get-ChildItem -Path release -Filter 'BiliEmojiDD-Setup-*.exe'
-            Get-ChildItem -Path release -Filter 'BiliEmojiDD-*-win64.zip'
-          )
-          if ($files.Count -lt 2) {
+          $exe = Get-ChildItem -Path release -Filter 'BiliEmojiDD-Setup-*.exe'
+          $zip = Get-ChildItem -Path release -Filter 'BiliEmojiDD-*-win64.zip'
+          if (-not $exe -or -not $zip) {
             throw "缺少预期的构建产物（需要 NSIS .exe 安装包与便携 .zip）。"
           }
-          $lines = foreach ($f in $files) {
-            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLower()
-            "$hash  $($f.Name)"
-          }
-          $lines | Out-File -FilePath release/SHA256SUMS.txt -Encoding utf8
 
       - name: Upload build artifacts (manual run)
         if: github.ref_type != 'tag'
@@ -96,7 +89,6 @@ jobs:
           path: |
             release/BiliEmojiDD-Setup-*.exe
             release/BiliEmojiDD-*-win64.zip
-            release/SHA256SUMS.txt
             release/release_notes.md
 
       - name: Publish GitHub Release
@@ -109,4 +101,3 @@ jobs:
           files: |
             release/BiliEmojiDD-Setup-*.exe
             release/BiliEmojiDD-*-win64.zip
-            release/SHA256SUMS.txt
