@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, utimesSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -230,5 +230,70 @@ describe('WindowStateStore', () => {
     const tiny = resolveWindowState({ width: 200, height: 100, x: 50, y: 50 }, [primary])
     expect(tiny.width).toBe(860)
     expect(tiny.height).toBe(600)
+  })
+})
+
+describe('AppCacheManager dress video deadline', () => {
+  it('invalidates cached dress collection when signed video deadline has expired', () => {
+    const dir = makeTempDir()
+    const config = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
+    const cache = new AppCacheManager(config)
+    const nowSec = Math.floor(Date.now() / 1000)
+
+    const validColl = {
+      id: 1,
+      name: '有效视频集',
+      itemList: [
+        {
+          cardId: 10,
+          cardName: '卡1',
+          cardImgDownload: 'https://i0.hdslb.com/bfs/garb/a.png',
+          videoList: [`https://upos.bilivideo.com/v.mp4?deadline=${nowSec + 3600}`]
+        }
+      ]
+    }
+    cache.putDressCollection('act1', 'lot1', validColl)
+    expect(cache.getDressCollection('act1', 'lot1')?.name).toBe('有效视频集')
+
+    const expiredColl = {
+      id: 2,
+      name: '过期视频集',
+      itemList: [
+        {
+          cardId: 11,
+          cardName: '卡2',
+          cardImgDownload: 'https://i0.hdslb.com/bfs/garb/b.png',
+          videoList: [`https://upos.bilivideo.com/v.mp4?deadline=${nowSec - 60}`]
+        }
+      ]
+    }
+    cache.putDressCollection('act2', 'lot2', expiredColl)
+    expect(cache.getDressCollection('act2', 'lot2')).toBeNull()
+  })
+
+  it('supports async putAsync/getAsync on DiskCache without blocking', async () => {
+    const dir = makeTempDir()
+    const dc = new DiskCache({ dir, maxBytes: () => 1024 * 1024 })
+    const payload = Buffer.from('hello-cached-webp')
+    await dc.putAsync('https://i0.hdslb.com/bfs/emote/demo.png@256w.webp', payload)
+    const got = await dc.getAsync('https://i0.hdslb.com/bfs/emote/demo.png@256w.webp')
+    expect(got?.toString('utf8')).toBe('hello-cached-webp')
+  })
+
+  it('includes legacy cache/images in stats and removes it on clearAll', () => {
+    const dir = makeTempDir()
+    const config = new ConfigStore({ baseDir: dir, defaultDownloadDir: join(dir, 'dl') })
+    const cache = new AppCacheManager(config)
+    const legacyDir = join(dir, 'cache', 'images')
+    mkdirSync(legacyDir, { recursive: true })
+    writeFileSync(join(legacyDir, 'old.png'), Buffer.alloc(4096, 1))
+
+    const before = cache.stats()
+    expect(before.mediaBytes).toBe(4096)
+    expect(before.fileCount).toBe(1)
+
+    const after = cache.clearAll()
+    expect(after.totalBytes).toBe(0)
+    expect(after.fileCount).toBe(0)
   })
 })

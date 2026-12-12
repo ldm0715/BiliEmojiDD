@@ -1,4 +1,5 @@
 import { createHash } from 'crypto'
+import { existsSync, readdirSync, rmSync, statSync } from 'fs'
 import { join } from 'path'
 import type {
   CacheStats,
@@ -10,10 +11,35 @@ import type { ConfigStore } from './config'
 import { DiskCache } from './diskCache'
 
 const HOUR_MS = 60 * 60 * 1000
+const VIDEO_DEADLINE_SAFETY_SEC = 300
 export const TTL_DRESS_SEARCH_MS = 6 * HOUR_MS
 export const TTL_EMOJI_PACKAGE_MS = 24 * HOUR_MS
 export const TTL_DRESS_COLLECTION_MS = 24 * HOUR_MS
 export const TTL_ALL_PACKAGES_MS = 24 * HOUR_MS
+
+/**
+ * 检查收藏集缓存中的动态视频签名 URL（带 deadline 参数）是否已过期或临近过期
+ */
+export function hasExpiredDressVideoUrl(
+  coll: DressCollection,
+  nowSec: number = Math.floor(Date.now() / 1000)
+): boolean {
+  for (const item of coll.itemList) {
+    for (const rawUrl of item.videoList) {
+      try {
+        const deadlineParam = new URL(rawUrl).searchParams.get('deadline')
+        if (!deadlineParam) continue
+        const deadline = Number(deadlineParam)
+        if (Number.isFinite(deadline) && deadline - nowSec <= VIDEO_DEADLINE_SAFETY_SEC) {
+          return true
+        }
+      } catch {
+        continue
+      }
+    }
+  }
+  return false
+}
 
 const MB = 1024 * 1024
 
@@ -34,11 +60,13 @@ export function cookieFingerprint(cookie: string): string {
 export class AppCacheManager {
   readonly apiStore: DiskCache
   readonly mediaStore: DiskCache
+  private readonly legacyImagesDir: string
   private readonly config: ConfigStore
 
   constructor(config: ConfigStore) {
     this.config = config
     const cacheRoot = join(config.baseDir, 'cache')
+    this.legacyImagesDir = join(cacheRoot, 'images')
 
     this.apiStore = new DiskCache({
       dir: join(cacheRoot, 'api'),
@@ -52,6 +80,7 @@ export class AppCacheManager {
     this.mediaStore = new DiskCache({
       dir: join(cacheRoot, 'media'),
       touchOnRead: true,
+      evictDebounceMs: 3000,
       maxBytes: () => this.config.get().cacheLimitMb * MB
     })
   }
@@ -88,24 +117,59 @@ export class AppCacheManager {
   }
 
   getDressCollection(actId: string, lotteryId: string): DressCollection | null {
-    return this.apiStore.getJson<DressCollection>(
+    const cached = this.apiStore.getJson<DressCollection>(
       `dress:coll:${actId}:${lotteryId}`,
       TTL_DRESS_COLLECTION_MS
     )
+    if (!cached || hasExpiredDressVideoUrl(cached)) {
+      return null
+    }
+    return cached
   }
 
   putDressCollection(actId: string, lotteryId: string, coll: DressCollection): void {
     this.apiStore.putJson(`dress:coll:${actId}:${lotteryId}`, coll)
   }
 
+  private legacyImagesStats(): { bytes: number; count: number } {
+    const walk = (dir: string): { bytes: number; count: number } => {
+      if (!existsSync(dir)) return { bytes: 0, count: 0 }
+      let bytes = 0
+      let count = 0
+      try {
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const full = join(dir, entry.name)
+          try {
+            if (entry.isDirectory()) {
+              const sub = walk(full)
+              bytes += sub.bytes
+              count += sub.count
+            } else if (entry.isFile()) {
+              bytes += statSync(full).size
+              count += 1
+            }
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return { bytes, count }
+    }
+    return walk(this.legacyImagesDir)
+  }
+
   stats(): CacheStats {
     const api = this.apiStore.stats()
     const media = this.mediaStore.stats()
+    const legacy = this.legacyImagesStats()
+    const mediaBytes = media.bytes + legacy.bytes
     return {
       apiBytes: api.bytes,
-      mediaBytes: media.bytes,
-      totalBytes: api.bytes + media.bytes,
-      fileCount: api.count + media.count,
+      mediaBytes,
+      totalBytes: api.bytes + mediaBytes,
+      fileCount: api.count + media.count + legacy.count,
       limitMb: this.config.get().cacheLimitMb
     }
   }
@@ -113,6 +177,13 @@ export class AppCacheManager {
   clearAll(): CacheStats {
     this.apiStore.clear()
     this.mediaStore.clear()
+    try {
+      if (existsSync(this.legacyImagesDir)) {
+        rmSync(this.legacyImagesDir, { recursive: true, force: true })
+      }
+    } catch {
+      // ignore
+    }
     return this.stats()
   }
 }

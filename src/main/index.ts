@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, screen, session, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, protocol, screen, session, shell } from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { IPC_CHANNELS } from '@shared/ipc'
@@ -6,6 +6,10 @@ import { registerAppIpc } from './ipc'
 import { AppCacheManager } from './services/appCache'
 import { ConfigStore } from './services/config'
 import { CookieStatusManager } from './services/cookieStatus'
+import {
+  MEDIA_PROTOCOL_SCHEME,
+  registerMediaCacheProtocol
+} from './services/mediaCacheProtocol'
 import { resolveRuntimeProxy, syncSessionProxy } from './services/proxyRuntime'
 import { SearchHistoryStore } from './services/searchHistory'
 import {
@@ -13,6 +17,18 @@ import {
   WindowStateStore,
   type WindowState
 } from './services/windowState'
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: MEDIA_PROTOCOL_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true
+    }
+  }
+])
 
 let mainWindow: BrowserWindow | null = null
 
@@ -207,6 +223,8 @@ if (!singleInstanceLock) {
 
     // 启动时同步代理模式到渲染进程默认 Session（默认 off = 直连）
     void syncSessionProxy(config)
+    // 注册本地磁盘 LRU 图片缓存协议 bili-media://
+    registerMediaCacheProtocol(cache)
 
     registerAppIpc(
       () => mainWindow,

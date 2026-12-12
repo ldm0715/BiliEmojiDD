@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
 import { existsSync } from 'fs'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type {
@@ -454,7 +454,11 @@ export function registerAppIpc(
 
   handleSafe(IPC_CHANNELS.CACHE_STATS, () => cache.stats())
 
-  handleSafe(IPC_CHANNELS.CACHE_CLEAR, () => cache.clearAll())
+  handleSafe(IPC_CHANNELS.CACHE_CLEAR, async () => {
+    const stats = cache.clearAll()
+    await session.defaultSession.clearCache().catch(() => undefined)
+    return stats
+  })
 
   handleSafe(IPC_CHANNELS.HISTORY_LIST, (ns: SearchHistoryNamespace) => history.list(ns))
 
