@@ -286,7 +286,7 @@ export const HomePage = memo(function HomePage({
                 全量检索与动图一键复制
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                扫码拉取全部表情包、免登录按 ID 直查、提取直播间专属表情，悬停看 GIF 右键直接复制。
+                登录后拉取全量表情包与直播间专属表情，也支持免登录按 ID 直查，悬停看 GIF 右键直接复制。
               </p>
             </div>
 
