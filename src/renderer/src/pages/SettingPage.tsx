@@ -391,6 +391,13 @@ export function SettingPage({
     return '自定义模式但地址为空，当前仍为直连'
   })()
 
+  const cacheLimitMb = cfg?.cacheLimitMb ?? 512
+  const cacheLimitBytes = cacheLimitMb * 1024 * 1024
+  const cacheUsagePct =
+    cacheStats && cacheLimitBytes > 0
+      ? Math.min(100, Math.round((cacheStats.totalBytes / cacheLimitBytes) * 100))
+      : null
+
   return (
     <div className="page-container max-w-[920px]">
       {/* 产品英雄展示 */}
@@ -595,10 +602,29 @@ export function SettingPage({
               </span>
             </div>
             <div className="rounded-xl bg-muted/40 px-3 py-2">
-              <span className="block text-[10px] text-muted-foreground">缓存上限</span>
-              <span className="mt-0.5 block font-medium text-foreground">
-                {cfg?.cacheLimitMb ?? 512} MB
+              <div className="flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                <span>缓存占用</span>
+                {cacheUsagePct !== null && (
+                  <span className="font-mono tabular-nums">{cacheUsagePct}%</span>
+                )}
+              </div>
+              <span className="mt-0.5 block font-medium text-foreground tabular-nums">
+                {cacheStats
+                  ? `${formatBytes(cacheStats.totalBytes)} / ${cacheLimitMb} MB`
+                  : `${cacheLimitMb} MB 上限`}
               </span>
+              {cacheUsagePct !== null && (
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-border/70">
+                  <div
+                    style={{ width: `${cacheUsagePct}%` }}
+                    className={
+                      cacheUsagePct >= 85
+                        ? 'h-full rounded-full bg-warning transition-[width] duration-300'
+                        : 'h-full rounded-full bg-primary transition-[width] duration-300'
+                    }
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
