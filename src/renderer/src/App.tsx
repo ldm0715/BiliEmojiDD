@@ -30,7 +30,7 @@ function KeepAlivePane({
 }) {
   return (
     <motion.div
-      aria-hidden={!active}
+      inert={!active}
       initial={false}
       animate={active ? { opacity: 1, y: 0 } : { opacity: 0, y: 6 }}
       transition={{ duration: 0.16, ease: EASE_OUT }}
