@@ -38,7 +38,8 @@ import { SplitButton } from '@/components/ui/split-button'
 import { EmptyState } from '@/components/ui/surface'
 import {
   VIRTUAL_GRID_COMPONENTS,
-  VIRTUAL_GRID_DOCK_COMPONENTS
+  VIRTUAL_GRID_DOCK_COMPONENTS,
+  VIRTUAL_GRID_INCREASE_VIEWPORT
 } from '@/components/ui/virtual-grid'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import type { GridDensity, NavigationIntent } from '@/types/navigation'
@@ -524,10 +525,9 @@ export function DressPage({
                 ref={searchGridRef}
                 data={visibleResults}
                 computeItemKey={(_idx, item) => item.key}
-                increaseViewportBy={{ top: 280, bottom: 400 }}
-                overscan={200}
-                className="h-full"
-                listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
+                increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                className="h-full px-4"
+                listClassName={cn('grid', CARD_GRID_CLASS[density])}
                 itemClassName="min-w-0"
                 components={VIRTUAL_GRID_DOCK_COMPONENTS}
                 itemContent={(_idx, item) => {
@@ -894,10 +894,9 @@ export function DressPage({
                         ref={detailGridRef}
                         data={imageItems}
                         computeItemKey={(_idx, item) => item.key}
-                        increaseViewportBy={{ top: 280, bottom: 400 }}
-                        overscan={200}
-                        className="h-full"
-                        listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
+                        increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                        className="h-full px-4"
+                        listClassName={cn('grid', CARD_GRID_CLASS[density])}
                         itemClassName="min-w-0"
                         components={VIRTUAL_GRID_COMPONENTS}
                         itemContent={(idx, item) => (

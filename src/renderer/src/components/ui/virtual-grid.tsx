@@ -13,6 +13,13 @@ function SpacerBottomDock() {
 }
 
 /**
+ * 上下视口预渲染缓冲区（像素）。
+ * 仅使用对称的 increaseViewportBy，不与单向 overscan 混用，
+ * 避免列表触底或数据量较小时触发 react-virtuoso 内部 visibleRange 乒乓死循环。
+ */
+export const VIRTUAL_GRID_INCREASE_VIEWPORT = 320
+
+/**
  * 标准虚拟网格上下留白组件（保持模块级稳定引用，避免 VirtuosoGrid 重复重建）。
  */
 export const VIRTUAL_GRID_COMPONENTS: GridComponents = {

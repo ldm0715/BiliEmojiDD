@@ -4,7 +4,10 @@ import { Check, Copy, ImageOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
 import { BiliImage } from '@/components/ui/bili-image'
-import { VIRTUAL_GRID_COMPONENTS } from '@/components/ui/virtual-grid'
+import {
+  VIRTUAL_GRID_COMPONENTS,
+  VIRTUAL_GRID_INCREASE_VIEWPORT
+} from '@/components/ui/virtual-grid'
 import type { GridDensity } from '@/types/navigation'
 import { biliCachedImageUrl, biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
@@ -108,10 +111,9 @@ export function EmoteGrid({
         ref={gridRef}
         data={items}
         computeItemKey={(_idx, item) => item.key}
-        increaseViewportBy={{ top: 240, bottom: 360 }}
-        overscan={200}
-        className="h-full"
-        listClassName={cn('grid px-4', GRID_CLASS[density])}
+        increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+        className="h-full px-4"
+        listClassName={cn('grid', GRID_CLASS[density])}
         itemClassName="min-w-0"
         components={VIRTUAL_GRID_COMPONENTS}
         itemContent={(idx, item) => {

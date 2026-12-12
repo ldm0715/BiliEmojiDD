@@ -37,7 +37,10 @@ import { Button } from '@/components/ui/button'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
 import { EmptyState } from '@/components/ui/surface'
-import { VIRTUAL_GRID_DOCK_COMPONENTS } from '@/components/ui/virtual-grid'
+import {
+  VIRTUAL_GRID_DOCK_COMPONENTS,
+  VIRTUAL_GRID_INCREASE_VIEWPORT
+} from '@/components/ui/virtual-grid'
 import {
   liveQueueKey,
   packageQueueKey,
@@ -707,10 +710,9 @@ export function EmojiPage({
                         ref={pkgGridRef}
                         data={pageItems}
                         computeItemKey={(_idx, pkg) => pkg.id}
-                        increaseViewportBy={{ top: 240, bottom: 360 }}
-                        overscan={200}
-                        className="h-full"
-                        listClassName={cn('grid px-4', PACKAGE_GRID_CLASS[density])}
+                        increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                        className="h-full px-4"
+                        listClassName={cn('grid', PACKAGE_GRID_CLASS[density])}
                         itemClassName="min-w-0"
                         components={VIRTUAL_GRID_DOCK_COMPONENTS}
                         itemContent={(_idx, pkg) => {
