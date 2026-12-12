@@ -5,8 +5,10 @@ import { toast } from 'sonner'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
 import { BiliImage } from '@/components/ui/bili-image'
 import {
+  useGridDensityTransition,
   VIRTUAL_GRID_COMPONENTS,
-  VIRTUAL_GRID_INCREASE_VIEWPORT
+  VIRTUAL_GRID_INCREASE_VIEWPORT,
+  type GridDensityPresets
 } from '@/components/ui/virtual-grid'
 import type { GridDensity } from '@/types/navigation'
 import { biliCachedImageUrl, biliThumbUrl } from '@/lib/biliImage'
@@ -28,10 +30,10 @@ interface EmoteGridProps {
   resetScrollKey?: string | number
 }
 
-const GRID_CLASS: Record<GridDensity, string> = {
-  compact: 'grid-cols-[repeat(auto-fill,minmax(98px,1fr))] gap-2',
-  normal: 'grid-cols-[repeat(auto-fill,minmax(124px,1fr))] gap-2.5',
-  large: 'grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-3'
+const EMOTE_GRID_PRESETS: GridDensityPresets = {
+  compact: { minWidth: '98px', gap: '0.5rem' },
+  normal: { minWidth: '124px', gap: '0.625rem' },
+  large: { minWidth: '160px', gap: '0.75rem' }
 }
 
 export function EmoteGrid({
@@ -44,6 +46,7 @@ export function EmoteGrid({
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const gridRef = useRef<VirtuosoGridHandle | null>(null)
+  const gridTransition = useGridDensityTransition(density, EMOTE_GRID_PRESETS)
 
   useEffect(() => {
     if (resetScrollKey !== undefined) {
@@ -107,16 +110,17 @@ export function EmoteGrid({
 
   return (
     <>
-      <VirtuosoGrid
-        ref={gridRef}
-        data={items}
-        computeItemKey={(_idx, item) => item.key}
-        increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
-        className="h-full"
-        listClassName={cn('grid px-4', GRID_CLASS[density])}
-        itemClassName="min-w-0"
-        components={VIRTUAL_GRID_COMPONENTS}
-        itemContent={(idx, item) => {
+      <div ref={gridTransition.ref} style={gridTransition.style} className="h-full">
+        <VirtuosoGrid
+          ref={gridRef}
+          data={items}
+          computeItemKey={(_idx, item) => item.key}
+          increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+          className="h-full"
+          listClassName="virtual-density-grid px-4"
+          itemClassName="min-w-0"
+          components={VIRTUAL_GRID_COMPONENTS}
+          itemContent={(idx, item) => {
           const isHovering = hoveredKey === item.key
           const isCopied = copiedKey === item.key
           const staticOriginal = item.staticUrl || item.animatedUrl || ''
@@ -204,7 +208,8 @@ export function EmoteGrid({
             </div>
           )
         }}
-      />
+        />
+      </div>
 
       <ImageLightbox items={lightboxItems} index={lightboxIdx} onIndexChange={setLightboxIdx} />
     </>

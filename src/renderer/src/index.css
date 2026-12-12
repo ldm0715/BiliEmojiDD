@@ -365,6 +365,13 @@
   }
 }
 
+/* 虚拟网格密度响应式布局：通过外层 CSS 变量即时切换列宽与间距，避免次级重渲染导致 FLIP 采样失效 */
+@utility virtual-density-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--grid-min), 1fr));
+  gap: var(--grid-gap);
+}
+
 /* 轻量网格进场动画：单层 GPU 合成，不挂载几十个 JS 动画实例 */
 @utility grid-enter {
   animation: bili-grid-enter 220ms cubic-bezier(0.23, 1, 0.32, 1) both;

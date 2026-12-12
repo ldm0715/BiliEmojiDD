@@ -38,8 +38,10 @@ import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
 import { EmptyState } from '@/components/ui/surface'
 import {
+  useGridDensityTransition,
   VIRTUAL_GRID_DOCK_COMPONENTS,
-  VIRTUAL_GRID_INCREASE_VIEWPORT
+  VIRTUAL_GRID_INCREASE_VIEWPORT,
+  type GridDensityPresets
 } from '@/components/ui/virtual-grid'
 import {
   liveQueueKey,
@@ -74,6 +76,12 @@ const PACKAGE_GRID_CLASS: Record<GridDensity, string> = {
   compact: 'grid-cols-[repeat(auto-fill,minmax(122px,1fr))] gap-2.5',
   normal: 'grid-cols-[repeat(auto-fill,minmax(152px,1fr))] gap-3',
   large: 'grid-cols-[repeat(auto-fill,minmax(188px,1fr))] gap-3.5'
+}
+
+const PACKAGE_GRID_PRESETS: GridDensityPresets = {
+  compact: { minWidth: '122px', gap: '0.625rem' },
+  normal: { minWidth: '152px', gap: '0.75rem' },
+  large: { minWidth: '188px', gap: '0.875rem' }
 }
 
 function SkeletonGrid({ density }: { density: GridDensity }) {
@@ -121,6 +129,7 @@ export function EmojiPage({
   const [loadingDetailId, setLoadingDetailId] = useState<number | null>(null)
   const loadedCookieRef = useRef<string>('')
   const pkgGridRef = useRef<VirtuosoGridHandle | null>(null)
+  const pkgGridTransition = useGridDensityTransition(density, PACKAGE_GRID_PRESETS)
   const detailOpenPageRef = useRef<number | null>(null)
 
   // ---- Tab 2: 按 ID 查询 ----
@@ -706,16 +715,21 @@ export function EmojiPage({
                         />
                       </div>
                     ) : (
-                      <VirtuosoGrid
-                        ref={pkgGridRef}
-                        data={pageItems}
-                        computeItemKey={(_idx, pkg) => pkg.id}
-                        increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                      <div
+                        ref={pkgGridTransition.ref}
+                        style={pkgGridTransition.style}
                         className="h-full"
-                        listClassName={cn('grid px-4', PACKAGE_GRID_CLASS[density])}
-                        itemClassName="min-w-0"
-                        components={VIRTUAL_GRID_DOCK_COMPONENTS}
-                        itemContent={(_idx, pkg) => {
+                      >
+                        <VirtuosoGrid
+                          ref={pkgGridRef}
+                          data={pageItems}
+                          computeItemKey={(_idx, pkg) => pkg.id}
+                          increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                          className="h-full"
+                          listClassName="virtual-density-grid px-4"
+                          itemClassName="min-w-0"
+                          components={VIRTUAL_GRID_DOCK_COMPONENTS}
+                          itemContent={(_idx, pkg) => {
                           const checked = selectedIds.has(pkg.id)
                           const isDone = downloadedSet.has(pkg.id)
                           const inQ = queue.contains(packageQueueKey(pkg.id))
@@ -816,7 +830,8 @@ export function EmojiPage({
                             </div>
                           )
                         }}
-                      />
+                        />
+                      </div>
                     )}
                   </div>
 

@@ -37,9 +37,11 @@ import { Segmented } from '@/components/ui/segmented'
 import { SplitButton } from '@/components/ui/split-button'
 import { EmptyState } from '@/components/ui/surface'
 import {
+  useGridDensityTransition,
   VIRTUAL_GRID_COMPONENTS,
   VIRTUAL_GRID_DOCK_COMPONENTS,
-  VIRTUAL_GRID_INCREASE_VIEWPORT
+  VIRTUAL_GRID_INCREASE_VIEWPORT,
+  type GridDensityPresets
 } from '@/components/ui/virtual-grid'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
 import type { GridDensity, NavigationIntent } from '@/types/navigation'
@@ -64,6 +66,12 @@ const CARD_GRID_CLASS: Record<GridDensity, string> = {
   compact: 'grid-cols-[repeat(auto-fill,minmax(144px,1fr))] gap-2.5',
   normal: 'grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-3.5',
   large: 'grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-4'
+}
+
+const CARD_GRID_PRESETS: GridDensityPresets = {
+  compact: { minWidth: '144px', gap: '0.625rem' },
+  normal: { minWidth: '176px', gap: '0.875rem' },
+  large: { minWidth: '216px', gap: '1rem' }
 }
 
 export function DressPage({
@@ -95,6 +103,8 @@ export function DressPage({
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const searchGridRef = useRef<VirtuosoGridHandle | null>(null)
   const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
+  const searchGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS)
+  const detailGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS)
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
   const detailOpenKeyRef = useRef<string | null>(null)
   const videoRefreshAtRef = useRef<Map<string, number>>(new Map())
@@ -521,16 +531,21 @@ export function DressPage({
                 />
               </div>
             ) : (
-              <VirtuosoGrid
-                ref={searchGridRef}
-                data={visibleResults}
-                computeItemKey={(_idx, item) => item.key}
-                increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+              <div
+                ref={searchGridTransition.ref}
+                style={searchGridTransition.style}
                 className="h-full"
-                listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
-                itemClassName="min-w-0"
-                components={VIRTUAL_GRID_DOCK_COMPONENTS}
-                itemContent={(_idx, item) => {
+              >
+                <VirtuosoGrid
+                  ref={searchGridRef}
+                  data={visibleResults}
+                  computeItemKey={(_idx, item) => item.key}
+                  increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                  className="h-full"
+                  listClassName="virtual-density-grid px-4"
+                  itemClassName="min-w-0"
+                  components={VIRTUAL_GRID_DOCK_COMPONENTS}
+                  itemContent={(_idx, item) => {
                   const checked = selectedKeys.has(item.key)
                   const isDone = downloadedKeys.has(item.key)
                   const inQ = queue.contains(collectionQueueKey(item))
@@ -621,7 +636,8 @@ export function DressPage({
                     </div>
                   )
                 }}
-              />
+                />
+              </div>
             )}
           </div>
         </div>
@@ -890,16 +906,21 @@ export function DressPage({
                         <EmptyState icon={<ImageIcon className="size-6" />} title="该收藏集没有静态卡片" />
                       </div>
                     ) : (
-                      <VirtuosoGrid
-                        ref={detailGridRef}
-                        data={imageItems}
-                        computeItemKey={(_idx, item) => item.key}
-                        increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                      <div
+                        ref={detailGridTransition.ref}
+                        style={detailGridTransition.style}
                         className="h-full"
-                        listClassName={cn('grid px-4', CARD_GRID_CLASS[density])}
-                        itemClassName="min-w-0"
-                        components={VIRTUAL_GRID_COMPONENTS}
-                        itemContent={(idx, item) => (
+                      >
+                        <VirtuosoGrid
+                          ref={detailGridRef}
+                          data={imageItems}
+                          computeItemKey={(_idx, item) => item.key}
+                          increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                          className="h-full"
+                          listClassName="virtual-density-grid px-4"
+                          itemClassName="min-w-0"
+                          components={VIRTUAL_GRID_COMPONENTS}
+                          itemContent={(idx, item) => (
                           <button
                             type="button"
                             onClick={() => setLightboxIdx(idx)}
@@ -924,7 +945,8 @@ export function DressPage({
                             </div>
                           </button>
                         )}
-                      />
+                        />
+                      </div>
                     )}
                   </motion.div>
                 ) : (

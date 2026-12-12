@@ -1,4 +1,6 @@
+import { useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react'
 import type { GridComponents } from 'react-virtuoso'
+import type { GridDensity } from '@/types/navigation'
 
 function SpacerTop() {
   return <div className="h-4" />
@@ -33,4 +35,156 @@ export const VIRTUAL_GRID_COMPONENTS: GridComponents = {
 export const VIRTUAL_GRID_DOCK_COMPONENTS: GridComponents = {
   Header: SpacerTop,
   Footer: SpacerBottomDock
+}
+
+export interface GridDensityPreset {
+  minWidth: string
+  gap: string
+}
+
+export type GridDensityPresets = Record<GridDensity, GridDensityPreset>
+
+/**
+ * 网格密度切换时的 FLIP 挤压/舒展重排过渡：
+ * 通过在容器上直接更新 --grid-min / --grid-gap CSS 变量，让新列数在同一 React 提交帧内同步生效
+ * （绕开 react-virtuoso 对 listClassName 的延迟 store 派发），再在 useLayoutEffect 中对视口内卡片
+ * 的内层节点施加 GPU 位移与缩放动画，不卸载虚拟列表、不干扰项尺寸测量且支持快速连点打断。
+ */
+export function useGridDensityTransition(
+  density: GridDensity,
+  presets: GridDensityPresets
+): {
+  ref: RefObject<HTMLDivElement | null>
+  style: CSSProperties
+} {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const prevDensityRef = useRef(density)
+  const oldRectsRef = useRef<Map<string, DOMRect> | null>(null)
+
+  const preset = presets[density]
+  const style = useMemo(
+    () =>
+      ({
+        '--grid-min': preset.minWidth,
+        '--grid-gap': preset.gap
+      }) as CSSProperties,
+    [preset.minWidth, preset.gap]
+  )
+
+  if (prevDensityRef.current !== density) {
+    const el = containerRef.current
+    if (el) {
+      const containerRect = el.getBoundingClientRect()
+      if (containerRect.width > 0 && containerRect.height > 0) {
+        const rects = new Map<string, DOMRect>()
+        const items = el.querySelectorAll<HTMLElement>('[data-index]')
+        for (const item of items) {
+          const idx = item.dataset.index
+          const card = item.firstElementChild as HTMLElement | null
+          if (!idx || !card) continue
+          const rect = card.getBoundingClientRect()
+          if (rect.width > 0 && rect.height > 0) {
+            rects.set(idx, rect)
+          }
+        }
+        oldRectsRef.current = rects
+      } else {
+        oldRectsRef.current = null
+      }
+    } else {
+      oldRectsRef.current = null
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (prevDensityRef.current === density) return
+    prevDensityRef.current = density
+
+    const oldRects = oldRectsRef.current
+    oldRectsRef.current = null
+
+    const el = containerRef.current
+    if (!el || !oldRects || oldRects.size === 0) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+
+    const containerRect = el.getBoundingClientRect()
+    if (containerRect.width === 0 || containerRect.height === 0) return
+
+    const buffer = 80
+    const viewTop = containerRect.top - buffer
+    const viewBottom = containerRect.bottom + buffer
+    const maxDeltaX = containerRect.width * 1.5
+    const maxDeltaY = containerRect.height * 1.5
+    const running: Animation[] = []
+
+    const items = el.querySelectorAll<HTMLElement>('[data-index]')
+    for (const item of items) {
+      const idx = item.dataset.index
+      const card = item.firstElementChild as HTMLElement | null
+      if (!idx || !card || typeof card.animate !== 'function') continue
+
+      const newRect = item.getBoundingClientRect()
+      if (newRect.width <= 0 || newRect.height <= 0) continue
+      if (newRect.bottom < viewTop || newRect.top > viewBottom) continue
+
+      const oldRect = oldRects.get(idx)
+      if (oldRect) {
+        const dx = oldRect.left - newRect.left
+        const dy = oldRect.top - newRect.top
+        const sx = oldRect.width / newRect.width
+        const sy = oldRect.height / newRect.height
+
+        if (
+          Math.abs(dx) > maxDeltaX ||
+          Math.abs(dy) > maxDeltaY ||
+          (Math.abs(dx) < 0.5 &&
+            Math.abs(dy) < 0.5 &&
+            Math.abs(sx - 1) < 0.01 &&
+            Math.abs(sy - 1) < 0.01)
+        ) {
+          continue
+        }
+
+        running.push(
+          card.animate(
+            [
+              {
+                transformOrigin: '0 0',
+                transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`
+              },
+              {
+                transformOrigin: '0 0',
+                transform: 'translate3d(0, 0, 0) scale(1, 1)'
+              }
+            ],
+            {
+              duration: 280,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+            }
+          )
+        )
+      } else {
+        running.push(
+          card.animate(
+            [
+              { opacity: 0, transform: 'scale(0.92)' },
+              { opacity: 1, transform: 'scale(1)' }
+            ],
+            {
+              duration: 220,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+            }
+          )
+        )
+      }
+    }
+
+    return () => {
+      for (const anim of running) {
+        anim.cancel()
+      }
+    }
+  }, [density])
+
+  return { ref: containerRef, style }
 }
