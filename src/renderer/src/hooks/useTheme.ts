@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ThemeMode } from '@shared/types'
+import {
+  cancelLiquidThemeTransition,
+  runLiquidThemeTransition,
+  supportsLiquidThemeClip
+} from '@/lib/liquidThemeTransition'
 
 const STORAGE_KEY = 'biliemojidd.theme'
 
@@ -16,7 +21,30 @@ function resolveDark(mode: ThemeMode): boolean {
 }
 
 function applyDarkClass(dark: boolean): void {
+  document.getElementById('root')?.classList.remove('dark')
   document.documentElement.classList.toggle('dark', dark)
+}
+
+function resolvePourOrigin(origin?: ThemeTransitionOrigin): ThemeTransitionOrigin {
+  const vw = window.innerWidth || 1064
+  const vh = window.innerHeight || 694
+  if (origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)) {
+    return {
+      x: Math.max(16, Math.min(vw - 16, origin.x)),
+      y: Math.max(8, Math.min(vh - 40, origin.y))
+    }
+  }
+  const toggleBtn = document.querySelector<HTMLElement>('[data-theme-toggle="true"]')
+  if (toggleBtn) {
+    const rect = toggleBtn.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) {
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.bottom - 2
+      }
+    }
+  }
+  return { x: Math.max(16, vw - 132), y: 36 }
 }
 
 export function useTheme() {
@@ -58,31 +86,40 @@ export function useTheme() {
     return () => media.removeEventListener('change', onChange)
   }, [mode])
 
-  const setMode = useCallback((next: ThemeMode, _origin?: ThemeTransitionOrigin) => {
+  useEffect(() => {
+    return () => {
+      cancelLiquidThemeTransition(false)
+    }
+  }, [])
+
+  const setMode = useCallback((next: ThemeMode, origin?: ThemeTransitionOrigin) => {
     const nextDark = resolveDark(next)
     const currentDark = document.documentElement.classList.contains('dark')
     localStorage.setItem(STORAGE_KEY, next)
     void window.api.updateConfig({ theme: next }).catch(() => undefined)
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => unknown
-    }
 
-    if (nextDark === currentDark || reducedMotion || !doc.startViewTransition) {
+    if (nextDark === currentDark || reducedMotion || !supportsLiquidThemeClip()) {
+      cancelLiquidThemeTransition(false)
       setModeState(next)
       setIsDark(nextDark)
       applyDarkClass(nextDark)
       return
     }
 
-    // 交由 CSS ::view-transition-new(root) 纯 GPU 合成淡入，避免首帧闪烁与光栅化卡顿
-    doc.startViewTransition(() => {
-      flushSync(() => {
-        setModeState(next)
-        setIsDark(nextDark)
-      })
-      applyDarkClass(nextDark)
+    const pourOrigin = resolvePourOrigin(origin)
+
+    runLiquidThemeTransition({
+      targetDark: nextDark,
+      origin: pourOrigin,
+      onCommit: () => {
+        flushSync(() => {
+          setModeState(next)
+          setIsDark(nextDark)
+        })
+        applyDarkClass(nextDark)
+      }
     })
   }, [])
 

@@ -24,17 +24,20 @@ function WindowButton({
   onClick,
   title,
   danger = false,
+  dataThemeToggle,
   children
 }: {
   onClick: (e: MouseEvent<HTMLButtonElement>) => void
   title: string
   danger?: boolean
+  dataThemeToggle?: boolean
   children: React.ReactNode
 }) {
   return (
     <button
       type="button"
       title={title}
+      data-theme-toggle={dataThemeToggle ? 'true' : undefined}
       onClick={onClick}
       className={cn(
         'flex size-7.5 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150',
@@ -94,11 +97,12 @@ export const TitleBar = memo(function TitleBar({
         </button>
 
         <WindowButton
+          dataThemeToggle
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect()
             onToggleTheme({
               x: rect.left + rect.width / 2,
-              y: rect.top + rect.height / 2
+              y: rect.bottom - 2
             })
           }}
           title={isDark ? '切换到浅色模式' : '切换到深色模式'}
