@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { memo, useEffect, useState, type MouseEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Copy, Minus, Moon, Search, Square, Sun, X } from 'lucide-react'
 import type { AppPage } from '@shared/types'
@@ -52,7 +52,12 @@ function WindowButton({
  * 融合式工作区顶栏：替代每个页面重复的巨型 PageHeader，
  * 将上下文标题、全局 Ctrl+K 入口、主题切换与窗口控制紧凑统一在 44px 高度内。
  */
-export function TitleBar({ activePage, isDark, onToggleTheme, onOpenCommand }: TitleBarProps) {
+export const TitleBar = memo(function TitleBar({
+  activePage,
+  isDark,
+  onToggleTheme,
+  onOpenCommand
+}: TitleBarProps) {
   const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
@@ -131,4 +136,4 @@ export function TitleBar({ activePage, isDark, onToggleTheme, onOpenCommand }: T
       </div>
     </header>
   )
-}
+})

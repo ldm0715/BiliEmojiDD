@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { AppPage, ConfigSnapshot } from '@shared/types'
 import {
   ArrowRight,
@@ -34,7 +34,12 @@ interface HomePageProps {
  * - 紧凑状态条：账号连接、默认下载目录（一键打开）、待下载队列概览
  * - 4 个功能模块快速入口
  */
-export function HomePage({ onNavigate, onIntent, snapshot, queueItems }: HomePageProps) {
+export const HomePage = memo(function HomePage({
+  onNavigate,
+  onIntent,
+  snapshot,
+  queueItems
+}: HomePageProps) {
   const [quickQuery, setQuickQuery] = useState('')
 
   const hasCookie = Boolean(snapshot?.config.cookie)
@@ -361,4 +366,4 @@ export function HomePage({ onNavigate, onIntent, snapshot, queueItems }: HomePag
       </section>
     </div>
   )
-}
+})

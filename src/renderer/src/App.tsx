@@ -9,7 +9,11 @@ import Dialog from '@/components/smoothui/dialog'
 import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import { Button } from '@/components/ui/button'
 import { CommandPalette } from '@/components/CommandPalette'
-import { Sidebar } from '@/components/Sidebar'
+import {
+  Sidebar,
+  SIDEBAR_COLLAPSED_WIDTH,
+  SIDEBAR_EXPANDED_WIDTH
+} from '@/components/Sidebar'
 import { TitleBar } from '@/components/TitleBar'
 import { HomePage } from '@/pages/HomePage'
 import { EmojiPage } from '@/pages/EmojiPage'
@@ -37,7 +41,9 @@ function KeepAlivePane({
       className={cn(
         'absolute inset-0 h-full',
         scrollable ? 'overflow-y-auto' : 'overflow-hidden',
-        active ? 'visible z-10' : 'invisible pointer-events-none z-0'
+        active
+          ? 'visible z-10'
+          : 'invisible pointer-events-none z-0 [contain:strict]'
       )}
     >
       {children}
@@ -94,6 +100,10 @@ export function App() {
   const handleGoSetting = useCallback(() => {
     navigate('setting')
   }, [navigate])
+
+  const handleOpenCommand = useCallback(() => {
+    setCommandOpen(true)
+  }, [])
 
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -198,25 +208,49 @@ export function App() {
   }, [reloadConfig])
 
   return (
-    <div className="app-canvas flex h-screen w-screen overflow-hidden text-foreground">
-      {/* 全高可折叠桌面侧边栏 */}
-      <Sidebar
-        activePage={page}
-        onSelect={navigate}
-        queueCount={queue.items.length}
-        snapshot={configSnapshot}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebar}
-        version={appInfo?.version}
-      />
+    <div className="app-canvas relative flex h-screen w-screen overflow-hidden text-foreground">
+      {/* 全高可折叠桌面侧边栏：展开时固定为 204px，折叠时固定为 60px；侧栏本体使用纯 GPU 浮层展开/收起，右侧主容器仅切一次宽度避免逐帧触发布局重排与虚拟列表重测 */}
+      <div
+        style={{
+          width: sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH
+        }}
+        className="relative z-30 h-full shrink-0"
+      >
+        <div
+          style={{
+            width: SIDEBAR_EXPANDED_WIDTH,
+            clipPath: sidebarCollapsed
+              ? `inset(0 ${SIDEBAR_EXPANDED_WIDTH - SIDEBAR_COLLAPSED_WIDTH}px 0 0)`
+              : 'inset(0 0 0 0)'
+          }}
+          className="absolute inset-y-0 left-0 h-full overflow-hidden border-r border-border/70 bg-surface transition-[clip-path] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        >
+          <Sidebar
+            activePage={page}
+            onSelect={navigate}
+            queueCount={queue.items.length}
+            snapshot={configSnapshot}
+            collapsed={sidebarCollapsed}
+            onToggleCollapse={toggleSidebar}
+            version={appInfo?.version}
+          />
+          <span
+            aria-hidden="true"
+            style={{
+              transform: `translate3d(${sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH - 1 : SIDEBAR_EXPANDED_WIDTH - 1}px, 0, 0)`
+            }}
+            className="pointer-events-none absolute inset-y-0 left-0 w-px bg-border/70 transition-transform duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+          />
+        </div>
+      </div>
 
-      {/* 右侧主容器：融合式顶栏 + 满屏独立工作区 */}
+      {/* 右侧主容器：右边缘始终贴紧窗口，宽度仅随折叠状态切换一次 */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TitleBar
           activePage={page}
           isDark={isDark}
           onToggleTheme={toggle}
-          onOpenCommand={() => setCommandOpen(true)}
+          onOpenCommand={handleOpenCommand}
         />
 
         <main className="relative min-h-0 flex-1 overflow-hidden">
