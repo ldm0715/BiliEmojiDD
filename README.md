@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/renderer/src/assets/logo.png" width="104" height="104" alt="BiliEmojiDD" />
+<img src="src/renderer/src/assets/logo.svg" width="104" height="104" alt="BiliEmojiDD" />
 
 # BiliEmojiDD
 

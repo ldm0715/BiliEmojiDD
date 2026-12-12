@@ -12,7 +12,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { AppPage, ConfigSnapshot } from '@shared/types'
-import appLogo from '@/assets/logo.png'
+import appLogo from '@/assets/logo.svg'
 import { BiliImage } from '@/components/ui/bili-image'
 import { biliThumbUrl } from '@/lib/biliImage'
 import { getCookieLight } from '@/lib/format'
@@ -145,7 +145,7 @@ export const Sidebar = memo(function Sidebar({
           src={appLogo}
           alt="BiliEmojiDD"
           draggable={false}
-          className="size-7 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(38,140,255,0.28)]"
+          className="size-7 shrink-0 object-contain drop-shadow-[0_2px_6px_color-mix(in_oklab,var(--primary)_35%,transparent)]"
         />
         <div
           aria-hidden={collapsed}

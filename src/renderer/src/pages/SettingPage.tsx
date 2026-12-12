@@ -26,7 +26,7 @@ import type {
   ThemeMode,
   UpdateCheckResult
 } from '@shared/types'
-import appLogo from '@/assets/logo.png'
+import appLogo from '@/assets/logo.svg'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge, { StatusDot } from '@/components/smoothui/badge'
 import Input from '@/components/smoothui/input'
@@ -397,17 +397,17 @@ export function SettingPage({
       <Surface className="relative overflow-hidden">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(420px_180px_at_0%_0%,color-mix(in_oklab,var(--brand-blue)_11%,transparent),transparent_70%),radial-gradient(360px_180px_at_100%_0%,color-mix(in_oklab,var(--primary)_11%,transparent),transparent_70%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(420px_180px_at_0%_0%,color-mix(in_oklab,var(--primary)_10%,transparent),transparent_70%),radial-gradient(360px_180px_at_100%_0%,color-mix(in_oklab,var(--brand-secondary)_11%,transparent),transparent_70%)]"
         />
         <div className="relative flex flex-col gap-4 p-5">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex min-w-0 items-center gap-4">
-              <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-border/70 bg-card/85 p-2 shadow-xs">
+              <div className="flex size-14 shrink-0 items-center justify-center">
                 <img
                   src={appLogo}
                   alt="BiliEmojiDD"
                   draggable={false}
-                  className="size-full object-contain drop-shadow-[0_3px_8px_rgba(38,140,255,0.28)]"
+                  className="size-14 object-contain drop-shadow-[0_6px_14px_color-mix(in_oklab,var(--primary)_32%,transparent)]"
                 />
               </div>
 

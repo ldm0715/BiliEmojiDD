@@ -1,18 +1,26 @@
-import { memo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import type { AppPage, ConfigSnapshot } from '@shared/types'
 import {
   ArrowRight,
+  Clock,
   Download,
   FolderOpen,
   Hash,
   Radio,
   Search,
-  Settings,
   Smile,
   Sparkles,
   UserRound
 } from 'lucide-react'
 import { toast } from 'sonner'
+import appLogo from '@/assets/logo.svg'
+import emojiShow1 from '@/assets/showcase/01.png'
+import emojiShow2 from '@/assets/showcase/03.png'
+import emojiShow3 from '@/assets/showcase/06.png'
+import emojiShow4 from '@/assets/showcase/07.png'
+import dressShow1 from '@/assets/showcase/02.jpg'
+import dressShow2 from '@/assets/showcase/03.jpg'
+import dressShow3 from '@/assets/showcase/06.jpg'
 import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
 import { queueItemCover, queueItemTitle, type QueueItem } from '@/hooks/useDownloadQueue'
@@ -28,11 +36,38 @@ interface HomePageProps {
   queueItems: QueueItem[]
 }
 
+interface RecentShortcut {
+  key: string
+  label: string
+  kind: 'dress' | 'id' | 'live'
+  query: string
+}
+
+const DEFAULT_SUGGESTIONS: RecentShortcut[] = [
+  { key: 'def-dress-1', label: '初音未来', kind: 'dress', query: '初音未来' },
+  { key: 'def-dress-2', label: '2233', kind: 'dress', query: '2233' },
+  { key: 'def-id-1', label: '#1 经典表情', kind: 'id', query: '1' },
+  { key: 'def-id-2', label: '#451 表情包', kind: 'id', query: '451' }
+]
+
+const EMOJI_SHOWCASE = [
+  { src: emojiShow1, alt: '表情预览 1', rotate: '-6deg' },
+  { src: emojiShow2, alt: '表情预览 2', rotate: '5deg' },
+  { src: emojiShow3, alt: '表情预览 3', rotate: '-4deg' },
+  { src: emojiShow4, alt: '表情预览 4', rotate: '6deg' }
+] as const
+
+const DRESS_SHOWCASE = [
+  { src: dressShow1, alt: '收藏集预览 1', cls: '-rotate-8 translate-y-2 scale-95 opacity-90' },
+  { src: dressShow2, alt: '收藏集预览 2', cls: 'z-10 -translate-y-1 scale-105 shadow-md' },
+  { src: dressShow3, alt: '收藏集预览 3', cls: 'rotate-8 translate-y-2 scale-95 opacity-90' }
+] as const
+
 /**
  * 桌面级工作台首页：
- * - 万能直达输入栏：输入数字直接查表情包 ID / 直播间，输入关键词直接搜收藏集 / 过滤表情包
- * - 紧凑状态条：账号连接、默认下载目录（一键打开）、待下载队列概览
- * - 4 个功能模块快速入口
+ * - 顶部微光 Hero + 万能直达输入栏 + 最近搜索直达芯片
+ * - 中部双视觉核心卡片（表情包库 / 收藏集与装扮），配叠放预览图呈现收藏册质感
+ * - 底部 3 列紧凑状态条（账号 / 默认下载目录 / 待下载队列），在 1064x694 最小窗口下完整一屏展示
  */
 export const HomePage = memo(function HomePage({
   onNavigate,
@@ -41,17 +76,48 @@ export const HomePage = memo(function HomePage({
   queueItems
 }: HomePageProps) {
   const [quickQuery, setQuickQuery] = useState('')
+  const [recentItems, setRecentItems] = useState<RecentShortcut[]>([])
 
   const hasCookie = Boolean(snapshot?.config.cookie)
   const account = snapshot?.config.account
   const downloadDir = snapshot?.config.downloadDir
   const cookieLight = getCookieLight(snapshot?.cookieState ?? 'no_cookie')
 
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all([
+      window.api.listSearchHistory('dress').catch(() => [] as string[]),
+      window.api.listSearchHistory('emoji_id').catch(() => [] as string[]),
+      window.api.listSearchHistory('live_room').catch(() => [] as string[])
+    ]).then(([dressList, idList, liveList]) => {
+      if (cancelled) return
+      const merged: RecentShortcut[] = []
+      for (const q of dressList.slice(0, 3)) {
+        merged.push({ key: `dress:${q}`, label: q, kind: 'dress', query: q })
+      }
+      for (const q of idList.slice(0, 2)) {
+        merged.push({ key: `id:${q}`, label: `#${q}`, kind: 'id', query: q })
+      }
+      for (const q of liveList.slice(0, 1)) {
+        merged.push({ key: `live:${q}`, label: `直播间 ${q}`, kind: 'live', query: q })
+      }
+      setRecentItems(merged.slice(0, 5))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const trimmed = quickQuery.trim()
   const isDigits = /^\d+$/.test(trimmed)
 
-  const previewItems = queueItems.slice(0, 6)
+  const previewItems = queueItems.slice(0, 5)
   const extraCount = Math.max(0, queueItems.length - previewItems.length)
+
+  const shortcuts = useMemo(
+    () => (recentItems.length > 0 ? recentItems : DEFAULT_SUGGESTIONS),
+    [recentItems]
+  )
 
   const handleQuickSubmit = (e: React.FormEvent): void => {
     e.preventDefault()
@@ -67,86 +133,294 @@ export const HomePage = memo(function HomePage({
     setQuickQuery('')
   }
 
+  const handleShortcutClick = (item: RecentShortcut): void => {
+    if (item.kind === 'dress') {
+      onIntent({ page: 'dress', query: item.query })
+    } else if (item.kind === 'id') {
+      onIntent({ page: 'emoji', tab: 'id', query: item.query })
+    } else {
+      onIntent({ page: 'emoji', tab: 'live', query: item.query })
+    }
+  }
+
   return (
-    <div className="page-container max-w-[1080px]">
-      {/* 万能直达搜索框 */}
-      <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-card">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight text-foreground">快速开始</h1>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              输入关键词搜索收藏集或表情包，输入纯数字直接查表情包 ID 或直播间房间号
-            </p>
-          </div>
-          <span className="hidden rounded-md border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
-            Ctrl+K 全局唤起
-          </span>
-        </div>
+    <div className="page-container max-w-[1040px] gap-4 py-4 pb-6">
+      {/* 顶部 Hero + 万能搜索框 */}
+      <section className="relative overflow-hidden rounded-2xl border border-border/80 bg-card p-5 shadow-card">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(460px_200px_at_0%_0%,color-mix(in_oklab,var(--primary)_9%,transparent),transparent_70%),radial-gradient(420px_200px_at_100%_0%,color-mix(in_oklab,var(--brand-secondary)_11%,transparent),transparent_70%)]"
+        />
 
-        <form onSubmit={handleQuickSubmit} className="mt-3.5 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[240px] flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder="例如：初音未来 / 1925 / 5236391…"
-              className="h-10 w-full rounded-xl border border-border/85 bg-background/70 pr-3 pl-9.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 hover:border-foreground/20 focus:border-primary/50 focus:bg-background focus:ring-2 focus:ring-primary/15"
-            />
+        <div className="relative">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center">
+                <img
+                  src={appLogo}
+                  alt="BiliEmojiDD"
+                  draggable={false}
+                  className="size-10 object-contain drop-shadow-[0_4px_10px_color-mix(in_oklab,var(--primary)_32%,transparent)]"
+                />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-base font-bold tracking-tight text-foreground">
+                  BiliEmojiDD 收藏工作台
+                </h1>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  输入关键词搜收藏集或表情包，输入纯数字直查表情包 ID 或直播间房间号
+                </p>
+              </div>
+            </div>
+
+            <span className="hidden rounded-lg border border-border/75 bg-background/70 px-2.5 py-1 font-mono text-[10px] text-muted-foreground sm:inline">
+              Ctrl+K 全局唤起
+            </span>
           </div>
 
-          {trimmed ? (
-            isDigits ? (
-              <>
-                <Button
-                  size="md"
-                  variant="primary"
-                  type="submit"
-                >
-                  <Hash className="size-4" />
-                  查表情包 #{trimmed}
-                </Button>
-                <Button
-                  size="md"
-                  variant="secondary"
-                  onClick={() => {
-                    onIntent({ page: 'emoji', tab: 'live', query: trimmed })
-                    setQuickQuery('')
-                  }}
-                >
-                  <Radio className="size-4" />
-                  查直播间
-                </Button>
-              </>
+          <form onSubmit={handleQuickSubmit} className="mt-4 flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[240px] flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder="例如：初音未来 / 2233 / 1925 / 5236391…"
+                className="h-10 w-full rounded-xl border border-border/85 bg-background/80 pr-3.5 pl-10 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 hover:border-foreground/20 focus:border-primary/50 focus:bg-background focus:ring-2 focus:ring-primary/15"
+              />
+            </div>
+
+            {trimmed ? (
+              isDigits ? (
+                <>
+                  <Button size="md" variant="primary" type="submit">
+                    <Hash className="size-4" />
+                    查表情包 #{trimmed}
+                  </Button>
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    onClick={() => {
+                      onIntent({ page: 'emoji', tab: 'live', query: trimmed })
+                      setQuickQuery('')
+                    }}
+                  >
+                    <Radio className="size-4" />
+                    查直播间
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button size="md" variant="primary" type="submit">
+                    <Sparkles className="size-4" />
+                    搜收藏集
+                  </Button>
+                  <Button
+                    size="md"
+                    variant="secondary"
+                    onClick={() => {
+                      onIntent({ page: 'emoji', tab: 'all', query: trimmed })
+                      setQuickQuery('')
+                    }}
+                  >
+                    <Smile className="size-4" />
+                    过滤表情包
+                  </Button>
+                </>
+              )
             ) : (
-              <>
-                <Button size="md" variant="primary" type="submit">
-                  <Sparkles className="size-4" />
-                  搜收藏集
-                </Button>
-                <Button
-                  size="md"
-                  variant="secondary"
-                  onClick={() => {
-                    onIntent({ page: 'emoji', tab: 'all', query: trimmed })
-                    setQuickQuery('')
-                  }}
-                >
-                  <Smile className="size-4" />
-                  过滤表情包
-                </Button>
-              </>
-            )
-          ) : (
-            <Button size="md" variant="primary" type="submit">
-              {hasCookie ? '进入表情包库' : '逛逛收藏集'}
-              <ArrowRight className="size-4" />
-            </Button>
-          )}
-        </form>
+              <Button size="md" variant="primary" type="submit">
+                {hasCookie ? '进入表情包库' : '逛逛收藏集'}
+                <ArrowRight className="size-4" />
+              </Button>
+            )}
+          </form>
+
+          {/* 最近搜索 / 推荐直达芯片 */}
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              <Clock className="size-3" />
+              {recentItems.length > 0 ? '最近搜索' : '快速试试'}
+            </span>
+            {shortcuts.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => handleShortcutClick(item)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border/75 bg-background/70 px-2.5 py-0.5 text-[11px] text-foreground/85 transition-colors hover:border-primary/40 hover:bg-primary/8 hover:text-primary"
+              >
+                {item.kind === 'dress' ? (
+                  <Sparkles className="size-2.5 text-primary" />
+                ) : item.kind === 'id' ? (
+                  <Hash className="size-2.5 text-primary" />
+                ) : (
+                  <Radio className="size-2.5 text-primary" />
+                )}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
-      {/* 状态总览条（3 列） */}
+      {/* 双核心视觉入口卡片：表情包库 + 收藏集与装扮 */}
+      <section className="grid gap-3.5 md:grid-cols-2">
+        {/* 表情包库 */}
+        <button
+          type="button"
+          onClick={() => onNavigate('emoji')}
+          className="group relative flex min-h-[196px] cursor-pointer items-stretch justify-between gap-4 overflow-hidden rounded-2xl border border-border/80 bg-card p-5 text-left transition-all duration-180 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-card"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(280px_180px_at_100%_100%,color-mix(in_oklab,var(--primary)_12%,transparent),transparent_72%)] opacity-80 transition-opacity group-hover:opacity-100"
+          />
+
+          <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-between">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-2.5 py-1 text-[11px] font-semibold text-primary">
+                <Smile className="size-3.5" />
+                表情包库
+              </span>
+              <h2 className="mt-3 text-base font-bold tracking-tight text-foreground">
+                全量检索与动图一键复制
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                扫码拉取全部表情包、免登录按 ID 直查、提取直播间专属表情，悬停看 GIF 右键直接复制。
+              </p>
+            </div>
+
+            <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+              <span>打开表情包库</span>
+              <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-1" />
+            </div>
+          </div>
+
+          {/* 右侧 2x2 表情贴纸展示墙 */}
+          <div className="relative z-10 hidden w-[136px] shrink-0 grid-cols-2 gap-2 self-center sm:grid">
+            {EMOJI_SHOWCASE.map((item, idx) => (
+              <div
+                key={idx}
+                style={{ transform: `rotate(${item.rotate})` }}
+                className="sticker-stage flex aspect-square items-center justify-center rounded-xl border border-border/75 p-1.5 shadow-2xs transition-transform duration-200 group-hover:scale-105"
+              >
+                <img
+                  src={item.src}
+                  alt={item.alt}
+                  draggable={false}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+            ))}
+          </div>
+        </button>
+
+        {/* 收藏集与装扮 */}
+        <button
+          type="button"
+          onClick={() => onNavigate('dress')}
+          className="group relative flex min-h-[196px] cursor-pointer items-stretch justify-between gap-4 overflow-hidden rounded-2xl border border-border/80 bg-card p-5 text-left transition-all duration-180 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-card"
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(280px_180px_at_100%_100%,color-mix(in_oklab,var(--brand-secondary)_12%,transparent),transparent_72%)] opacity-80 transition-opacity group-hover:opacity-100"
+          />
+
+          <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-between">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-2.5 py-1 text-[11px] font-semibold text-primary">
+                <Sparkles className="size-3.5" />
+                收藏集与装扮
+              </span>
+              <h2 className="mt-3 text-base font-bold tracking-tight text-foreground">
+                静态画廊与动态视频剧场
+              </h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                关键词直搜 B 站收藏集，高清灯箱缩放看图、内置剧场流畅播放动态视频并按需拆分下载。
+              </p>
+            </div>
+
+            <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
+              <span>浏览收藏集</span>
+              <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-1" />
+            </div>
+          </div>
+
+          {/* 右侧扇形叠放收藏集卡片 */}
+          <div className="relative z-10 hidden w-[144px] shrink-0 items-center justify-center self-center sm:flex">
+            <div className="flex items-center -space-x-6">
+              {DRESS_SHOWCASE.map((item, idx) => (
+                <div
+                  key={idx}
+                  className={cn(
+                    'h-[112px] w-[66px] overflow-hidden rounded-xl border border-border/80 bg-muted shadow-xs transition-transform duration-220 group-hover:scale-105',
+                    item.cls
+                  )}
+                >
+                  <img
+                    src={item.src}
+                    alt={item.alt}
+                    draggable={false}
+                    className="size-full object-cover"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </button>
+      </section>
+
+      {/* 待下载队列快捷预览条（仅队列非空时展示） */}
+      {queueItems.length > 0 && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/[0.04] px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex items-center -space-x-2">
+              {previewItems.map((item) => {
+                const cover = queueItemCover(item)
+                return (
+                  <div
+                    key={item.key}
+                    title={queueItemTitle(item)}
+                    className="sticker-stage flex size-9 items-center justify-center overflow-hidden rounded-lg border-2 border-card shadow-2xs"
+                  >
+                    {cover ? (
+                      <BiliImage
+                        src={biliThumbUrl(cover, 128)}
+                        fallbackSrc={cover}
+                        alt={queueItemTitle(item)}
+                        iconSize="xs"
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <Download className="size-3.5 text-muted-foreground" />
+                    )}
+                  </div>
+                )
+              })}
+              {extraCount > 0 && (
+                <div className="flex size-9 items-center justify-center rounded-lg border-2 border-card bg-muted text-[11px] font-semibold text-muted-foreground tabular-nums">
+                  +{extraCount}
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-foreground tabular-nums">
+                队列就绪 · 共 {queueItems.length} 项待下载
+              </div>
+              <div className="text-[11px] text-muted-foreground">
+                下载完成后成功项会自动移出队列
+              </div>
+            </div>
+          </div>
+
+          <Button size="xs" variant="primary" onClick={() => onNavigate('download')}>
+            前往批量下载
+            <ArrowRight className="size-3.5" />
+          </Button>
+        </section>
+      )}
+
+      {/* 底部 3 列紧凑状态条 */}
       <section className="grid gap-3 md:grid-cols-3">
         {/* 账号状态 */}
         <button
@@ -154,7 +428,7 @@ export const HomePage = memo(function HomePage({
           onClick={() => onNavigate('setting')}
           className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border/75 bg-card p-3.5 text-left transition-colors hover:border-primary/35"
         >
-          <span className="relative flex size-10 shrink-0">
+          <span className="relative flex size-9 shrink-0">
             <span className="flex size-full items-center justify-center overflow-hidden rounded-full bg-muted text-muted-foreground ring-1 ring-border/70">
               {account?.face ? (
                 <BiliImage
@@ -185,10 +459,10 @@ export const HomePage = memo(function HomePage({
           </span>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] text-muted-foreground">B 站账号</div>
-            <div className="truncate text-sm font-semibold text-foreground">
+            <div className="truncate text-xs font-semibold text-foreground">
               {account?.name || (hasCookie ? '已登录' : '未登录')}
             </div>
-            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+            <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
               {snapshot?.cookieState === 'invalid'
                 ? '登录已失效，点击重新登录'
                 : account?.mid
@@ -198,13 +472,13 @@ export const HomePage = memo(function HomePage({
                     : '点击前往登录'}
             </div>
           </div>
-          <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+          <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
 
         {/* 下载目录 */}
         <div className="flex items-center gap-3 rounded-2xl border border-border/75 bg-card p-3.5">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-blue/12 text-brand-blue">
-            <FolderOpen className="size-4.5" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+            <FolderOpen className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] text-muted-foreground">默认下载目录</div>
@@ -214,8 +488,8 @@ export const HomePage = memo(function HomePage({
             >
               {downloadDir ?? '读取中…'}
             </div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
-              并发 {snapshot?.config.maxWorkers ?? 8} 线程
+            <div className="mt-0.5 text-[10px] text-muted-foreground tabular-nums">
+              并发 {snapshot?.config.maxWorkers ?? 8} 线程 · 缓存上限 {snapshot?.config.cacheLimitMb ?? 512} MB
             </div>
           </div>
           {downloadDir && (
@@ -239,130 +513,20 @@ export const HomePage = memo(function HomePage({
           onClick={() => onNavigate('download')}
           className="flex cursor-pointer items-center gap-3 rounded-2xl border border-border/75 bg-card p-3.5 text-left transition-colors hover:border-primary/35"
         >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
-            <Download className="size-4.5" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary">
+            <Download className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
             <div className="text-[11px] text-muted-foreground">待下载队列</div>
-            <div className="text-sm font-semibold text-foreground tabular-nums">
+            <div className="text-xs font-semibold text-foreground tabular-nums">
               {queueItems.length > 0 ? `${queueItems.length} 个项目等待下载` : '当前队列为空'}
             </div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
+            <div className="mt-0.5 text-[10px] text-muted-foreground">
               支持表情包、收藏集、直播间混排
             </div>
           </div>
-          <ArrowRight className="size-4 shrink-0 text-muted-foreground" />
+          <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
-      </section>
-
-      {/* 待下载队列可视化预览（有项时才展示） */}
-      {queueItems.length > 0 && (
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/75 bg-card px-4 py-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex items-center -space-x-2">
-              {previewItems.map((item) => {
-                const cover = queueItemCover(item)
-                return (
-                  <div
-                    key={item.key}
-                    title={queueItemTitle(item)}
-                    className="sticker-stage flex size-10 items-center justify-center overflow-hidden rounded-lg border-2 border-card shadow-2xs"
-                  >
-                    {cover ? (
-                      <BiliImage
-                        src={biliThumbUrl(cover, 128)}
-                        fallbackSrc={cover}
-                        alt={queueItemTitle(item)}
-                        iconSize="xs"
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      <Download className="size-3.5 text-muted-foreground" />
-                    )}
-                  </div>
-                )
-              })}
-              {extraCount > 0 && (
-                <div className="flex size-10 items-center justify-center rounded-lg border-2 border-card bg-muted text-[11px] font-semibold text-muted-foreground tabular-nums">
-                  +{extraCount}
-                </div>
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-foreground">
-                队列就绪 · 共 {queueItems.length} 项
-              </div>
-              <div className="text-[11px] text-muted-foreground">
-                下载完成后成功项会自动移出队列
-              </div>
-            </div>
-          </div>
-
-          <Button size="xs" variant="primary" onClick={() => onNavigate('download')}>
-            前往批量下载
-            <ArrowRight className="size-3.5" />
-          </Button>
-        </section>
-      )}
-
-      {/* 核心功能模块入口 */}
-      <section className="grid gap-3 sm:grid-cols-2">
-        {[
-          {
-            page: 'emoji' as AppPage,
-            title: '表情包库',
-            desc: '全量表情包检索、按 ID 免登录直查、直播间专属表情，支持动图一键复制',
-            icon: Smile,
-            tone: 'bg-primary/12 text-primary'
-          },
-          {
-            page: 'dress' as AppPage,
-            title: '收藏集与装扮',
-            desc: '搜索 B 站收藏集，静态卡片画廊看图、动态视频剧场预览与拆分下载',
-            icon: Sparkles,
-            tone: 'bg-brand-blue/12 text-brand-blue'
-          },
-          {
-            page: 'download' as AppPage,
-            title: '下载队列',
-            desc: '跨页面收集待下载素材，逐包切换 GIF 选项并多线程并发落盘',
-            icon: Download,
-            tone: 'bg-amber/15 text-amber-ink'
-          },
-          {
-            page: 'setting' as AppPage,
-            title: '偏好设置',
-            desc: '扫码 / Cookie 登录管理、默认目录、并发数、代理与磁盘缓存上限',
-            icon: Settings,
-            tone: 'bg-green/12 text-green-ink'
-          }
-        ].map((item) => {
-          const Icon = item.icon
-          return (
-            <button
-              key={item.page}
-              type="button"
-              onClick={() => onNavigate(item.page)}
-              className="group flex cursor-pointer items-start gap-3.5 rounded-2xl border border-border/75 bg-card p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-card"
-            >
-              <span
-                className={cn(
-                  'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                  item.tone
-                )}
-              >
-                <Icon className="size-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-foreground">{item.title}</span>
-                  <ArrowRight className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary" />
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{item.desc}</p>
-              </div>
-            </button>
-          )
-        })}
       </section>
     </div>
   )
