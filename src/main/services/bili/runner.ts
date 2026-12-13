@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'fs'
-import { mkdir, opendir } from 'fs/promises'
+import { mkdir, readdir } from 'fs/promises'
 import { dirname, join, resolve } from 'path'
 import type { Dispatcher } from 'undici'
 import type {
@@ -56,17 +56,14 @@ export function downloadedExists(folderPath: string): boolean {
 }
 
 /**
- * 异步判断目标下载目录是否已存在且非空：仅探测首条目录项后立即关闭句柄，避免阻塞主进程事件循环。
+ * 异步判断目标下载目录是否已存在且非空。
+ * 使用 readdir 而非 opendir：Electron 45 主进程中大量并发 opendir 时，
+ * node::fs_dir::DirHandle::New 会在回调里解引用空指针导致 0xC0000005 崩溃。
  */
 export async function downloadedExistsAsync(folderPath: string): Promise<boolean> {
   try {
-    const dir = await opendir(folderPath)
-    try {
-      const first = await dir.read()
-      return first !== null
-    } finally {
-      await dir.close()
-    }
+    const names = await readdir(folderPath)
+    return names.length > 0
   } catch {
     return false
   }
