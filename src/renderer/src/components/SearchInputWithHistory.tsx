@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Clock, Search, X } from 'lucide-react'
+import { Clock, Pin, Search, X } from 'lucide-react'
+import type { PinnedSearchItem } from '@shared/types'
 import { cn } from '@/lib/utils'
 
 interface SearchInputWithHistoryProps {
@@ -12,6 +13,9 @@ interface SearchInputWithHistoryProps {
   onSelectHistory: (value: string) => void
   onRemoveHistory: (value: string) => void
   onClearHistory?: () => void
+  pinned?: PinnedSearchItem[]
+  onSelectPinned?: (item: PinnedSearchItem) => void
+  onUnpin?: (query: string) => void
   placeholder?: string
   icon?: ReactNode
   mono?: boolean
@@ -38,6 +42,9 @@ export function SearchInputWithHistory({
   onSelectHistory,
   onRemoveHistory,
   onClearHistory,
+  pinned = [],
+  onSelectPinned,
+  onUnpin,
   placeholder = '搜索…',
   icon,
   mono = false,
@@ -82,11 +89,20 @@ export function SearchInputWithHistory({
     return () => window.removeEventListener('mousedown', onPointerDown)
   }, [open])
 
-  const filteredHistory = value.trim()
-    ? history.filter((item) => item.toLowerCase().includes(value.trim().toLowerCase()))
-    : history
+  const kw = value.trim().toLowerCase()
+  const filteredPinned = kw
+    ? pinned.filter(
+        (item) =>
+          item.query.toLowerCase().includes(kw) || item.label.toLowerCase().includes(kw)
+      )
+    : pinned
+  const pinnedQuerySet = new Set(pinned.map((item) => item.query))
+  const filteredHistory = (
+    kw ? history.filter((item) => item.toLowerCase().includes(kw)) : history
+  ).filter((item) => !pinnedQuerySet.has(item))
 
-  const showDropdown = open && filteredHistory.length > 0 && rect !== null
+  const showDropdown =
+    open && (filteredPinned.length > 0 || filteredHistory.length > 0) && rect !== null
 
   return (
     <div ref={containerRef} className={cn('relative', className)}>
@@ -153,61 +169,127 @@ export function SearchInputWithHistory({
                 style={{ top: rect.top, left: rect.left, width: rect.width }}
                 className="fixed z-50 overflow-hidden rounded-xl border border-border/90 bg-popover p-1.5 shadow-float"
               >
-                <div className="flex items-center justify-between px-2 py-1 text-[10px] font-medium text-muted-foreground">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="size-3" />
-                    最近搜索
-                  </span>
-                  {onClearHistory && history.length > 1 && (
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        onClearHistory()
-                        setOpen(false)
-                      }}
-                      className="cursor-pointer text-[10px] text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      全部清空
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-56 overflow-y-auto">
-                  {filteredHistory.map((item) => (
-                    <div
-                      key={item}
-                      className="group flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-muted/70"
-                    >
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setOpen(false)
-                          onSelectHistory(item)
-                        }}
-                        className={cn(
-                          'min-w-0 flex-1 cursor-pointer truncate text-left text-foreground',
-                          mono && 'font-mono'
-                        )}
-                      >
-                        {item}
-                      </button>
-                      <button
-                        type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          onRemoveHistory(item)
-                        }}
-                        title="移除该记录"
-                        className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/10 hover:text-foreground group-hover:opacity-100"
-                      >
-                        <X className="size-3" />
-                      </button>
+                {filteredPinned.length > 0 && (
+                  <>
+                    <div className="flex items-center justify-between px-2 py-1 text-[10px] font-medium text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Pin className="size-3 text-primary/80" />
+                        已固定
+                      </span>
                     </div>
-                  ))}
-                </div>
+
+                    <div className="max-h-40 overflow-y-auto">
+                      {filteredPinned.map((item) => (
+                        <div
+                          key={`pin-${item.query}`}
+                          className="group flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-muted/70"
+                        >
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setOpen(false)
+                              if (onSelectPinned) {
+                                onSelectPinned(item)
+                              } else {
+                                onSelectHistory(item.query)
+                              }
+                            }}
+                            className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left text-foreground"
+                          >
+                            <span className="truncate font-medium">{item.label}</span>
+                            <span
+                              className={cn(
+                                'shrink-0 text-[11px] text-muted-foreground',
+                                mono && 'font-mono'
+                              )}
+                            >
+                              {item.query}
+                            </span>
+                          </button>
+                          {onUnpin && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                onUnpin(item.query)
+                              }}
+                              title="取消固定"
+                              className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/10 hover:text-foreground group-hover:opacity-100"
+                            >
+                              <X className="size-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {filteredPinned.length > 0 && filteredHistory.length > 0 && (
+                  <div className="my-1 border-t border-border/60" />
+                )}
+
+                {filteredHistory.length > 0 && (
+                  <>
+                    <div className="flex items-center justify-between px-2 py-1 text-[10px] font-medium text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3" />
+                        最近搜索
+                      </span>
+                      {onClearHistory && history.length > 1 && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            onClearHistory()
+                            if (filteredPinned.length === 0) setOpen(false)
+                          }}
+                          className="cursor-pointer text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          全部清空
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-56 overflow-y-auto">
+                      {filteredHistory.map((item) => (
+                        <div
+                          key={item}
+                          className="group flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-muted/70"
+                        >
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setOpen(false)
+                              onSelectHistory(item)
+                            }}
+                            className={cn(
+                              'min-w-0 flex-1 cursor-pointer truncate text-left text-foreground',
+                              mono && 'font-mono'
+                            )}
+                          >
+                            {item}
+                          </button>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onRemoveHistory(item)
+                            }}
+                            title="移除该记录"
+                            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-foreground/10 hover:text-foreground group-hover:opacity-100"
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </motion.div>
             )}
           </AnimatePresence>,

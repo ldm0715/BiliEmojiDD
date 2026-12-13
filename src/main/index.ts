@@ -11,6 +11,7 @@ import {
   registerMediaCacheProtocol
 } from './services/mediaCacheProtocol'
 import { resolveRuntimeProxy, syncSessionProxy } from './services/proxyRuntime'
+import { PinnedSearchStore } from './services/pinnedSearch'
 import { SearchHistoryStore } from './services/searchHistory'
 import {
   DEFAULT_WINDOW_METRICS,
@@ -343,6 +344,7 @@ if (!singleInstanceLock) {
       resolveProxy: () => resolveRuntimeProxy(config)
     })
     const history = new SearchHistoryStore(config.baseDir)
+    const pinned = new PinnedSearchStore(config.baseDir)
     const windowStateStore = new WindowStateStore(config.baseDir)
 
     // 启动时同步代理模式到渲染进程默认 Session（默认 off = 直连）
@@ -352,7 +354,7 @@ if (!singleInstanceLock) {
 
     registerAppIpc(
       () => mainWindow,
-      { config, cache, cookieStatus, history },
+      { config, cache, cookieStatus, history, pinned },
       {
         forceClose: () => {
           closeFlow.force = true

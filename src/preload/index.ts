@@ -103,6 +103,9 @@ const api: ElectronAPI = {
   addSearchHistory: (ns, query) => invoke(IPC_CHANNELS.HISTORY_ADD, ns, query),
   removeSearchHistory: (ns, query) => invoke(IPC_CHANNELS.HISTORY_REMOVE, ns, query),
   clearSearchHistory: (ns) => invoke(IPC_CHANNELS.HISTORY_CLEAR, ns),
+  listPinnedSearches: (ns) => invoke(IPC_CHANNELS.PINNED_LIST, ns),
+  pinSearch: (ns, item) => invoke(IPC_CHANNELS.PINNED_ADD, ns, item),
+  unpinSearch: (ns, query) => invoke(IPC_CHANNELS.PINNED_REMOVE, ns, query),
   copyImageToClipboard: (url, fallbackStaticUrl) =>
     invoke(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, url, fallbackStaticUrl)
 }

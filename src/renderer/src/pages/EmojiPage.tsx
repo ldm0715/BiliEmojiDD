@@ -8,6 +8,8 @@ import {
   FolderOpen,
   Hash,
   Loader2,
+  Pin,
+  PinOff,
   Plus,
   Radio,
   RefreshCw,
@@ -20,7 +22,8 @@ import type {
   ConfigSnapshot,
   DownloadProgressEvent,
   EmotePackage,
-  LiveEmotePack
+  LiveEmotePack,
+  PinnedSearchItem
 } from '@shared/types'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge from '@/components/smoothui/badge'
@@ -29,6 +32,7 @@ import Progress from '@/components/smoothui/progress'
 import { EmojiDetailPanel } from '@/components/EmojiDetailPanel'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
 import { PaginationBar } from '@/components/PaginationBar'
+import { PinnedSearchBar } from '@/components/PinnedSearchBar'
 import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
 import { BiliImage } from '@/components/ui/bili-image'
@@ -306,6 +310,7 @@ export const EmojiPage = memo(function EmojiPage({
   // ---- Tab 2: 按 ID 查询 ----
   const [idQuery, setIdQuery] = useState('')
   const [idHistory, setIdHistory] = useState<string[]>([])
+  const [idPinned, setIdPinned] = useState<PinnedSearchItem[]>([])
   const [loadingId, setLoadingId] = useState(false)
   const [queriedPkg, setQueriedPkg] = useState<EmotePackage | null>(null)
   const [queriedDownloaded, setQueriedDownloaded] = useState(false)
@@ -313,6 +318,7 @@ export const EmojiPage = memo(function EmojiPage({
   // ---- Tab 3: 直播间专属表情 ----
   const [roomQuery, setRoomQuery] = useState('')
   const [roomHistory, setRoomHistory] = useState<string[]>([])
+  const [roomPinned, setRoomPinned] = useState<PinnedSearchItem[]>([])
   const [loadingLive, setLoadingLive] = useState(false)
   const [livePack, setLivePack] = useState<LiveEmotePack | null>(null)
   const [liveDownloaded, setLiveDownloaded] = useState(false)
@@ -323,11 +329,13 @@ export const EmojiPage = memo(function EmojiPage({
   const hasCookie = Boolean(snapshot?.config.cookie)
   const downloadDir = snapshot?.config.downloadDir
 
-  // 初始化搜索历史
+  // 初始化搜索历史与常用固定项
   useEffect(() => {
     void window.api.listSearchHistory('emoji_filter').then(setFilterHistory).catch(() => undefined)
     void window.api.listSearchHistory('emoji_id').then(setIdHistory).catch(() => undefined)
     void window.api.listSearchHistory('live_room').then(setRoomHistory).catch(() => undefined)
+    void window.api.listPinnedSearches('emoji_id').then(setIdPinned).catch(() => undefined)
+    void window.api.listPinnedSearches('live_room').then(setRoomPinned).catch(() => undefined)
   }, [])
 
   const loadAllPackages = useCallback(
@@ -386,13 +394,23 @@ export const EmojiPage = memo(function EmojiPage({
         setQueriedPkg(pkg)
         const nextHist = await window.api.addSearchHistory('emoji_id', raw).catch(() => null)
         if (nextHist) setIdHistory(nextHist)
+        if (idPinned.some((item) => item.query === String(pkg.id))) {
+          const nextPinned = await window.api
+            .pinSearch('emoji_id', {
+              query: String(pkg.id),
+              label: pkg.text,
+              coverUrl: pkg.url ?? undefined
+            })
+            .catch(() => null)
+          if (nextPinned) setIdPinned(nextPinned)
+        }
       } catch (err) {
         toast.error(errorMessage(err, `查询表情包 ${id} 失败`))
       } finally {
         setLoadingId(false)
       }
     },
-    [idQuery]
+    [idQuery, idPinned]
   )
 
   // ---- 直播间专属表情 ----
@@ -416,14 +434,82 @@ export const EmojiPage = memo(function EmojiPage({
         setLiveProgress(null)
         const nextHist = await window.api.addSearchHistory('live_room', raw).catch(() => null)
         if (nextHist) setRoomHistory(nextHist)
+        if (roomPinned.some((item) => item.query === pack.roomId)) {
+          const nextPinned = await window.api
+            .pinSearch('live_room', {
+              query: pack.roomId,
+              label: pack.roomName,
+              coverUrl: pack.anchorFace || undefined
+            })
+            .catch(() => null)
+          if (nextPinned) setRoomPinned(nextPinned)
+        }
       } catch (err) {
         toast.error(errorMessage(err, '获取直播间表情失败'))
       } finally {
         setLoadingLive(false)
       }
     },
-    [roomQuery]
+    [roomQuery, roomPinned]
   )
+
+  const handleTogglePinId = useCallback(async (pkg: EmotePackage): Promise<void> => {
+    const query = String(pkg.id)
+    const alreadyPinned = idPinned.some((item) => item.query === query)
+    try {
+      if (alreadyPinned) {
+        const next = await window.api.unpinSearch('emoji_id', query)
+        setIdPinned(next)
+        toast.success(`已取消固定「${pkg.text}」`)
+      } else {
+        const next = await window.api.pinSearch('emoji_id', {
+          query,
+          label: pkg.text,
+          coverUrl: pkg.url ?? undefined
+        })
+        setIdPinned(next)
+        toast.success(`已固定表情包「${pkg.text}」`)
+      }
+    } catch (err) {
+      toast.error(errorMessage(err, '更新固定列表失败'))
+    }
+  }, [idPinned])
+
+  const handleUnpinId = useCallback((query: string): void => {
+    void window.api
+      .unpinSearch('emoji_id', query)
+      .then(setIdPinned)
+      .catch(() => undefined)
+  }, [])
+
+  const handleTogglePinRoom = useCallback(async (pack: LiveEmotePack): Promise<void> => {
+    const query = pack.roomId
+    const alreadyPinned = roomPinned.some((item) => item.query === query)
+    try {
+      if (alreadyPinned) {
+        const next = await window.api.unpinSearch('live_room', query)
+        setRoomPinned(next)
+        toast.success(`已取消固定「${pack.roomName}」`)
+      } else {
+        const next = await window.api.pinSearch('live_room', {
+          query,
+          label: pack.roomName,
+          coverUrl: pack.anchorFace || undefined
+        })
+        setRoomPinned(next)
+        toast.success(`已固定直播间「${pack.roomName}」`)
+      }
+    } catch (err) {
+      toast.error(errorMessage(err, '更新固定列表失败'))
+    }
+  }, [roomPinned])
+
+  const handleUnpinRoom = useCallback((query: string): void => {
+    void window.api
+      .unpinSearch('live_room', query)
+      .then(setRoomPinned)
+      .catch(() => undefined)
+  }, [])
 
   // 响应来自工作台或命令面板的直达意图
   useEffect(() => {
@@ -772,6 +858,9 @@ export const EmojiPage = memo(function EmojiPage({
                   .then(setIdHistory)
                   .catch(() => undefined)
               }
+              pinned={idPinned}
+              onSelectPinned={(item) => void handleQueryById(item.query)}
+              onUnpin={handleUnpinId}
               icon={<Hash className="size-3.5" />}
               mono
               placeholder="输入表情包 ID，例如 1、451、1925"
@@ -809,6 +898,9 @@ export const EmojiPage = memo(function EmojiPage({
                   .then(setRoomHistory)
                   .catch(() => undefined)
               }
+              pinned={roomPinned}
+              onSelectPinned={(item) => void handleFetchLive(item.query)}
+              onUnpin={handleUnpinRoom}
               icon={<Radio className="size-3.5" />}
               mono
               placeholder="输入直播间房间号，例如 5236391"
@@ -1059,6 +1151,14 @@ export const EmojiPage = memo(function EmojiPage({
             transition={{ duration: 0.16, ease: EASE_OUT }}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
+            <PinnedSearchBar
+              items={idPinned}
+              activeQuery={queriedPkg ? String(queriedPkg.id) : null}
+              prefix="#"
+              onSelect={(item) => void handleQueryById(item.query)}
+              onUnpin={handleUnpinId}
+            />
+
             <AnimatePresence mode="wait" initial={false}>
               {loadingId ? (
                 <motion.div
@@ -1092,6 +1192,34 @@ export const EmojiPage = memo(function EmojiPage({
                       setQueriedDownloaded(isDone)
                       handlePkgDownloadedChange(pkgId, isDone)
                     }}
+                    headerExtra={
+                      <Button
+                        size="sm"
+                        variant={
+                          idPinned.some((item) => item.query === String(queriedPkg.id))
+                            ? 'secondary'
+                            : 'ghost'
+                        }
+                        onClick={() => void handleTogglePinId(queriedPkg)}
+                        title={
+                          idPinned.some((item) => item.query === String(queriedPkg.id))
+                            ? '从常用固定中移除'
+                            : '固定到常用栏，方便下次直查'
+                        }
+                      >
+                        {idPinned.some((item) => item.query === String(queriedPkg.id)) ? (
+                          <>
+                            <PinOff className="size-3.5 text-primary" />
+                            已固定
+                          </>
+                        ) : (
+                          <>
+                            <Pin className="size-3.5" />
+                            固定
+                          </>
+                        )}
+                      </Button>
+                    }
                     onClose={() => setQueriedPkg(null)}
                   />
                 </motion.div>
@@ -1126,6 +1254,15 @@ export const EmojiPage = memo(function EmojiPage({
             transition={{ duration: 0.16, ease: EASE_OUT }}
             className="flex min-h-0 flex-1 flex-col overflow-hidden"
           >
+            <PinnedSearchBar
+              items={roomPinned}
+              activeQuery={livePack?.roomId ?? null}
+              prefix=""
+              roundCover
+              onSelect={(item) => void handleFetchLive(item.query)}
+              onUnpin={handleUnpinRoom}
+            />
+
             <AnimatePresence mode="wait" initial={false}>
               {loadingLive ? (
                 <motion.div
@@ -1189,6 +1326,33 @@ export const EmojiPage = memo(function EmojiPage({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant={
+                            roomPinned.some((item) => item.query === livePack.roomId)
+                              ? 'secondary'
+                              : 'ghost'
+                          }
+                          onClick={() => void handleTogglePinRoom(livePack)}
+                          title={
+                            roomPinned.some((item) => item.query === livePack.roomId)
+                              ? '从常用固定中移除'
+                              : '固定到常用栏，方便下次直查'
+                          }
+                        >
+                          {roomPinned.some((item) => item.query === livePack.roomId) ? (
+                            <>
+                              <PinOff className="size-3.5 text-primary" />
+                              已固定
+                            </>
+                          ) : (
+                            <>
+                              <Pin className="size-3.5" />
+                              固定
+                            </>
+                          )}
+                        </Button>
+
                         {liveTiles.length > 0 && (
                           <AnimatePresence mode="wait" initial={false}>
                             {liveDownloaded ? (

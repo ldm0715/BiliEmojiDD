@@ -8,6 +8,8 @@ import type {
   DownloadedCheckItem,
   IpcResult,
   MixedBatchRequest,
+  PinnedSearchInput,
+  PinnedSearchNamespace,
   SearchHistoryNamespace,
   SerializedAppError
 } from '@shared/types'
@@ -42,6 +44,7 @@ import {
   resolveRuntimeProxyRedacted,
   syncSessionProxy
 } from './services/proxyRuntime'
+import type { PinnedSearchStore } from './services/pinnedSearch'
 import type { SearchHistoryStore } from './services/searchHistory'
 import { checkGithubUpdate } from './services/updater'
 
@@ -50,6 +53,7 @@ export interface MainServiceContainer {
   cache: AppCacheManager
   cookieStatus: CookieStatusManager
   history: SearchHistoryStore
+  pinned: PinnedSearchStore
 }
 
 export interface WindowControlHooks {
@@ -506,6 +510,17 @@ export function registerAppIpc(
   )
 
   handleSafe(IPC_CHANNELS.HISTORY_CLEAR, (ns: SearchHistoryNamespace) => history.clear(ns))
+
+  handleSafe(IPC_CHANNELS.PINNED_LIST, (ns: PinnedSearchNamespace) => services.pinned.list(ns))
+
+  handleSafe(
+    IPC_CHANNELS.PINNED_ADD,
+    (ns: PinnedSearchNamespace, item: PinnedSearchInput) => services.pinned.pin(ns, item)
+  )
+
+  handleSafe(IPC_CHANNELS.PINNED_REMOVE, (ns: PinnedSearchNamespace, query: string) =>
+    services.pinned.unpin(ns, query)
+  )
 
   handleSafe(
     IPC_CHANNELS.CLIPBOARD_COPY_IMAGE,

@@ -7,6 +7,7 @@ import { AppCacheManager, cookieFingerprint } from './appCache'
 import { ConfigStore } from './config'
 import { CookieStatusManager, INVALID_TRUST_MS, VALID_TRUST_MS } from './cookieStatus'
 import { DiskCache } from './diskCache'
+import { PinnedSearchStore } from './pinnedSearch'
 import { SearchHistoryStore } from './searchHistory'
 import { collectPendingReleases, compareSemver } from './updater'
 import {
@@ -191,6 +192,36 @@ describe('SearchHistoryStore', () => {
 
     reloaded.clear('dress')
     expect(reloaded.list('dress')).toEqual([])
+  })
+})
+
+describe('PinnedSearchStore', () => {
+  it('persists pinned items per namespace, updates metadata in place, and unpins cleanly', () => {
+    const dir = makeTempDir()
+    const store = new PinnedSearchStore(dir)
+
+    store.pin('emoji_id', { query: '1925', label: '某套表情包', coverUrl: 'https://a.png' })
+    store.pin('emoji_id', { query: '451', label: '经典表情' })
+    store.pin('live_room', { query: '5236391', label: '某主播直播间', coverUrl: 'https://b.jpg' })
+
+    expect(store.list('emoji_id').map((x) => x.query)).toEqual(['451', '1925'])
+    expect(store.list('live_room')).toHaveLength(1)
+
+    // 重复 pin 同一 query 时就地更新元数据且保留顺序
+    const beforePinnedAt = store.list('emoji_id')[1].pinnedAt
+    store.pin('emoji_id', { query: '1925', label: '更新后名称', coverUrl: 'https://a2.png' })
+    const updated = store.list('emoji_id')
+    expect(updated.map((x) => x.query)).toEqual(['451', '1925'])
+    expect(updated[1].label).toBe('更新后名称')
+    expect(updated[1].coverUrl).toBe('https://a2.png')
+    expect(updated[1].pinnedAt).toBe(beforePinnedAt)
+
+    const reloaded = new PinnedSearchStore(dir)
+    expect(reloaded.list('emoji_id')).toEqual(updated)
+    expect(reloaded.list('live_room')[0].label).toBe('某主播直播间')
+
+    reloaded.unpin('emoji_id', '451')
+    expect(reloaded.list('emoji_id').map((x) => x.query)).toEqual(['1925'])
   })
 })
 

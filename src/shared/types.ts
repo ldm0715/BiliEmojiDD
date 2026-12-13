@@ -42,6 +42,21 @@ export type PersistedCookieCheckState = 'valid' | 'invalid' | ''
 
 export type SearchHistoryNamespace = 'dress' | 'emoji_id' | 'emoji_filter' | 'live_room'
 
+export type PinnedSearchNamespace = 'emoji_id' | 'live_room'
+
+export interface PinnedSearchItem {
+  query: string
+  label: string
+  coverUrl?: string
+  pinnedAt: number
+}
+
+export interface PinnedSearchInput {
+  query: string
+  label: string
+  coverUrl?: string
+}
+
 export interface AppConfig {
   theme: ThemeMode
   downloadDir: string

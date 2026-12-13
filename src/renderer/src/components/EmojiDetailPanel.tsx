@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Check, Download, FolderOpen, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -26,6 +26,7 @@ interface EmojiDetailPanelProps {
   onDensityChange: (next: GridDensity) => void
   initialDownloaded?: boolean
   onDownloadedChange?: (pkgId: number, downloaded: boolean) => void
+  headerExtra?: ReactNode
   onBack?: () => void
   onClose?: () => void
 }
@@ -43,6 +44,7 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
   onDensityChange,
   initialDownloaded,
   onDownloadedChange,
+  headerExtra,
   onBack,
   onClose
 }: EmojiDetailPanelProps) {
@@ -258,6 +260,7 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
 
           {/* 右侧：未下载显示下载操作，已下载平滑切换为打开对应文件夹 */}
           <div className="flex flex-wrap items-center gap-2">
+            {headerExtra}
             <AnimatePresence mode="wait" initial={false}>
               {downloaded === true ? (
                 <motion.div

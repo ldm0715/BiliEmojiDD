@@ -15,6 +15,9 @@ import type {
   EmotePackage,
   LiveEmotePack,
   MixedBatchRequest,
+  PinnedSearchInput,
+  PinnedSearchItem,
+  PinnedSearchNamespace,
   QrCodeInfo,
   QrPollResult,
   SearchHistoryNamespace,
@@ -75,6 +78,9 @@ export const IPC_CHANNELS = {
   HISTORY_ADD: 'history:add',
   HISTORY_REMOVE: 'history:remove',
   HISTORY_CLEAR: 'history:clear',
+  PINNED_LIST: 'pinned:list',
+  PINNED_ADD: 'pinned:add',
+  PINNED_REMOVE: 'pinned:remove',
   CLIPBOARD_COPY_IMAGE: 'clipboard:copy-image'
 } as const
 
@@ -145,5 +151,8 @@ export interface ElectronAPI {
   addSearchHistory: (ns: SearchHistoryNamespace, query: string) => Promise<string[]>
   removeSearchHistory: (ns: SearchHistoryNamespace, query: string) => Promise<string[]>
   clearSearchHistory: (ns: SearchHistoryNamespace) => Promise<string[]>
+  listPinnedSearches: (ns: PinnedSearchNamespace) => Promise<PinnedSearchItem[]>
+  pinSearch: (ns: PinnedSearchNamespace, item: PinnedSearchInput) => Promise<PinnedSearchItem[]>
+  unpinSearch: (ns: PinnedSearchNamespace, query: string) => Promise<PinnedSearchItem[]>
   copyImageToClipboard: (url: string, fallbackStaticUrl?: string) => Promise<CopyImageResult>
 }
