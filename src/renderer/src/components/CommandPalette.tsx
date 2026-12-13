@@ -248,7 +248,7 @@ export function CommandPalette({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.12 }}
           onClick={() => onOpenChange(false)}
-          className="app-no-drag fixed inset-0 z-[100] flex items-start justify-center bg-black/55 px-4 pt-[14vh]"
+          className="app-no-drag fixed inset-0 z-[100] flex items-start justify-center bg-black/55 px-4 pt-[clamp(48px,12vh,140px)] pb-6"
         >
           <motion.div
             initial={{ opacity: 0, y: -10, scale: 0.98 }}
@@ -256,9 +256,9 @@ export function CommandPalette({
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.14 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-border/90 bg-popover shadow-float"
+            className="flex max-h-[min(76vh,680px)] w-full max-w-[clamp(512px,46vw,740px)] flex-col overflow-hidden rounded-2xl border border-border/90 bg-popover shadow-float"
           >
-            <div className="flex items-center gap-2.5 border-b border-border/70 px-3.5 py-3">
+            <div className="flex shrink-0 items-center gap-2.5 border-b border-border/70 px-4 py-3">
               <Search className="size-4 shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
@@ -273,7 +273,7 @@ export function CommandPalette({
               </kbd>
             </div>
 
-            <div className="max-h-[340px] overflow-y-auto p-1.5">
+            <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
               {items.map((item, idx) => {
                 const active = idx === activeIdx
                 const prevGroup = idx > 0 ? items[idx - 1].group : null
@@ -291,18 +291,18 @@ export function CommandPalette({
                       onMouseEnter={() => setActiveIdx(idx)}
                       onClick={item.run}
                       className={cn(
-                        'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors',
+                        'flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors',
                         active
                           ? 'bg-primary/12 text-foreground'
                           : 'text-foreground/85 hover:bg-muted/60'
                       )}
                     >
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
+                      <span className="flex size-7.5 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
                         {item.icon}
                       </span>
                       <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
                       {item.hint && (
-                        <span className="max-w-[160px] truncate text-[11px] text-muted-foreground">
+                        <span className="max-w-[40%] truncate text-xs text-muted-foreground">
                           {item.hint}
                         </span>
                       )}
@@ -313,7 +313,7 @@ export function CommandPalette({
               })}
             </div>
 
-            <div className="flex items-center justify-between border-t border-border/60 bg-muted/25 px-3.5 py-2 text-[10px] text-muted-foreground">
+            <div className="flex shrink-0 items-center justify-between border-t border-border/60 bg-muted/25 px-4 py-2 text-[11px] text-muted-foreground">
               <span>↑↓ 选择 · Enter 执行</span>
               <span>随时按 Ctrl+K 唤起</span>
             </div>
