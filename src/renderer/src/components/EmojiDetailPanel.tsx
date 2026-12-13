@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowLeft, Check, Download, FolderOpen, Plus, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -72,6 +72,26 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
     key: initialDownloaded !== undefined ? `${pkg.id}:${downloadDir ?? ''}` : '',
     at: initialDownloaded !== undefined ? Date.now() : 0
   })
+
+  const canvasRef = useRef<HTMLDivElement | null>(null)
+  const lastAnimatedPkgIdRef = useRef<number>(pkg.id)
+
+  // 侧栏切包时在不卸载 VirtuosoGrid 的前提下播放纯 GPU 浮现动效
+  useLayoutEffect(() => {
+    if (lastAnimatedPkgIdRef.current === pkg.id) return
+    lastAnimatedPkgIdRef.current = pkg.id
+    const el = canvasRef.current
+    if (!el || typeof el.animate !== 'function') return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    el.getAnimations().forEach((a) => a.cancel())
+    el.animate(
+      [
+        { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ],
+      { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+    )
+  }, [pkg.id])
 
   // 切换表情包时重置包内状态并同步初始已下载状态，避免首帧闪烁
   useEffect(() => {
@@ -393,8 +413,8 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
         )}
       </div>
 
-      {/* 虚拟滚动表情画布：原地复用 VirtuosoGrid 实例，避免切包时整棵卸载重建 */}
-      <div className="min-h-0 flex-1 overflow-hidden">
+      {/* 虚拟滚动表情画布：原地复用 VirtuosoGrid 实例，切包时通过 WAAPI 播放纯 GPU 浮现动画 */}
+      <div ref={canvasRef} className="min-h-0 flex-1 overflow-hidden">
         <EmoteGrid
           items={visibleTiles}
           density={density}

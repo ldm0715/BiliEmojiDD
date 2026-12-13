@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Virtuoso, VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
@@ -274,7 +274,9 @@ export const DressPage = memo(function DressPage({
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [activeVideoIdx, setActiveVideoIdx] = useState(0)
   const [videoSourceIdx, setVideoSourceIdx] = useState(0)
+  const [videoTabVisitedKey, setVideoTabVisitedKey] = useState<string | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  const videoWasPlayingRef = useRef(false)
   const searchGridRef = useRef<VirtuosoGridHandle | null>(null)
   const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
   const searchGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS, active && !detail)
@@ -284,7 +286,9 @@ export const DressPage = memo(function DressPage({
     active && Boolean(detail) && detailTab === 'image'
   )
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
+  const detailImageCanvasRef = useRef<HTMLDivElement | null>(null)
   const detailOpenKeyRef = useRef<string | null>(null)
+  const lastAnimatedDetailKeyRef = useRef<string | null>(null)
   const videoRefreshAtRef = useRef<Map<string, number>>(new Map())
 
   const downloadDir = snapshot?.config.downloadDir
@@ -293,13 +297,57 @@ export const DressPage = memo(function DressPage({
     if (detail) {
       detailScrollRef.current?.scrollTo({ top: 0 })
       detailGridRef.current?.scrollTo({ top: 0 })
+      videoWasPlayingRef.current = false
+    } else {
+      setVideoTabVisitedKey(null)
+      videoWasPlayingRef.current = false
     }
   }, [detail?.summary.key])
 
-  // 离开收藏集页或切离视频 Tab 时暂停视频，避免后台继续出声
+  // 首次在当前收藏集切到视频 Tab 时标记为已挂载，之后在「静态卡片 <-> 动态视频」间保活不重建
   useEffect(() => {
+    if (detail && detailTab === 'video' && videoTabVisitedKey !== detail.summary.key) {
+      setVideoTabVisitedKey(detail.summary.key)
+    }
+  }, [detail, detailTab, videoTabVisitedKey])
+
+  // 侧栏切换收藏集时原地复用 VirtuosoGrid，通过 WAAPI 播放与标题栏同步的纯 GPU 浮现动效
+  useLayoutEffect(() => {
+    const key = detail?.summary.key ?? null
+    if (!key) {
+      lastAnimatedDetailKeyRef.current = null
+      return
+    }
+    const prevKey = lastAnimatedDetailKeyRef.current
+    lastAnimatedDetailKeyRef.current = key
+    if (!prevKey || prevKey === key || detailTab !== 'image') return
+    const el = detailImageCanvasRef.current
+    if (!el || typeof el.animate !== 'function') return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    el.getAnimations().forEach((a) => a.cancel())
+    el.animate(
+      [
+        { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ],
+      { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+    )
+  }, [detail?.summary.key, detailTab])
+
+  // 离开收藏集页或切离视频 Tab 时记住播放状态并暂停，切回时自动续播
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
     if (!active || detailTab !== 'video') {
-      videoRef.current?.pause()
+      if (!video.paused) {
+        videoWasPlayingRef.current = true
+        video.pause()
+      } else {
+        videoWasPlayingRef.current = false
+      }
+    } else if (videoWasPlayingRef.current) {
+      videoWasPlayingRef.current = false
+      void video.play().catch(() => undefined)
     }
   }, [active, detailTab])
 
@@ -1143,151 +1191,156 @@ export const DressPage = memo(function DressPage({
               )}
             </div>
 
-            {/* 详情主内容区：静态卡片采用虚拟网格，动态视频按详情容器宽度自适应剧场布局 */}
-            <div
-              ref={detailScrollRef}
-              className={cn(
-                'min-h-0 flex-1 overflow-hidden',
-                detailTab === 'video' && 'p-3 @[700px]:p-4'
-              )}
-            >
-              <AnimatePresence mode="wait" initial={false}>
-                {detailTab === 'image' ? (
-                  <motion.div
-                    key="dress-tab-image"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.14, ease: EASE_OUT }}
-                    className="h-full"
-                  >
-                    {imageItems.length === 0 ? (
-                      <div className="p-4">
-                        <EmptyState icon={<ImageIcon className="size-6" />} title="该收藏集没有静态卡片" />
-                      </div>
-                    ) : (
-                      <div
-                        ref={detailGridTransition.ref}
-                        style={detailGridTransition.style}
-                        className="h-full"
-                      >
-                        <VirtuosoGrid
-                          ref={detailGridRef}
-                          data={imageItems}
-                          computeItemKey={(_idx, item) => item.key}
-                          increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
-                          className="h-full"
-                          listClassName="virtual-density-grid px-4"
-                          itemClassName="min-w-0"
-                          components={VIRTUAL_GRID_COMPONENTS}
-                          itemContent={renderDetailCard}
-                        />
-                      </div>
-                    )}
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key={`dress-tab-video-${detail.summary.key}`}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.18, ease: EASE_OUT }}
-                    className="h-full"
-                  >
-                    {videoItems.length === 0 ? (
-                      <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
-                    ) : (
-                <div className="grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 @[520px]:grid-cols-[minmax(0,1fr)_200px] @[520px]:grid-rows-[minmax(0,1fr)] @[760px]:grid-cols-[minmax(0,1fr)_250px] @[760px]:gap-4">
-                  {/* 左侧主播放器 */}
-                  <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-neutral-950 p-2.5 @[700px]:p-3">
-                    <div
-                      key={currentVideo?.key ?? 'empty'}
-                      className="grid-enter relative min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-black"
-                    >
-                      {currentVideo && currentVideoUrl && (
-                        <video
-                          ref={videoRef}
-                          key={currentVideoUrl}
-                          src={currentVideoUrl}
-                          poster={biliThumbUrl(currentVideo.poster, 640)}
-                          controls
-                          autoPlay
-                          muted
-                          loop
-                          playsInline
-                          preload="metadata"
-                          onError={() => void handleVideoError()}
-                          className="absolute inset-0 size-full object-contain"
-                        />
-                      )}
-                    </div>
-                    {currentVideo && (
-                      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 px-1 text-xs text-white/85">
-                        <span className="truncate font-medium">{currentVideo.name}</span>
-                        <span className="shrink-0 text-white/50 tabular-nums">
-                          {activeVideoIdx + 1} / {videoItems.length}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 右侧/底部视频播放列表：宽屏与最小窗口均并排在右侧，极窄容器下收拢为单行横向切换条 */}
-                  <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-card">
-                    <div className="hidden border-b border-border/60 px-3 py-2 text-[11px] font-semibold text-muted-foreground @[520px]:block">
-                      视频列表 ({videoItems.length})
-                    </div>
-                    <div className="flex flex-1 gap-1.5 overflow-x-auto p-1.5 @[520px]:flex-col @[520px]:gap-1 @[520px]:overflow-x-hidden @[520px]:overflow-y-auto @[520px]:p-2">
-                      {videoItems.map((vid, idx) => {
-                        const isActive = idx === activeVideoIdx
-                        return (
-                          <button
-                            key={vid.key}
-                            type="button"
-                            onClick={() => {
-                              setActiveVideoIdx(idx)
-                              setVideoSourceIdx(0)
-                            }}
-                            className={cn(
-                              'flex shrink-0 cursor-pointer items-center gap-2 rounded-xl p-1.5 text-left transition-colors @[520px]:w-full @[520px]:gap-2.5',
-                              isActive
-                                ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
-                                : 'hover:bg-muted/60'
-                            )}
-                          >
-                            <div className="relative h-10 w-7.5 shrink-0 overflow-hidden rounded-lg bg-muted/50 @[520px]:h-12 @[520px]:w-9">
-                              {vid.poster ? (
-                                <BiliImage
-                                  src={biliThumbUrl(vid.poster, 128)}
-                                  fallbackSrc={vid.poster}
-                                  alt={vid.name}
-                                  iconSize="xs"
-                                  className="size-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex size-full items-center justify-center text-muted-foreground">
-                                  <Film className="size-3.5" />
-                                </div>
-                              )}
-                              <span className="absolute right-0.5 bottom-0.5 flex size-4 items-center justify-center rounded-full bg-black/65 text-white">
-                                <Play className="size-2.5 fill-current" />
-                              </span>
-                            </div>
-                            <div className="min-w-0 max-w-[120px] @[520px]:max-w-none @[520px]:flex-1">
-                              <div className="truncate text-xs font-medium">{vid.name}</div>
-                              <div className="text-[10px] text-muted-foreground tabular-nums">
-                                #{idx + 1}
-                              </div>
-                            </div>
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
-                </div>
-                    )}
-                  </motion.div>
+            {/* 详情主内容区：双层保活同步方向性交叉滑入，保留静态卡片滚动位置与视频播放进度 */}
+            <div ref={detailScrollRef} className="relative min-h-0 flex-1 overflow-hidden">
+              <motion.div
+                initial={false}
+                animate={{
+                  opacity: detailTab === 'image' ? 1 : 0,
+                  x: detailTab === 'image' ? 0 : -24
+                }}
+                transition={{ duration: 0.2, ease: EASE_OUT }}
+                inert={detailTab !== 'image'}
+                className={cn(
+                  'absolute inset-0 will-change-[transform,opacity]',
+                  detailTab !== 'image' && 'pointer-events-none'
                 )}
-              </AnimatePresence>
+              >
+                <div ref={detailImageCanvasRef} className="h-full">
+                  {imageItems.length === 0 ? (
+                    <div className="p-4">
+                      <EmptyState icon={<ImageIcon className="size-6" />} title="该收藏集没有静态卡片" />
+                    </div>
+                  ) : (
+                    <div
+                      ref={detailGridTransition.ref}
+                      style={detailGridTransition.style}
+                      className="h-full"
+                    >
+                      <VirtuosoGrid
+                        ref={detailGridRef}
+                        data={imageItems}
+                        computeItemKey={(_idx, item) => item.key}
+                        increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                        className="h-full"
+                        listClassName="virtual-density-grid px-4"
+                        itemClassName="min-w-0"
+                        components={VIRTUAL_GRID_COMPONENTS}
+                        itemContent={renderDetailCard}
+                      />
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+
+              {(detailTab === 'video' || videoTabVisitedKey === detail.summary.key) && (
+                <motion.div
+                  key={`dress-tab-video-${detail.summary.key}`}
+                  initial={{ opacity: 0, x: 24 }}
+                  animate={{
+                    opacity: detailTab === 'video' ? 1 : 0,
+                    x: detailTab === 'video' ? 0 : 24
+                  }}
+                  transition={{ duration: 0.2, ease: EASE_OUT }}
+                  inert={detailTab !== 'video'}
+                  className={cn(
+                    'absolute inset-0 p-3 will-change-[transform,opacity] @[700px]:p-4',
+                    detailTab !== 'video' && 'pointer-events-none'
+                  )}
+                >
+                  {videoItems.length === 0 ? (
+                    <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
+                  ) : (
+                    <div className="grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 @[520px]:grid-cols-[minmax(0,1fr)_200px] @[520px]:grid-rows-[minmax(0,1fr)] @[760px]:grid-cols-[minmax(0,1fr)_250px] @[760px]:gap-4">
+                      {/* 左侧主播放器 */}
+                      <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-neutral-950 p-2.5 @[700px]:p-3">
+                        <div
+                          key={currentVideo?.key ?? 'empty'}
+                          className="grid-enter relative min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-black"
+                        >
+                          {currentVideo && currentVideoUrl && (
+                            <video
+                              ref={videoRef}
+                              key={currentVideoUrl}
+                              src={currentVideoUrl}
+                              poster={biliThumbUrl(currentVideo.poster, 640)}
+                              controls
+                              autoPlay
+                              muted
+                              loop
+                              playsInline
+                              preload="metadata"
+                              onError={() => void handleVideoError()}
+                              className="absolute inset-0 size-full object-contain"
+                            />
+                          )}
+                        </div>
+                        {currentVideo && (
+                          <div className="mt-2 flex shrink-0 items-center justify-between gap-2 px-1 text-xs text-white/85">
+                            <span className="truncate font-medium">{currentVideo.name}</span>
+                            <span className="shrink-0 text-white/50 tabular-nums">
+                              {activeVideoIdx + 1} / {videoItems.length}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 右侧/底部视频播放列表：宽屏与最小窗口均并排在右侧，极窄容器下收拢为单行横向切换条 */}
+                      <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-card">
+                        <div className="hidden border-b border-border/60 px-3 py-2 text-[11px] font-semibold text-muted-foreground @[520px]:block">
+                          视频列表 ({videoItems.length})
+                        </div>
+                        <div className="flex flex-1 gap-1.5 overflow-x-auto p-1.5 @[520px]:flex-col @[520px]:gap-1 @[520px]:overflow-x-hidden @[520px]:overflow-y-auto @[520px]:p-2">
+                          {videoItems.map((vid, idx) => {
+                            const isActive = idx === activeVideoIdx
+                            return (
+                              <button
+                                key={vid.key}
+                                type="button"
+                                onClick={() => {
+                                  setActiveVideoIdx(idx)
+                                  setVideoSourceIdx(0)
+                                }}
+                                className={cn(
+                                  'flex shrink-0 cursor-pointer items-center gap-2 rounded-xl p-1.5 text-left transition-colors @[520px]:w-full @[520px]:gap-2.5',
+                                  isActive
+                                    ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
+                                    : 'hover:bg-muted/60'
+                                )}
+                              >
+                                <div className="relative h-10 w-7.5 shrink-0 overflow-hidden rounded-lg bg-muted/50 @[520px]:h-12 @[520px]:w-9">
+                                  {vid.poster ? (
+                                    <BiliImage
+                                      src={biliThumbUrl(vid.poster, 128)}
+                                      fallbackSrc={vid.poster}
+                                      alt={vid.name}
+                                      iconSize="xs"
+                                      className="size-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex size-full items-center justify-center text-muted-foreground">
+                                      <Film className="size-3.5" />
+                                    </div>
+                                  )}
+                                  <span className="absolute right-0.5 bottom-0.5 flex size-4 items-center justify-center rounded-full bg-black/65 text-white">
+                                    <Play className="size-2.5 fill-current" />
+                                  </span>
+                                </div>
+                                <div className="min-w-0 max-w-[120px] @[520px]:max-w-none @[520px]:flex-1">
+                                  <div className="truncate text-xs font-medium">{vid.name}</div>
+                                  <div className="text-[10px] text-muted-foreground tabular-nums">
+                                    #{idx + 1}
+                                  </div>
+                                </div>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              )}
             </div>
 
                 <ImageLightbox
