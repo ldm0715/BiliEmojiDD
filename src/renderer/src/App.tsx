@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
 import type { AppInfo, AppPage, ConfigSnapshot, UpdateCheckResult } from '@shared/types'
 import { useDownloadQueue } from '@/hooks/useDownloadQueue'
 import { useTheme } from '@/hooks/useTheme'
@@ -130,6 +130,12 @@ export function App() {
     }
   }, [])
 
+  const handleSkipUpdateVersion = useCallback(async (version: string): Promise<void> => {
+    const next = await window.api.updateConfig({ ignoredUpdateVersion: version })
+    setConfigSnapshot(next)
+    toast.success(`已跳过 v${version} 的自动弹窗提醒`)
+  }, [])
+
   const handleCloseDialogOpenChange = useCallback((open: boolean) => {
     setClosePromptOpen(open)
     if (!open) {
@@ -201,6 +207,9 @@ export function App() {
             .then((res) => {
               if (cancelled || !res.hasUpdate) return
               setUpdateInfo(res)
+              // 仅抑制已跳过版本的启动自动弹窗，设置页手动检查更新仍可查看
+              const skipped = (snap.config.ignoredUpdateVersion ?? '').trim().replace(/^v/i, '')
+              if (skipped && skipped === res.latestVersion) return
               setUpdateDialogOpen(true)
             })
             .catch(() => undefined)
@@ -362,6 +371,8 @@ export function App() {
         open={updateDialogOpen}
         onOpenChange={setUpdateDialogOpen}
         update={updateInfo}
+        ignoredVersion={configSnapshot?.config.ignoredUpdateVersion}
+        onSkipVersion={handleSkipUpdateVersion}
       />
 
       <Dialog

@@ -4,7 +4,7 @@ import { createDispatcher } from './bili/proxy'
 
 export const GITHUB_REPO_OWNER = 'ldm0715'
 export const GITHUB_REPO_NAME = 'BiliEmojiDD'
-export const GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases?per_page=30`
+export const GITHUB_RELEASES_LIST_API = `https://api.github.com/repos/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases?per_page=100`
 export const GITHUB_RELEASES_PAGE = `https://github.com/${GITHUB_REPO_OWNER}/${GITHUB_REPO_NAME}/releases`
 
 const REQUEST_TIMEOUT_MS = 10_000

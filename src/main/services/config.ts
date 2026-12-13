@@ -104,6 +104,7 @@ export class ConfigStore {
       cookieCheckedHash: '',
       cookieCheckedState: '',
       autoCheckUpdate: true,
+      ignoredUpdateVersion: '',
       confirmOnClose: true
     }
   }
@@ -144,6 +145,10 @@ export class ConfigStore {
       cookieCheckedHash: typeof raw.cookieCheckedHash === 'string' ? raw.cookieCheckedHash : '',
       cookieCheckedState: checkedState,
       autoCheckUpdate: strictBool(raw.autoCheckUpdate, def.autoCheckUpdate),
+      ignoredUpdateVersion:
+        typeof raw.ignoredUpdateVersion === 'string'
+          ? raw.ignoredUpdateVersion.trim().replace(/^v/i, '')
+          : '',
       confirmOnClose: strictBool(raw.confirmOnClose, def.confirmOnClose)
     }
   }
@@ -236,6 +241,9 @@ export class ConfigStore {
     }
     if (patch.autoCheckUpdate !== undefined) {
       next.autoCheckUpdate = Boolean(patch.autoCheckUpdate)
+    }
+    if (patch.ignoredUpdateVersion !== undefined) {
+      next.ignoredUpdateVersion = String(patch.ignoredUpdateVersion).trim().replace(/^v/i, '')
     }
     if (patch.confirmOnClose !== undefined) {
       next.confirmOnClose = Boolean(patch.confirmOnClose)

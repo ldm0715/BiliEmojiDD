@@ -70,6 +70,8 @@ export interface AppConfig {
   cookieCheckedHash: string
   cookieCheckedState: PersistedCookieCheckState
   autoCheckUpdate: boolean
+  /** 跳过自动更新弹窗提醒的版本号（空串表示不跳过；手动检查更新仍可见） */
+  ignoredUpdateVersion: string
   /** 关闭窗口时是否弹出确认框；false 表示直接退出 */
   confirmOnClose: boolean
 }
@@ -84,6 +86,7 @@ export type AppConfigPatch = Partial<
     | 'proxyMode'
     | 'proxyUrl'
     | 'autoCheckUpdate'
+    | 'ignoredUpdateVersion'
     | 'confirmOnClose'
   >
 >

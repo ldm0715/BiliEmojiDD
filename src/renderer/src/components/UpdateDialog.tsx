@@ -1,17 +1,32 @@
-import { Fragment, type ReactNode } from 'react'
-import { ArrowRight, Calendar, Download, ExternalLink, Sparkles } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
+import {
+  ArrowRight,
+  Calendar,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  EyeOff,
+  Sparkles
+} from 'lucide-react'
 import { toast } from 'sonner'
 import type { UpdateCheckResult } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Dialog from '@/components/smoothui/dialog'
+import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 interface UpdateDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   update: UpdateCheckResult | null
+  ignoredVersion?: string
+  onSkipVersion?: (version: string) => Promise<void> | void
 }
+
+const DEFAULT_EXPANDED_COUNT = 2
 
 function formatReleaseDate(iso: string | null): string {
   if (!iso) return ''
@@ -146,13 +161,19 @@ function ReleaseNotesBody({ notes }: { notes: string }) {
 }
 
 /**
- * 发现新版本弹窗：汇总展示当前版本之后所有尚未更新的 Release 变更日志，支持一键直链下载或前往 Release 页。
+ * 发现新版本弹窗：以时间线汇总展示当前版本之后所有尚未更新的 Release 变更日志，
+ * 支持最新 2 个版本默认展开、历史中间版本按需折叠、顶部全部展开/收起以及跳过当前版本。
  */
-export function UpdateDialog({ open, onOpenChange, update }: UpdateDialogProps) {
-  if (!update) return null
-
-  const releases =
-    update.releases.length > 0
+export function UpdateDialog({
+  open,
+  onOpenChange,
+  update,
+  ignoredVersion,
+  onSkipVersion
+}: UpdateDialogProps) {
+  const releases = useMemo(() => {
+    if (!update) return []
+    return update.releases.length > 0
       ? update.releases
       : [
           {
@@ -164,12 +185,62 @@ export function UpdateDialog({ open, onOpenChange, update }: UpdateDialogProps) 
             publishedAt: update.publishedAt
           }
         ]
+  }, [update])
+
+  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set())
+  const [skipping, setSkipping] = useState(false)
+
+  // 每次打开弹窗或检测到新版本集合时，重置为仅展开最新 2 个版本
+  useEffect(() => {
+    if (!open || releases.length === 0) return
+    setExpandedVersions(
+      new Set(releases.slice(0, DEFAULT_EXPANDED_COUNT).map((rel) => rel.version))
+    )
+  }, [open, releases])
+
+  if (!update) return null
+
+  const allExpanded =
+    releases.length > 0 && releases.every((rel) => expandedVersions.has(rel.version))
+  const isAlreadySkipped = Boolean(
+    ignoredVersion && ignoredVersion.replace(/^v/i, '') === update.latestVersion
+  )
+
+  const toggleRelease = (version: string): void => {
+    setExpandedVersions((prev) => {
+      const next = new Set(prev)
+      if (next.has(version)) next.delete(version)
+      else next.add(version)
+      return next
+    })
+  }
+
+  const handleToggleAll = (): void => {
+    if (allExpanded) {
+      setExpandedVersions(new Set(releases.slice(0, 1).map((rel) => rel.version)))
+    } else {
+      setExpandedVersions(new Set(releases.map((rel) => rel.version)))
+    }
+  }
 
   const handleOpenExternal = async (url: string, label: string): Promise<void> => {
     try {
       await window.api.openExternal(url)
     } catch (err) {
       toast.error(errorMessage(err, `打开${label}失败`))
+    }
+  }
+
+  const handleSkip = async (): Promise<void> => {
+    if (!onSkipVersion) return
+    setSkipping(true)
+    try {
+      await onSkipVersion(update.latestVersion)
+      onOpenChange(false)
+    } catch (err) {
+      toast.error(errorMessage(err, '设置跳过版本失败'))
+    } finally {
+      setSkipping(false)
     }
   }
 
@@ -180,20 +251,34 @@ export function UpdateDialog({ open, onOpenChange, update }: UpdateDialogProps) 
       title="发现新版本"
       description={
         releases.length > 1
-          ? `距离当前版本已累计 ${releases.length} 个新版本，以下汇总全部未更新内容`
+          ? `距离当前版本已累计 ${releases.length} 个新版本，按时间线汇总全部未更新内容`
           : '已检测到新的正式发布版本'
       }
       className="sm:max-w-xl"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void handleOpenExternal(update.releaseUrl, '发布页')}
-          >
-            <ExternalLink className="size-3.5" />
-            前往 GitHub Releases
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void handleOpenExternal(update.releaseUrl, '发布页')}
+            >
+              <ExternalLink className="size-3.5" />
+              GitHub Releases
+            </Button>
+            {onSkipVersion && !isAlreadySkipped && (
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={skipping}
+                onClick={() => void handleSkip()}
+                title="不再自动弹窗提醒此版本，后续可在设置页手动检查更新"
+              >
+                <EyeOff className="size-3.5" />
+                跳过 v{update.latestVersion}
+              </Button>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => onOpenChange(false)}>
               稍后提醒
@@ -211,7 +296,7 @@ export function UpdateDialog({ open, onOpenChange, update }: UpdateDialogProps) 
       }
     >
       <div className="space-y-3">
-        {/* 版本对比条 */}
+        {/* 版本对比条 + 全部展开/收起 */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-muted/35 px-3.5 py-2.5">
           <div className="flex items-center gap-2 text-xs">
             <Sparkles className="size-4 text-primary" />
@@ -222,47 +307,129 @@ export function UpdateDialog({ open, onOpenChange, update }: UpdateDialogProps) 
             <Badge variant="default" size="sm" className="font-mono tabular-nums">
               v{update.latestVersion}
             </Badge>
+            {isAlreadySkipped && (
+              <Badge variant="secondary" size="sm">
+                已跳过自动提醒
+              </Badge>
+            )}
           </div>
-          <span className="text-[11px] text-muted-foreground tabular-nums">
-            共 {releases.length} 个版本更新
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="text-[11px] text-muted-foreground tabular-nums">
+              共 {releases.length} 个版本更新
+            </span>
+            {releases.length > 1 && (
+              <button
+                type="button"
+                onClick={handleToggleAll}
+                className="cursor-pointer text-[11px] font-medium text-primary underline-offset-2 hover:underline"
+              >
+                {allExpanded ? '收起历史版本' : '展开全部'}
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* 累计未更新版本变更日志（可独立滚动） */}
-        <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
-          {releases.map((rel, idx) => {
-            const dateText = formatReleaseDate(rel.publishedAt)
-            return (
-              <section
-                key={rel.version}
-                className="rounded-xl border border-border/70 bg-card/80 p-3.5"
-              >
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                      v{rel.version}
-                    </span>
-                    {idx === 0 && (
-                      <Badge variant="success" size="sm">
-                        最新
-                      </Badge>
-                    )}
-                    {rel.name && rel.name !== `v${rel.version}` && rel.name !== rel.version && (
-                      <span className="truncate text-xs text-muted-foreground">{rel.name}</span>
-                    )}
-                  </div>
-                  {dateText && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground tabular-nums">
-                      <Calendar className="size-3" />
-                      {dateText}
-                    </span>
-                  )}
-                </div>
+        {/* 累计未更新版本时间线（可独立滚动） */}
+        <div className="max-h-[360px] overflow-y-auto pr-1">
+          <div className="relative pl-6">
+            {/* 时间线竖轴：与节点圆点共用 left=10px 中心轴 */}
+            {releases.length > 1 && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[20px] bottom-[20px] left-[10px] w-px -translate-x-1/2 bg-border/80"
+              />
+            )}
 
-                <ReleaseNotesBody notes={rel.notes} />
-              </section>
-            )
-          })}
+            <div className="space-y-2.5">
+              {releases.map((rel, idx) => {
+                const dateText = formatReleaseDate(rel.publishedAt)
+                const isExpanded = expandedVersions.has(rel.version)
+                const isLatest = idx === 0
+                const showTitle =
+                  Boolean(rel.name) &&
+                  rel.name !== `v${rel.version}` &&
+                  rel.name !== rel.version
+
+                return (
+                  <div key={rel.version} className="relative">
+                    {/* 时间线节点圆点：置于卡片边框外，避免 1px 边框偏移 */}
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'pointer-events-none absolute top-[15px] -left-[14px] size-2.5 -translate-x-1/2 rounded-full ring-2 ring-background',
+                        isLatest ? 'bg-primary' : 'bg-muted-foreground/45'
+                      )}
+                    />
+
+                    <section
+                      className={cn(
+                        'overflow-hidden rounded-xl border transition-colors',
+                        isLatest
+                          ? 'border-primary/30 bg-card/95'
+                          : 'border-border/70 bg-card/75'
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleRelease(rel.version)}
+                        aria-expanded={isExpanded}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/30"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="shrink-0 font-mono text-xs font-semibold text-foreground tabular-nums">
+                            v{rel.version}
+                          </span>
+                          {isLatest && (
+                            <Badge variant="success" size="sm">
+                              最新
+                            </Badge>
+                          )}
+                          {showTitle && (
+                            <span className="truncate text-xs text-muted-foreground">
+                              {rel.name}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {dateText && (
+                            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground tabular-nums">
+                              <Calendar className="size-3" />
+                              {dateText}
+                            </span>
+                          )}
+                          <motion.span
+                            animate={{ rotate: isExpanded ? 180 : 0 }}
+                            transition={{ duration: 0.18, ease: EASE_OUT }}
+                            className="inline-flex items-center text-muted-foreground"
+                          >
+                            <ChevronDown className="size-3.5" />
+                          </motion.span>
+                        </div>
+                      </button>
+
+                      <AnimatePresence initial={false}>
+                        {isExpanded && (
+                          <motion.div
+                            key="notes"
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.18, ease: EASE_OUT }}
+                            className="overflow-hidden"
+                          >
+                            <div className="border-t border-border/50 px-3.5 pt-2.5 pb-3.5">
+                              <ReleaseNotesBody notes={rel.notes} />
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </section>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
         </div>
       </div>
     </Dialog>
