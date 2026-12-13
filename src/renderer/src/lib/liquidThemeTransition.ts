@@ -4,7 +4,24 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 const CLIP_SVG_ID = 'bili-liquid-theme-defs'
 const CLIP_PATH_ID = 'bili-liquid-theme-clip'
 const SHEEN_SVG_ID = 'bili-liquid-theme-sheen'
+const SHIELD_ID = 'bili-liquid-theme-shield'
 const LAYER_ATTR = 'data-liquid-theme-layer'
+
+const BLOCKED_EVENTS = [
+  'pointerdown',
+  'pointerup',
+  'mousedown',
+  'mouseup',
+  'click',
+  'dblclick',
+  'contextmenu',
+  'wheel',
+  'touchstart',
+  'touchmove',
+  'keydown',
+  'keyup',
+  'keypress'
+] as const
 
 interface Droplet {
   x: number
@@ -49,10 +66,39 @@ function runWithoutTransitions(fn: () => void): void {
   })
 }
 /**
+ * 判断当前是否正处于液体主题切换动画期间。
+ */
+export function isLiquidThemeTransitionActive(): boolean {
+  return activeSession !== null
+}
+
+/**
  * 中止当前正在运行的液体切换会话；commit=true 时立刻落盘最终主题。
  */
 export function cancelLiquidThemeTransition(commit = true): void {
   activeSession?.cancel(commit)
+}
+
+/**
+ * 创建全屏透明交互护盾，防止主题过渡期间鼠标点击、悬停或拖拽穿透到底层真实 DOM。
+ */
+function createInteractionShield(): HTMLDivElement {
+  const shield = document.createElement('div')
+  shield.id = SHIELD_ID
+  shield.setAttribute(LAYER_ATTR, 'true')
+  shield.setAttribute('aria-hidden', 'true')
+  shield.style.cssText = [
+    'position:fixed',
+    'inset:0',
+    'z-index:10000',
+    'pointer-events:auto',
+    'background:transparent',
+    'user-select:none',
+    '-webkit-user-select:none',
+    'cursor:default'
+  ].join(';')
+  document.body.appendChild(shield)
+  return shield
 }
 
 /**
@@ -282,7 +328,7 @@ export function runLiquidThemeTransition(options: {
     movedDarkToRoot = true
   }
 
-  // 创建 SVG clipPath、新主题揭示层与极轻高光描边层
+  // 创建 SVG clipPath、新主题揭示层、极轻高光描边层以及全屏交互锁护盾
   const { svg: defsSvg, wavePath, streamPath, dropsPath } = createClipDefsSvg()
   const revealHost = buildRevealLayer(rootEl, targetDark)
   const {
@@ -291,8 +337,25 @@ export function runLiquidThemeTransition(options: {
     streamRimPath,
     dropRimPath
   } = createSheenOverlaySvg(vw, vh, targetDark)
+  const interactionShield = createInteractionShield()
+
+  // 过渡期间锁定底层交互：阻断键盘/滚轮/指针事件并令 #root 临时 inert
+  const hadInert = rootEl.hasAttribute('inert')
+  rootEl.setAttribute('inert', '')
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
+  }
+
+  const blockInteraction = (event: Event): void => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  for (const eventName of BLOCKED_EVENTS) {
+    window.addEventListener(eventName, blockInteraction, { capture: true, passive: false })
+  }
 
   let rafId = 0
+  let safetyTimer: ReturnType<typeof setTimeout> | null = null
   let finished = false
   let revealed = false
   let startTime = 0
@@ -303,8 +366,19 @@ export function runLiquidThemeTransition(options: {
       cancelAnimationFrame(rafId)
       rafId = 0
     }
+    if (safetyTimer !== null) {
+      clearTimeout(safetyTimer)
+      safetyTimer = null
+    }
+    for (const eventName of BLOCKED_EVENTS) {
+      window.removeEventListener(eventName, blockInteraction, { capture: true })
+    }
+    if (!hadInert) {
+      rootEl.removeAttribute('inert')
+    }
     window.removeEventListener('resize', handleInterrupt)
     document.removeEventListener('visibilitychange', handleVisibility)
+    interactionShield.remove()
     revealHost.remove()
     defsSvg.remove()
     sheenSvg.remove()
@@ -355,6 +429,11 @@ export function runLiquidThemeTransition(options: {
 
   window.addEventListener('resize', handleInterrupt)
   document.addEventListener('visibilitychange', handleVisibility)
+
+  // 兜底定时器：确保即使 rAF 被极端情况挂起也不会永久锁死交互
+  safetyTimer = setTimeout(() => {
+    finish(true)
+  }, Math.ceil(TOTAL_DURATION * 1000) + 600)
 
   activeSession = { cancel }
 

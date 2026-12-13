@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import type { ThemeMode } from '@shared/types'
 import {
   cancelLiquidThemeTransition,
+  isLiquidThemeTransitionActive,
   runLiquidThemeTransition,
   supportsLiquidThemeClip
 } from '@/lib/liquidThemeTransition'
@@ -93,6 +94,10 @@ export function useTheme() {
   }, [])
 
   const setMode = useCallback((next: ThemeMode, origin?: ThemeTransitionOrigin) => {
+    // 主题过渡动画进行中忽略重复切换请求，避免界面状态撕裂
+    if (isLiquidThemeTransitionActive()) {
+      return
+    }
     const nextDark = resolveDark(next)
     const currentDark = document.documentElement.classList.contains('dark')
     localStorage.setItem(STORAGE_KEY, next)
