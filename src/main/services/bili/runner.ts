@@ -193,8 +193,7 @@ export async function downloadMixedBatch(
             url,
             target: join(folder, fileName),
             expectedExt: ext,
-            overwrite: opts.overwrite,
-            cookie: opts.cookie
+            overwrite: opts.overwrite
           })
           added += 1
         }
@@ -230,8 +229,7 @@ export async function downloadMixedBatch(
               url: item.cardImgDownload,
               target: join(folder, `${baseName}.png`),
               expectedExt: '.png',
-              overwrite: opts.overwrite,
-              cookie: opts.cookie
+              overwrite: opts.overwrite
             })
             added += 1
           }
@@ -242,8 +240,7 @@ export async function downloadMixedBatch(
                 url: firstVideo,
                 target: join(folder, `${baseName}.mp4`),
                 expectedExt: '.mp4',
-                overwrite: opts.overwrite,
-                cookie: opts.cookie
+                overwrite: opts.overwrite
               })
               added += 1
             }
@@ -277,8 +274,7 @@ export async function downloadMixedBatch(
           url: em.url,
           target: join(folder, `${baseName}${ext}`),
           expectedExt: liveEmoteExpectedExt(em.url),
-          overwrite: opts.overwrite,
-          cookie: opts.cookie
+          overwrite: opts.overwrite
         })
         added += 1
       }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  AlertTriangle,
   CheckCircle2,
   Copy,
   Download,
@@ -747,24 +748,38 @@ export function SettingPage({
           )}
         </SettingRow>
 
-        <SettingRow
-          icon={CheckCircle2}
-          title="下载并发数"
-          subtitle="同时下载的文件数量（1 - 16，推荐 6 - 8）"
-        >
-          <Input
-            type="number"
-            min={1}
-            max={16}
-            value={workersDraft}
-            onChange={(e) => setWorkersDraft(e.target.value)}
-            onBlur={() => void handleCommitWorkers()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') void handleCommitWorkers()
-            }}
-            className="h-8 w-20 px-2.5 text-center text-xs font-medium tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          />
-        </SettingRow>
+        <div className="space-y-2.5 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <RowIcon icon={CheckCircle2} />
+              <div className="min-w-0 space-y-0.5">
+                <div className="text-[13px] font-medium">下载并发数</div>
+                <div className="break-all text-[11px] text-muted-foreground">
+                  同时下载的文件数量（1 - 16，推荐 6 - 8）
+                </div>
+              </div>
+            </div>
+            <Input
+              type="number"
+              min={1}
+              max={16}
+              value={workersDraft}
+              onChange={(e) => setWorkersDraft(e.target.value)}
+              onBlur={() => void handleCommitWorkers()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void handleCommitWorkers()
+              }}
+              className="h-8 w-20 px-2.5 text-center text-xs font-medium tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+          </div>
+
+          {Number(workersDraft) > 8 && (
+            <div className="ml-11 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/8 px-3 py-2 text-[11px] leading-snug text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="size-3.5 shrink-0" />
+              <span>并发高于 8 可能触发 B 站 CDN 限流（429 / 超时）或代理断流，建议保持 6–8。</span>
+            </div>
+          )}
+        </div>
 
         <div className="space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
