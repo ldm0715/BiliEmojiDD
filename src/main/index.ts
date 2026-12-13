@@ -1,4 +1,13 @@
-import { app, BrowserWindow, nativeTheme, protocol, screen, session, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  crashReporter,
+  nativeTheme,
+  protocol,
+  screen,
+  session,
+  shell
+} from 'electron'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { IPC_CHANNELS } from '@shared/ipc'
@@ -6,6 +15,7 @@ import { registerAppIpc } from './ipc'
 import { AppCacheManager } from './services/appCache'
 import { ConfigStore } from './services/config'
 import { CookieStatusManager } from './services/cookieStatus'
+import { processCrashDumps } from './services/crashDumps'
 import { AppLogger, extractAccountIdentity } from './services/logger'
 import {
   MEDIA_PROTOCOL_SCHEME,
@@ -24,6 +34,9 @@ import {
   type WindowMinSize,
   type WindowState
 } from './services/windowState'
+
+// 本地记录原生崩溃 minidump，不上传，用于定位 0xC0000005 等 JS 层无法捕获的崩溃
+crashReporter.start({ uploadToServer: false })
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -379,6 +392,20 @@ if (!singleInstanceLock) {
       electron: process.versions.electron,
       proxyMode: bootCfg.proxyMode,
       auth: bootCfg.cookie ? 'logged_in' : 'anonymous'
+    })
+    void processCrashDumps({
+      dumpRoot: app.getPath('crashDumps'),
+      stateDir: config.baseDir,
+      logger
+    }).catch(() => undefined)
+    app.on('child-process-gone', (_event, details) => {
+      if (details.reason === 'clean-exit') return
+      logger.error('main:crash', '子进程异常退出', undefined, {
+        type: details.type,
+        reason: details.reason,
+        exitCode: details.exitCode,
+        name: details.name ?? ''
+      })
     })
 
     const cache = new AppCacheManager(config)
