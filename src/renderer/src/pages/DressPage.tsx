@@ -26,7 +26,8 @@ import type {
   DownloadProgressEvent,
   DressCollection,
   DressCollectionSummary,
-  DressDownloadMode
+  DressDownloadMode,
+  DressHotRankType
 } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
@@ -66,12 +67,35 @@ interface DressPageProps {
   onIntentConsumed: (id: number) => void
 }
 
-type DressTab = 'plaza' | 'mine'
+type DressTab = 'plaza' | 'hot' | 'mine'
 
 const DRESS_TAB_OPTIONS: Array<{ value: DressTab; label: string }> = [
   { value: 'plaza', label: '收藏集广场' },
+  { value: 'hot', label: '热榜' },
   { value: 'mine', label: '我的收藏集' }
 ]
+
+const HOT_RANK_OPTIONS: Array<{ value: DressHotRankType; label: string }> = [
+  { value: 'daily', label: '日榜' },
+  { value: 'weekly', label: '周榜' },
+  { value: 'monthly', label: '月榜' }
+]
+
+interface HotRankBucket {
+  pages: DressCollectionSummary[][]
+  page: number
+  nextPage: number
+  hasMore: boolean
+  loaded: boolean
+}
+
+function createInitialHotBuckets(): Record<DressHotRankType, HotRankBucket> {
+  return {
+    daily: { pages: [], page: 1, nextPage: 1, hasMore: true, loaded: false },
+    weekly: { pages: [], page: 1, nextPage: 1, hasMore: true, loaded: false },
+    monthly: { pages: [], page: 1, nextPage: 1, hasMore: true, loaded: false }
+  }
+}
 
 interface DressDetailState {
   summary: DressCollectionSummary
@@ -138,7 +162,22 @@ const DressResultCard = memo(function DressResultCard({
       )}
 
       <div className="pointer-events-none absolute top-2 right-2 z-10 flex flex-wrap items-center justify-end gap-1">
-        {item.ownedCount != null && item.totalCount != null && item.totalCount > 0 ? (
+        {item.rank != null ? (
+          <span
+            className={cn(
+              'rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
+              item.rank === 1
+                ? 'bg-amber-500 text-white'
+                : item.rank === 2
+                  ? 'bg-slate-400 text-white'
+                  : item.rank === 3
+                    ? 'bg-amber-700 text-white'
+                    : 'bg-black/65 text-white'
+            )}
+          >
+            TOP{item.rank}
+          </span>
+        ) : item.ownedCount != null && item.totalCount != null && item.totalCount > 0 ? (
           <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
             {item.ownedCount}/{item.totalCount}
           </span>
@@ -189,15 +228,17 @@ const DressResultCard = memo(function DressResultCard({
         >
           {item.name}
         </div>
-        <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-          {item.cardNum != null ? (
+        <div className="flex items-center justify-between gap-1 text-[10px] text-muted-foreground">
+          {item.saleCountDesc ? (
+            <span className="truncate font-medium text-primary">{item.saleCountDesc}</span>
+          ) : item.cardNum != null ? (
             <span className="font-medium text-primary">持有 {item.cardNum} 张</span>
           ) : (
             <span className="font-medium text-primary">
               {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
             </span>
           )}
-          {item.dlcLotteryId && <span className="font-mono">#{item.dlcLotteryId}</span>}
+          {item.dlcLotteryId && <span className="shrink-0 font-mono">#{item.dlcLotteryId}</span>}
         </div>
       </div>
     </div>
@@ -251,7 +292,9 @@ const DressSidebarItem = memo(function DressSidebarItem({
             {item.name}
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            {item.ownedCount != null && item.totalCount != null && item.totalCount > 0 ? (
+            {item.rank != null ? (
+              <span className="font-medium text-primary tabular-nums">TOP{item.rank}</span>
+            ) : item.ownedCount != null && item.totalCount != null && item.totalCount > 0 ? (
               <span className="text-primary">
                 {item.ownedCount}/{item.totalCount}
               </span>
@@ -295,6 +338,17 @@ export const DressPage = memo(function DressPage({
   const [loadingFeed, setLoadingFeed] = useState(false)
   const [loadingFeedPage, setLoadingFeedPage] = useState(false)
   const feedLoadedRef = useRef(false)
+  // 收藏集热榜（日/周/月榜各自按页缓存，每页 20 条，共前 100 名）
+  const [hotType, setHotType] = useState<DressHotRankType>('daily')
+  const [hotBuckets, setHotBuckets] = useState<Record<DressHotRankType, HotRankBucket>>(
+    createInitialHotBuckets
+  )
+  const [loadingHot, setLoadingHot] = useState(false)
+  const [loadingHotPage, setLoadingHotPage] = useState(false)
+  const hotBucketsRef = useRef(hotBuckets)
+  hotBucketsRef.current = hotBuckets
+  const hotTypeRef = useRef(hotType)
+  hotTypeRef.current = hotType
   // 我的收藏集（需登录 Cookie）
   const [myItems, setMyItems] = useState<DressCollectionSummary[]>([])
   const [loadingMine, setLoadingMine] = useState(false)
@@ -520,6 +574,112 @@ export const DressPage = memo(function DressPage({
     void loadFeed(false)
   }, [active, tab, loadingFeed, loadFeed])
 
+  const loadHotFirstPage = useCallback(
+    async (targetType: DressHotRankType, forceRefresh = false): Promise<void> => {
+      setLoadingHot(true)
+      try {
+        const res = await window.api.getDressHotRank(targetType, 1, forceRefresh)
+        setHotBuckets((prev) => ({
+          ...prev,
+          [targetType]: {
+            pages: res.items.length > 0 ? [res.items] : [],
+            page: 1,
+            nextPage: res.nextPage,
+            hasMore: res.hasMore,
+            loaded: true
+          }
+        }))
+        searchGridRef.current?.scrollTo({ top: 0 })
+        if (forceRefresh) {
+          const label =
+            HOT_RANK_OPTIONS.find((opt) => opt.value === targetType)?.label ?? '热榜'
+          toast.success(`已刷新收藏集${label}，本页 ${res.items.length} 个`)
+        }
+      } catch (err) {
+        if (forceRefresh) {
+          toast.error(errorMessage(err, '加载收藏集热榜失败'))
+        }
+      } finally {
+        setLoadingHot(false)
+      }
+    },
+    []
+  )
+
+  const fetchNextHotPage = useCallback(
+    async (targetType: DressHotRankType): Promise<number | null> => {
+      const bucket = hotBucketsRef.current[targetType]
+      if (loadingHotPage || !bucket.hasMore) return null
+      setLoadingHotPage(true)
+      try {
+        const res = await window.api.getDressHotRank(targetType, bucket.nextPage, false)
+        let nextPageNum: number | null = null
+        setHotBuckets((prev) => {
+          const cur = prev[targetType]
+          const seen = new Set(cur.pages.flat().map((item) => item.key))
+          const deduped = res.items.filter((item) => !seen.has(item.key))
+          const updatedPages = deduped.length > 0 ? [...cur.pages, deduped] : cur.pages
+          nextPageNum = deduped.length > 0 ? updatedPages.length : null
+          return {
+            ...prev,
+            [targetType]: {
+              ...cur,
+              pages: updatedPages,
+              nextPage: res.nextPage,
+              hasMore: res.hasMore,
+              loaded: true
+            }
+          }
+        })
+        return nextPageNum
+      } catch (err) {
+        toast.error(errorMessage(err, '加载更多热榜收藏集失败'))
+        return null
+      } finally {
+        setLoadingHotPage(false)
+      }
+    },
+    [loadingHotPage]
+  )
+
+  const handleHotSidebarPageChange = useCallback(
+    async (targetPage: number): Promise<void> => {
+      const curType = hotTypeRef.current
+      const bucket = hotBucketsRef.current[curType]
+      if (targetPage < 1 || loadingHotPage) return
+      if (targetPage <= bucket.pages.length) {
+        setHotBuckets((prev) => ({
+          ...prev,
+          [curType]: { ...prev[curType], page: targetPage }
+        }))
+        return
+      }
+      if (!bucket.hasMore) return
+      const loadedPage = await fetchNextHotPage(curType)
+      if (loadedPage !== null) {
+        setHotBuckets((prev) => ({
+          ...prev,
+          [curType]: { ...prev[curType], page: loadedPage }
+        }))
+      }
+    },
+    [loadingHotPage, fetchNextHotPage]
+  )
+
+  const handleHotTypeChange = useCallback((nextType: DressHotRankType): void => {
+    setHotType(nextType)
+    setDetail(null)
+    setSelectedKeys(new Set())
+    searchGridRef.current?.scrollTo({ top: 0 })
+  }, [])
+
+  // 切换到「热榜」或切换日/周/月榜时，按需拉取第 1 页（30 分钟磁盘缓存）
+  useEffect(() => {
+    if (!active || tab !== 'hot' || loadingHot) return
+    if (hotBuckets[hotType].loaded) return
+    void loadHotFirstPage(hotType, false)
+  }, [active, tab, hotType, hotBuckets, loadingHot, loadHotFirstPage])
+
   // 切换到「我的收藏集」Tab 且已登录时自动拉取（带 30 分钟磁盘缓存）
   useEffect(() => {
     if (!active || tab !== 'mine' || !hasCookie || cookieInvalid || loadingMine) return
@@ -534,11 +694,20 @@ export const DressPage = memo(function DressPage({
     searchGridRef.current?.scrollTo({ top: 0 })
   }, [])
 
+  const isHotTab = tab === 'hot'
   const isMineTab = tab === 'mine'
-  const isSearchMode = !isMineTab && activeQuery.length > 0
-  // 主页网格展示已加载的全量广场流（滚动触底自动加载），详情侧栏按 20 条一页分页切换
+  const isSearchMode = tab === 'plaza' && activeQuery.length > 0
+  const currentHotBucket = hotBuckets[hotType]
+  // 主页网格展示已加载的全量列表（滚动触底自动加载），详情侧栏按 20 条一页分页切换
   const allFeedItems = useMemo(() => feedPages.flat(), [feedPages])
-  const results = isMineTab ? myItems : isSearchMode ? searchResults : allFeedItems
+  const allHotItems = useMemo(() => currentHotBucket.pages.flat(), [currentHotBucket.pages])
+  const results = isMineTab
+    ? myItems
+    : isHotTab
+      ? allHotItems
+      : isSearchMode
+        ? searchResults
+        : allFeedItems
 
   const visibleResults = useMemo(() => {
     if (isMineTab) {
@@ -551,29 +720,43 @@ export const DressPage = memo(function DressPage({
           (item.dlcLotteryId && item.dlcLotteryId.includes(kw))
       )
     }
-    if (!isSearchMode) return results
+    if (isHotTab || !isSearchMode) return results
     return onlyCollections ? results.filter((item) => item.isCollection) : results
-  }, [isMineTab, mineFilter, myItems, results, isSearchMode, onlyCollections])
+  }, [isMineTab, isHotTab, mineFilter, myItems, results, isSearchMode, onlyCollections])
 
   const sidebarItems = useMemo(() => {
     if (isMineTab || isSearchMode) return visibleResults
+    if (isHotTab) return currentHotBucket.pages[currentHotBucket.page - 1] ?? []
     return feedPages[feedPage - 1] ?? []
-  }, [isMineTab, isSearchMode, visibleResults, feedPages, feedPage])
+  }, [isMineTab, isHotTab, isSearchMode, visibleResults, currentHotBucket, feedPages, feedPage])
 
   const detailSidebarIndex = useMemo(() => {
     if (!detail) return -1
     return sidebarItems.findIndex((item) => item.key === detail.summary.key)
   }, [detail, sidebarItems])
 
-  const sidebarPage = isMineTab || isSearchMode ? 1 : feedPage
-  const sidebarTotalPages = isMineTab || isSearchMode ? 1 : Math.max(1, feedPages.length)
-  const sidebarHasMore = !isMineTab && !isSearchMode && feedHasMore
+  const sidebarPage =
+    isMineTab || isSearchMode ? 1 : isHotTab ? currentHotBucket.page : feedPage
+  const sidebarTotalPages =
+    isMineTab || isSearchMode
+      ? 1
+      : isHotTab
+        ? Math.max(1, currentHotBucket.pages.length)
+        : Math.max(1, feedPages.length)
+  const sidebarHasMore = isHotTab
+    ? currentHotBucket.hasMore
+    : !isMineTab && !isSearchMode && feedHasMore
+  const sidebarLoading = isHotTab ? loadingHotPage : loadingFeedPage
   const handleSidebarPaginationChange = useCallback(
     (nextPage: number): void => {
       if (isMineTab || isSearchMode) return
+      if (isHotTab) {
+        void handleHotSidebarPageChange(nextPage)
+        return
+      }
       void handleSidebarPageChange(nextPage)
     },
-    [isMineTab, isSearchMode, handleSidebarPageChange]
+    [isMineTab, isHotTab, isSearchMode, handleHotSidebarPageChange, handleSidebarPageChange]
   )
 
   const lastListCheckRef = useRef<{
@@ -721,6 +904,8 @@ export const DressPage = memo(function DressPage({
   feedPagesRef.current = feedPages
   const isSearchModeRef = useRef(isSearchMode)
   isSearchModeRef.current = isSearchMode
+  const isHotTabRef = useRef(isHotTab)
+  isHotTabRef.current = isHotTab
   const isMineTabRef = useRef(isMineTab)
   isMineTabRef.current = isMineTab
 
@@ -739,7 +924,19 @@ export const DressPage = memo(function DressPage({
       const isDone = Boolean(exists)
       if (openingFromGrid) {
         detailOpenKeyRef.current = summary.key
-        if (!isSearchModeRef.current && !isMineTabRef.current) {
+        if (isHotTabRef.current) {
+          const curType = hotTypeRef.current
+          const pages = hotBucketsRef.current[curType].pages
+          const pageIdx = pages.findIndex((pageItems) =>
+            pageItems.some((it) => it.key === summary.key)
+          )
+          if (pageIdx >= 0) {
+            setHotBuckets((prev) => ({
+              ...prev,
+              [curType]: { ...prev[curType], page: pageIdx + 1 }
+            }))
+          }
+        } else if (!isSearchModeRef.current && !isMineTabRef.current) {
           const pageIdx = feedPagesRef.current.findIndex((pageItems) =>
             pageItems.some((it) => it.key === summary.key)
           )
@@ -1055,7 +1252,20 @@ export const DressPage = memo(function DressPage({
             onValueChange={handleTabChange}
           />
 
-          {isMineTab ? (
+          {isHotTab ? (
+            <>
+              <Segmented
+                ariaLabel="热榜周期"
+                size="xs"
+                options={HOT_RANK_OPTIONS}
+                value={hotType}
+                onValueChange={handleHotTypeChange}
+              />
+              <span className="text-[11px] text-muted-foreground">
+                按自然日 / 周 / 月实时更新，仅展示前 100 名
+              </span>
+            </>
+          ) : isMineTab ? (
             hasCookie && !cookieInvalid ? (
               <>
                 <div className="relative flex w-72 max-w-full items-center">
@@ -1141,7 +1351,18 @@ export const DressPage = memo(function DressPage({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {isMineTab ? (
+          {isHotTab ? (
+            <Button
+              size="icon"
+              variant="secondary"
+              loading={loadingHot}
+              onClick={() => void loadHotFirstPage(hotType, true)}
+              title="刷新当前热榜"
+              aria-label="刷新当前热榜"
+            >
+              <RefreshCw className="size-3.5" />
+            </Button>
+          ) : isMineTab ? (
             hasCookie && !cookieInvalid ? (
               <Button
                 size="icon"
@@ -1200,8 +1421,11 @@ export const DressPage = memo(function DressPage({
                   className="max-w-md"
                 />
               </div>
-            ) : (isMineTab ? loadingMine : searching || (!isSearchMode && loadingFeed)) &&
-              visibleResults.length === 0 ? (
+            ) : (isHotTab
+                ? loadingHot
+                : isMineTab
+                  ? loadingMine
+                  : searching || (!isSearchMode && loadingFeed)) && visibleResults.length === 0 ? (
               <div className="h-full overflow-y-auto p-4">
                 <div className={cn('grid', CARD_GRID_CLASS[density])}>
                   {Array.from({ length: 10 }).map((_, idx) => (
@@ -1220,7 +1444,24 @@ export const DressPage = memo(function DressPage({
               </div>
             ) : visibleResults.length === 0 ? (
               <div className="flex h-full items-center justify-center p-4">
-                {isMineTab ? (
+                {isHotTab ? (
+                  <EmptyState
+                    icon={<Sparkles className="size-6" />}
+                    title="暂无热榜数据"
+                    description="当前榜单暂未返回可下载的收藏集，请稍后刷新重试。"
+                    action={
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        loading={loadingHot}
+                        onClick={() => void loadHotFirstPage(hotType, true)}
+                      >
+                        重新加载
+                      </Button>
+                    }
+                    className="max-w-md"
+                  />
+                ) : isMineTab ? (
                   <EmptyState
                     icon={<Sparkles className="size-6" />}
                     title={
@@ -1284,7 +1525,11 @@ export const DressPage = memo(function DressPage({
                   computeItemKey={(_idx, item) => item.key}
                   increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
                   endReached={() => {
-                    if (!isMineTab && !isSearchMode && feedHasMore && !loadingFeedPage) {
+                    if (isHotTab) {
+                      if (currentHotBucket.hasMore && !loadingHotPage) {
+                        void fetchNextHotPage(hotType)
+                      }
+                    } else if (!isMineTab && !isSearchMode && feedHasMore && !loadingFeedPage) {
                       void fetchNextFeedPage()
                     }
                   }}
@@ -1326,16 +1571,38 @@ export const DressPage = memo(function DressPage({
                     {allSelected ? '取消全选' : isMineTab ? '全选' : '全选已加载'}
                   </button>
                 )}
-                {!isMineTab && !isSearchMode && feedHasMore && (
-                  <button
-                    type="button"
-                    disabled={loadingFeedPage}
-                    onClick={() => void fetchNextFeedPage()}
-                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                  >
-                    {loadingFeedPage && <Loader2 className="size-3 animate-spin" />}
-                    {loadingFeedPage ? '正在加载更多…' : '加载更多收藏集'}
-                  </button>
+                {isHotTab ? (
+                  currentHotBucket.hasMore ? (
+                    <button
+                      type="button"
+                      disabled={loadingHotPage}
+                      onClick={() => void fetchNextHotPage(hotType)}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                    >
+                      {loadingHotPage && <Loader2 className="size-3 animate-spin" />}
+                      {loadingHotPage ? '正在加载更多…' : '加载更多热榜'}
+                    </button>
+                  ) : (
+                    visibleResults.length > 0 && (
+                      <span className="text-[11px] text-muted-foreground">
+                        榜单仅展示前 100 名
+                      </span>
+                    )
+                  )
+                ) : (
+                  !isMineTab &&
+                  !isSearchMode &&
+                  feedHasMore && (
+                    <button
+                      type="button"
+                      disabled={loadingFeedPage}
+                      onClick={() => void fetchNextFeedPage()}
+                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                    >
+                      {loadingFeedPage && <Loader2 className="size-3 animate-spin" />}
+                      {loadingFeedPage ? '正在加载更多…' : '加载更多收藏集'}
+                    </button>
+                  )
                 )}
               </div>
             }
@@ -1357,7 +1624,7 @@ export const DressPage = memo(function DressPage({
               <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <Virtuoso
-                    key={`dress-sidebar-${isMineTab ? `mine-${mineFilter}` : isSearchMode ? activeQuery : `feed-${feedPage}`}`}
+                    key={`dress-sidebar-${isHotTab ? `hot-${hotType}-${currentHotBucket.page}` : isMineTab ? `mine-${mineFilter}` : isSearchMode ? activeQuery : `feed-${feedPage}`}`}
                     data={sidebarItems}
                     computeItemKey={(_idx, item) => item.key}
                     defaultItemHeight={64}
@@ -1387,7 +1654,7 @@ export const DressPage = memo(function DressPage({
                   totalPages={sidebarTotalPages}
                   totalItems={sidebarItems.length}
                   hasMore={sidebarHasMore}
-                  loading={loadingFeedPage}
+                  loading={sidebarLoading}
                   onPageChange={handleSidebarPaginationChange}
                   compact
                 />

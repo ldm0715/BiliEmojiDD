@@ -13,6 +13,8 @@ import type {
   DressCollection,
   DressCollectionSummary,
   DressFeedPage,
+  DressHotPage,
+  DressHotRankType,
   EmotePackage,
   FollowedLiveAnchor,
   LiveEmotePack,
@@ -77,6 +79,7 @@ export const IPC_CHANNELS = {
   EMOJI_LIVE_RESOLVE: 'emoji:live-resolve',
   DRESS_SEARCH: 'dress:search',
   DRESS_FEED: 'dress:feed',
+  DRESS_HOT: 'dress:hot',
   DRESS_MINE: 'dress:mine',
   DRESS_DETAIL: 'dress:detail',
 
@@ -163,6 +166,11 @@ export interface ElectronAPI {
     forceRefresh?: boolean
   ) => Promise<DressCollectionSummary[]>
   getDressFeed: (site?: number, forceRefresh?: boolean) => Promise<DressFeedPage>
+  getDressHotRank: (
+    type?: DressHotRankType,
+    page?: number,
+    forceRefresh?: boolean
+  ) => Promise<DressHotPage>
   getMyDressCollections: (forceRefresh?: boolean) => Promise<{
     items: DressCollectionSummary[]
     fromCache: boolean

@@ -10,6 +10,7 @@ import type {
   DownloadedCheckItem,
   IpcResult,
   LogInfo,
+  DressHotRankType,
   MixedBatchRequest,
   PinnedSearchInput,
   PinnedSearchNamespace,
@@ -29,6 +30,7 @@ import {
   fetchCertainEmoji,
   fetchCertainLottery,
   fetchDressFeed,
+  fetchDressHotRank,
   fetchFollowedLiveAnchors,
   fetchLiveEmotes,
   fetchMyDressCollections,
@@ -569,6 +571,27 @@ export function registerAppIpc(
       })
       void cache.putDressFeedAsync(safeSite, page)
       return page
+    }
+  )
+
+  handleSafe(
+    IPC_CHANNELS.DRESS_HOT,
+    async (
+      type: DressHotRankType = 'daily',
+      page: number = 1,
+      forceRefresh: boolean = false
+    ) => {
+      const safeType: DressHotRankType =
+        type === 'daily' || type === 'weekly' || type === 'monthly' ? type : 'daily'
+      const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1
+      if (!forceRefresh) {
+        const cached = await cache.getDressHotRankAsync(safeType, safePage)
+        if (cached) return cached
+      }
+      const proxy = (await resolveRuntimeProxy(config)) || undefined
+      const res = await fetchDressHotRank(safeType, safePage, { proxy })
+      void cache.putDressHotRankAsync(safeType, safePage, res)
+      return res
     }
   )
 

@@ -291,6 +291,66 @@ export function parseMyDressLotteryItem(
   }
 }
 
+/**
+ * 解析装扮商城热榜（garb/mall_v2/hot）单项为统一的 DressCollectionSummary。
+ * goods_type === 4 表示收藏集（item_id=act_id, sub_item_id=lottery_id），其余为普通装扮。
+ */
+export function parseDressHotItem(raw: unknown, rank: number): DressCollectionSummary | null {
+  if (!isRecord(raw)) return null
+  const goodsType = optionalInt(raw, 'goods_type')
+  const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+  if (!name) return null
+
+  const imageCover = normalizeOptionalUrl(optionalStr(raw, 'cover'))
+  const rawPrice = optionalInt(raw, 'price')
+  const salePriceYuan = rawPrice !== null && rawPrice > 0 ? rawPrice / 100 : null
+  const saleCountDesc = optionalStr(raw, 'sale_count_desc')
+  const id = optionalInt(raw, 'item_id')
+
+  const isCollectionType = goodsType === 4
+  let dlcActId = isCollectionType ? optionalPositiveIdStr(raw, 'item_id') : null
+  let dlcLotteryId = isCollectionType ? optionalPositiveIdStr(raw, 'sub_item_id') : null
+
+  // 兜底从 jump_url 中提取 act_id / lottery_id，兼容部分仅靠跳转链接标注的条目
+  if ((!dlcActId || !dlcLotteryId) && typeof raw.jump_url === 'string' && raw.jump_url) {
+    try {
+      const parsedUrl = new URL(raw.jump_url)
+      const qAct = parsedUrl.searchParams.get('act_id')
+      const qLot = parsedUrl.searchParams.get('lottery_id')
+      if (!dlcActId && qAct && /^\d+$/.test(qAct) && Number(qAct) > 0) dlcActId = qAct
+      if (!dlcLotteryId && qLot && /^\d+$/.test(qLot) && Number(qLot) > 0) dlcLotteryId = qLot
+    } catch {
+      // ignore invalid jump_url
+    }
+  }
+
+  const isCollection = Boolean(isCollectionType && dlcActId && dlcLotteryId)
+  const itemId = isCollection ? null : optionalIdStr(raw, 'item_id')
+
+  return {
+    key: buildDressSummaryKey({
+      dlcActId: isCollection ? dlcActId : null,
+      dlcLotteryId: isCollection ? dlcLotteryId : null,
+      itemId,
+      id,
+      name
+    }),
+    id,
+    itemId,
+    partId: isCollection ? 0 : null,
+    name,
+    imageCover,
+    dlcActId: isCollection ? dlcActId : null,
+    dlcLotteryId: isCollection ? dlcLotteryId : null,
+    salePriceYuan,
+    itemType: isCollection ? 'dlc_act' : 'ip',
+    isCollection,
+    categoryName: isCollection ? '收藏集' : '装扮',
+    rank: rank > 0 ? rank : null,
+    saleCountDesc
+  }
+}
+
 export function parseDressItem(raw: unknown): DressItem {
   if (!isRecord(raw)) {
     throw new ValidationError('收藏集单项结构异常')

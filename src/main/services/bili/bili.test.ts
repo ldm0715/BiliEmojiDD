@@ -19,6 +19,7 @@ import {
   fetchCertainEmoji,
   fetchCertainLottery,
   fetchDressFeed,
+  fetchDressHotRank,
   fetchMyDressCollections,
   fetchFollowedLiveAnchors,
   fetchLiveEmotes,
@@ -326,6 +327,61 @@ describe('emoji, dress, live APIs', () => {
       salePriceYuan: 99,
       isCollection: true,
       categoryName: '收藏集'
+    })
+
+    await mock.close()
+  })
+
+  it('fetches hot rank pages without cookie, preserves rank, and filters non-collection suits', async () => {
+    const mock = new MockAgent()
+    mock.disableNetConnect()
+    mock
+      .get('https://api.bilibili.com')
+      .intercept({
+        path: '/x/garb/mall_v2/hot',
+        query: { type: 'monthly', pn: '2' }
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          has_more: true,
+          list: [
+            {
+              goods_type: 1,
+              item_id: 433144701,
+              sub_item_id: 4331447011,
+              name: '普通装扮项',
+              cover: 'http://i0.hdslb.com/bfs/garb/suit.jpg',
+              price: 2500,
+              sale_count_desc: '已售9千+份'
+            },
+            {
+              goods_type: 4,
+              item_id: 115462,
+              sub_item_id: 115463,
+              name: '热榜收藏集',
+              cover: 'http://i0.hdslb.com/bfs/garb/hot.jpg',
+              price: 990,
+              sale_count_desc: '已售5万+份'
+            }
+          ]
+        }
+      })
+
+    const page = await fetchDressHotRank('monthly', 2, { dispatcher: mock })
+    expect(page.hasMore).toBe(true)
+    expect(page.nextPage).toBe(3)
+    expect(page.items).toHaveLength(1)
+    expect(page.items[0]).toMatchObject({
+      key: 'dlc:115462:115463',
+      name: '热榜收藏集',
+      dlcActId: '115462',
+      dlcLotteryId: '115463',
+      imageCover: 'https://i0.hdslb.com/bfs/garb/hot.jpg',
+      salePriceYuan: 9.9,
+      rank: 22,
+      saleCountDesc: '已售5万+份',
+      isCollection: true
     })
 
     await mock.close()

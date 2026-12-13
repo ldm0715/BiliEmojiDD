@@ -96,6 +96,8 @@ const api: ElectronAPI = {
   searchDress: (keyword, limit, forceRefresh) =>
     invoke(IPC_CHANNELS.DRESS_SEARCH, keyword, limit, forceRefresh),
   getDressFeed: (site, forceRefresh) => invoke(IPC_CHANNELS.DRESS_FEED, site, forceRefresh),
+  getDressHotRank: (type, page, forceRefresh) =>
+    invoke(IPC_CHANNELS.DRESS_HOT, type, page, forceRefresh),
   getMyDressCollections: (forceRefresh) => invoke(IPC_CHANNELS.DRESS_MINE, forceRefresh),
   getDressDetail: (actId, lotteryId, forceRefresh) =>
     invoke(IPC_CHANNELS.DRESS_DETAIL, actId, lotteryId, forceRefresh),

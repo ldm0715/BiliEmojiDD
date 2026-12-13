@@ -6,6 +6,8 @@ import type {
   DressCollection,
   DressCollectionSummary,
   DressFeedPage,
+  DressHotPage,
+  DressHotRankType,
   EmotePackage,
   FollowedLiveAnchor
 } from '@shared/types'
@@ -20,6 +22,7 @@ export const TTL_DRESS_COLLECTION_MS = 24 * HOUR_MS
 export const TTL_ALL_PACKAGES_MS = 24 * HOUR_MS
 export const TTL_FOLLOWED_LIVE_MS = 30 * 60 * 1000
 export const TTL_MY_DRESS_MS = 30 * 60 * 1000
+export const TTL_DRESS_HOT_MS = 30 * 60 * 1000
 
 /**
  * 检查收藏集缓存中的动态视频签名 URL（带 deadline 参数）是否已过期或临近过期
@@ -182,6 +185,18 @@ export class AppCacheManager {
 
   async putDressFeedAsync(site: number, page: DressFeedPage): Promise<void> {
     await this.apiStore.putJsonAsync(`dress:feed:${site}`, page)
+  }
+
+  async getDressHotRankAsync(type: DressHotRankType, page: number): Promise<DressHotPage | null> {
+    return this.apiStore.getJsonAsync<DressHotPage>(`dress:hot:${type}:${page}`, TTL_DRESS_HOT_MS)
+  }
+
+  async putDressHotRankAsync(
+    type: DressHotRankType,
+    page: number,
+    data: DressHotPage
+  ): Promise<void> {
+    await this.apiStore.putJsonAsync(`dress:hot:${type}:${page}`, data)
   }
 
   async getMyDressCollectionsAsync(cookie: string): Promise<DressCollectionSummary[] | null> {

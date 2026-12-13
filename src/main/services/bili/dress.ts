@@ -1,20 +1,30 @@
-import type { DressCollection, DressCollectionSummary, DressFeedPage } from '@shared/types'
+import type {
+  DressCollection,
+  DressCollectionSummary,
+  DressFeedPage,
+  DressHotPage,
+  DressHotRankType
+} from '@shared/types'
 import { BiliClient, type BiliClientOptions } from './client'
 import { AuthRequiredError, DressNotFoundError } from './errors'
 import {
   parseDressCollection,
   parseDressFeedItem,
+  parseDressHotItem,
   parseDressSummary,
   parseMyDressLotteryItem
 } from './models'
 
 export const DRESS_SEARCH_URL = 'https://api.bilibili.com/x/garb/v2/mall/home/search'
 export const DRESS_FEED_URL = 'https://api.bilibili.com/x/vas/dlc_act/act/list'
+export const DRESS_HOT_URL = 'https://api.bilibili.com/x/garb/mall_v2/hot'
 export const DRESS_MY_DECOMPOSE_URL = 'https://api.bilibili.com/x/vas/smelt/my_decompose/info'
 export const DRESS_ACT_BASIC_URL = 'https://api.bilibili.com/x/vas/dlc_act/act/basic'
 export const DRESS_LOTTERY_DETAIL_URL = 'https://api.bilibili.com/x/vas/dlc_act/lottery_home_detail'
 
 const MY_DRESS_CONCURRENCY = 4
+const HOT_PAGE_SIZE = 20
+const VALID_HOT_TYPES = new Set<DressHotRankType>(['daily', 'weekly', 'monthly'])
 
 export interface DressFetchOptions extends BiliClientOptions {
   client?: BiliClient
@@ -88,6 +98,37 @@ export async function fetchDressFeed(
         : safeSite + rawList.length
 
     return { items, isMore, nextSite }
+  })
+}
+
+/**
+ * 拉取 B 站收藏集热榜（日榜 / 周榜 / 月榜，每页 20 条，共前 100 名，免登录）
+ */
+export async function fetchDressHotRank(
+  type: DressHotRankType = 'daily',
+  page = 1,
+  opts: DressFetchOptions = {}
+): Promise<DressHotPage> {
+  const safeType: DressHotRankType = VALID_HOT_TYPES.has(type) ? type : 'daily'
+  const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1
+  return withClient(opts, async (client) => {
+    const payload = await client.getJson(DRESS_HOT_URL, {
+      params: { type: safeType, pn: safePage },
+      checkCode: true
+    })
+    const data = payload.data as Record<string, unknown> | undefined
+    const rawList = Array.isArray(data?.list) ? data.list : []
+    const baseRank = (safePage - 1) * HOT_PAGE_SIZE
+    const items = rawList
+      .map((entry, idx) => parseDressHotItem(entry, baseRank + idx + 1))
+      .filter((item): item is DressCollectionSummary => Boolean(item && item.isCollection))
+    const hasMore = Boolean(data?.has_more) && rawList.length > 0
+
+    return {
+      items,
+      hasMore,
+      nextPage: safePage + 1
+    }
   })
 }
 

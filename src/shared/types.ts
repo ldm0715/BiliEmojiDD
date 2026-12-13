@@ -210,6 +210,18 @@ export interface DressCollectionSummary {
   totalCount?: number | null
   /** 该活动下用户持有的卡片总数（含重复卡） */
   cardNum?: number | null
+  /** 热榜原始排名（1 - 100，仅热榜接口返回） */
+  rank?: number | null
+  /** 热榜销量文案（如「已售5万+份」） */
+  saleCountDesc?: string | null
+}
+
+export type DressHotRankType = 'daily' | 'weekly' | 'monthly'
+
+export interface DressHotPage {
+  items: DressCollectionSummary[]
+  hasMore: boolean
+  nextPage: number
 }
 
 export interface DressItem {
