@@ -16,12 +16,14 @@ import type {
   EmotePackage,
   FollowedLiveAnchor,
   LiveEmotePack,
+  LogInfo,
   MixedBatchRequest,
   PinnedSearchInput,
   PinnedSearchItem,
   PinnedSearchNamespace,
   QrCodeInfo,
   QrPollResult,
+  RendererErrorReport,
   ResolvedLiveTarget,
   SearchHistoryNamespace,
   UpdateCheckResult
@@ -87,7 +89,13 @@ export const IPC_CHANNELS = {
   PINNED_LIST: 'pinned:list',
   PINNED_ADD: 'pinned:add',
   PINNED_REMOVE: 'pinned:remove',
-  CLIPBOARD_COPY_IMAGE: 'clipboard:copy-image'
+  CLIPBOARD_COPY_IMAGE: 'clipboard:copy-image',
+
+  // 日志与诊断
+  LOG_INFO: 'log:info',
+  LOG_OPEN_DIR: 'log:open-dir',
+  LOG_BUILD_DIAGNOSTIC: 'log:build-diagnostic',
+  LOG_REPORT_RENDERER_ERROR: 'log:report-renderer-error'
 } as const
 
 export interface ElectronAPI {
@@ -167,4 +175,10 @@ export interface ElectronAPI {
   pinSearch: (ns: PinnedSearchNamespace, item: PinnedSearchInput) => Promise<PinnedSearchItem[]>
   unpinSearch: (ns: PinnedSearchNamespace, query: string) => Promise<PinnedSearchItem[]>
   copyImageToClipboard: (url: string, fallbackStaticUrl?: string) => Promise<CopyImageResult>
+
+  // 日志与诊断
+  getLogInfo: () => Promise<LogInfo>
+  openLogDir: () => Promise<void>
+  buildDiagnosticReport: () => Promise<string>
+  reportRendererError: (report: RendererErrorReport) => Promise<void>
 }

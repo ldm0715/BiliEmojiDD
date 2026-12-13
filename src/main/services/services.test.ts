@@ -7,6 +7,7 @@ import { AppCacheManager, cookieFingerprint } from './appCache'
 import { ConfigStore } from './config'
 import { CookieStatusManager, INVALID_TRUST_MS, VALID_TRUST_MS } from './cookieStatus'
 import { DiskCache } from './diskCache'
+import { AppLogger, extractAccountIdentity, sanitizeLogText } from './logger'
 import { PinnedSearchStore } from './pinnedSearch'
 import { SearchHistoryStore } from './searchHistory'
 import { collectPendingReleases, compareSemver } from './updater'
@@ -401,3 +402,126 @@ describe('updater compareSemver & collectPendingReleases', () => {
     expect(list[0].notes).toBe('notes 5')
   })
 })
+
+describe('AppLogger & sanitizeLogText', () => {
+  it('redacts account id, name, face, cookies, proxy auth, and home directory', () => {
+    const identity = extractAccountIdentity(
+      {
+        mid: 123456789,
+        name: '测试昵称Alice',
+        face: 'https://i0.hdslb.com/bfs/face/secret_avatar.jpg?auth=1'
+      },
+      'SESSDATA=super_secret_sess; bili_jct=csrf_token_xyz; DedeUserID=123456789'
+    )
+
+    const raw = [
+      '用户 测试昵称Alice (UID 123456789) 访问 https://space.bilibili.com/123456789?from=app',
+      'Cookie: SESSDATA=super_secret_sess; bili_jct=csrf_token_xyz',
+      '头像 https://i0.hdslb.com/bfs/face/secret_avatar.jpg?auth=1',
+      '代理 http://user:pass@127.0.0.1:7890',
+      '路径 C:\\Users\\MySecretUser\\AppData\\Roaming\\biliEmojiDD\\logs',
+      '{"mid":987654,"uname":"OtherUser","uid":"555666"}'
+    ].join('\n')
+
+    const clean = sanitizeLogText(raw, identity, 'C:\\Users\\MySecretUser')
+    expect(clean).not.toContain('123456789')
+    expect(clean).not.toContain('测试昵称Alice')
+    expect(clean).not.toContain('secret_avatar.jpg')
+    expect(clean).not.toContain('super_secret_sess')
+    expect(clean).not.toContain('csrf_token_xyz')
+    expect(clean).not.toContain('user:pass')
+    expect(clean).not.toContain('MySecretUser')
+    expect(clean).not.toContain('987654')
+    expect(clean).not.toContain('OtherUser')
+    expect(clean).not.toContain('555666')
+    expect(clean).toContain('~\\AppData\\Roaming\\biliEmojiDD\\logs')
+  })
+
+  it('writes rotated logs, cleans up old files, and builds redacted diagnostic report', () => {
+    const dir = makeTempDir()
+    const fixedNow = new Date('2026-12-13T10:20:30.456Z')
+    const logger = new AppLogger({
+      baseDir: dir,
+      maxFileBytes: 256,
+      maxAgeDays: 7,
+      maxFiles: 3,
+      now: () => fixedNow,
+      homeDir: 'C:\\Users\\DemoUser',
+      getAccountIdentity: () => ({
+        mid: 424242,
+        name: '私密账号名',
+        face: 'https://i0.hdslb.com/bfs/face/me.png',
+        cookie: 'SESSDATA=secret_token_value'
+      })
+    })
+
+    // 预置一个 10 天前的旧日志文件，应被自动清理
+    const staleLog = join(logger.logDir, 'app-2026-12-01.log')
+    writeFileSync(staleLog, 'old log\n', 'utf8')
+    const staleTime = new Date(fixedNow.getTime() - 10 * 24 * 60 * 60 * 1000)
+    utimesSync(staleLog, staleTime, staleTime)
+    logger.cleanupOldLogs()
+
+    for (let i = 0; i < 6; i += 1) {
+      logger.error(
+        'main:ipc',
+        `请求失败 #${i} 私密账号名 424242`,
+        new Error(`boom SESSDATA=secret_token_value at C:\\Users\\DemoUser\\app.js`),
+        {
+          channel: 'emoji:all-packages',
+          mid: 424242,
+          uname: '私密账号名'
+        }
+      )
+    }
+
+    const stats = logger.infoStats()
+    expect(stats.fileCount).toBeGreaterThan(0)
+    expect(stats.fileCount).toBeLessThanOrEqual(3)
+    expect(stats.errorCount).toBeGreaterThan(0)
+    expect(stats.warnCount).toBe(0)
+
+    const report = logger.buildDiagnosticReport({
+      appName: 'bili-emoji-dd',
+      appVersion: '1.1.0',
+      platform: 'win32',
+      arch: 'x64',
+      electronVersion: '45.7.0',
+      chromeVersion: '134.0.0',
+      nodeVersion: '22.0.0',
+      proxyMode: 'off',
+      hasCookie: true
+    })
+
+    expect(report).toContain('bili-emoji-dd')
+    expect(report).toContain('Auth Status: logged_in')
+    expect(report).not.toContain('424242')
+    expect(report).not.toContain('私密账号名')
+    expect(report).not.toContain('secret_token_value')
+    expect(report).not.toContain('DemoUser')
+  })
+
+  it('prioritizes complete WARN/ERROR entries without slicing stack traces in half', () => {
+    const dir = makeTempDir()
+    const logger = new AppLogger({
+      baseDir: dir,
+      now: () => new Date('2026-12-13T10:20:30.456Z')
+    })
+
+    logger.info('main:lifecycle', '应用启动')
+    logger.error('main:ipc', '关键报错', new Error('network failed'))
+    // 报错之后又发生多次普通启动/退出 INFO，不应把 ERROR 挤掉
+    for (let i = 0; i < 10; i += 1) {
+      logger.info('main:lifecycle', `应用启动 #${i}`)
+      logger.info('main:lifecycle', `应用退出 #${i}`)
+    }
+
+    const { lines, omittedIssues } = logger.readRecentDiagnosticEntries(5, 40)
+    expect(omittedIssues).toBe(0)
+    expect(lines[0]).toContain('[ERROR] [main:ipc]')
+    expect(lines[0]).toContain('关键报错')
+    expect(lines.some((l) => l.includes('Error: network failed'))).toBe(true)
+    expect(lines.every((l) => !l.includes('[INFO]'))).toBe(true)
+  })
+})
+

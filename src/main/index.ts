@@ -6,6 +6,7 @@ import { registerAppIpc } from './ipc'
 import { AppCacheManager } from './services/appCache'
 import { ConfigStore } from './services/config'
 import { CookieStatusManager } from './services/cookieStatus'
+import { AppLogger, extractAccountIdentity } from './services/logger'
 import {
   MEDIA_PROTOCOL_SCHEME,
   registerMediaCacheProtocol
@@ -37,6 +38,7 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let mainWindow: BrowserWindow | null = null
+let appLogger: AppLogger | null = null
 
 // 关闭流程状态：force 表示本次关闭跳过确认；pending 表示确认框已弹出，避免重复触发
 const closeFlow = {
@@ -277,10 +279,22 @@ function createWindow(config: ConfigStore, windowStateStore: WindowStateStore): 
     }
   })
 
-  // 渲染进程崩溃时不再阻塞关闭流程
-  win.webContents.on('render-process-gone', () => {
+  // 渲染进程崩溃时记录日志并解除关闭确认阻塞
+  win.webContents.on('render-process-gone', (_event, details) => {
+    appLogger?.error('main:window', '渲染进程异常退出', undefined, {
+      reason: details.reason,
+      exitCode: details.exitCode
+    })
     closeFlow.force = true
     closeFlow.pending = false
+  })
+
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    appLogger?.error('main:window', '页面加载失败', undefined, {
+      errorCode,
+      errorDescription,
+      url: validatedURL
+    })
   })
 
   // 禁止在应用窗口内直接打开外部链接，统一交给系统浏览器
@@ -305,6 +319,15 @@ const singleInstanceLock = app.requestSingleInstanceLock()
 // 系统退出或应用主动退出时跳过关闭确认
 app.on('before-quit', () => {
   closeFlow.force = true
+  appLogger?.info('main:lifecycle', '应用退出')
+})
+
+process.on('uncaughtException', (err) => {
+  appLogger?.error('main:process', '未捕获主进程异常', err)
+})
+
+process.on('unhandledRejection', (reason) => {
+  appLogger?.error('main:process', '未处理 Promise 拒绝', reason)
 })
 
 if (!singleInstanceLock) {
@@ -339,6 +362,25 @@ if (!singleInstanceLock) {
     )
 
     const config = new ConfigStore()
+    const logger = new AppLogger({
+      baseDir: config.baseDir,
+      getAccountIdentity: () => {
+        const current = config.get()
+        return extractAccountIdentity(current.account, current.cookie)
+      }
+    })
+    appLogger = logger
+
+    const bootCfg = config.get()
+    logger.info('main:lifecycle', '应用启动', {
+      version: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      electron: process.versions.electron,
+      proxyMode: bootCfg.proxyMode,
+      auth: bootCfg.cookie ? 'logged_in' : 'anonymous'
+    })
+
     const cache = new AppCacheManager(config)
     const cookieStatus = new CookieStatusManager(config, {
       resolveProxy: () => resolveRuntimeProxy(config)
@@ -348,13 +390,15 @@ if (!singleInstanceLock) {
     const windowStateStore = new WindowStateStore(config.baseDir)
 
     // 启动时同步代理模式到渲染进程默认 Session（默认 off = 直连）
-    void syncSessionProxy(config)
+    void syncSessionProxy(config).catch((err) => {
+      logger.warn('main:proxy', err instanceof Error ? err.message : String(err))
+    })
     // 注册本地磁盘 LRU 图片缓存协议 bili-media://
     registerMediaCacheProtocol(cache)
 
     registerAppIpc(
       () => mainWindow,
-      { config, cache, cookieStatus, history, pinned },
+      { config, cache, cookieStatus, history, pinned, logger },
       {
         forceClose: () => {
           closeFlow.force = true

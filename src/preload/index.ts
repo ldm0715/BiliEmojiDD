@@ -111,7 +111,13 @@ const api: ElectronAPI = {
   pinSearch: (ns, item) => invoke(IPC_CHANNELS.PINNED_ADD, ns, item),
   unpinSearch: (ns, query) => invoke(IPC_CHANNELS.PINNED_REMOVE, ns, query),
   copyImageToClipboard: (url, fallbackStaticUrl) =>
-    invoke(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, url, fallbackStaticUrl)
+    invoke(IPC_CHANNELS.CLIPBOARD_COPY_IMAGE, url, fallbackStaticUrl),
+
+  // 日志与诊断
+  getLogInfo: () => invoke(IPC_CHANNELS.LOG_INFO),
+  openLogDir: () => invoke(IPC_CHANNELS.LOG_OPEN_DIR),
+  buildDiagnosticReport: () => invoke(IPC_CHANNELS.LOG_BUILD_DIAGNOSTIC),
+  reportRendererError: (report) => invoke(IPC_CHANNELS.LOG_REPORT_RENDERER_ERROR, report)
 }
 
 contextBridge.exposeInMainWorld('api', api)

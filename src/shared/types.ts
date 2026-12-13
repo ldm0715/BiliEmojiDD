@@ -317,3 +317,23 @@ export interface CopyImageResult {
   animated: boolean
   filePath?: string
 }
+
+// ---- 全局日志与诊断 ----
+
+export type LogLevel = 'info' | 'warn' | 'error'
+
+export interface RendererErrorReport {
+  source: 'window.error' | 'unhandledrejection' | 'react.boundary'
+  message: string
+  stack?: string
+  componentStack?: string
+}
+
+export interface LogInfo {
+  dir: string
+  fileCount: number
+  totalBytes: number
+  latestFile: string | null
+  errorCount: number
+  warnCount: number
+}

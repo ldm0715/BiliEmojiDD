@@ -7,9 +7,11 @@ import type {
   ConfigSnapshot,
   DownloadedCheckItem,
   IpcResult,
+  LogInfo,
   MixedBatchRequest,
   PinnedSearchInput,
   PinnedSearchNamespace,
+  RendererErrorReport,
   SearchHistoryNamespace,
   SerializedAppError
 } from '@shared/types'
@@ -41,6 +43,7 @@ import type { AppCacheManager } from './services/appCache'
 import { copyImageUrlToClipboard } from './services/clipboard'
 import type { ConfigStore } from './services/config'
 import type { CookieStatusManager } from './services/cookieStatus'
+import type { AppLogger } from './services/logger'
 import { clearHotMediaMemoryCache } from './services/mediaCacheProtocol'
 import {
   resolveRuntimeProxy,
@@ -57,6 +60,7 @@ export interface MainServiceContainer {
   cookieStatus: CookieStatusManager
   history: SearchHistoryStore
   pinned: PinnedSearchStore
+  logger: AppLogger
 }
 
 export interface WindowControlHooks {
@@ -86,18 +90,32 @@ function serializeError(err: unknown): SerializedAppError {
   }
 }
 
-function handleSafe<TArgs extends unknown[], TResult>(
-  channel: string,
-  handler: (...args: TArgs) => Promise<TResult> | TResult
-): void {
-  ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<IpcResult<TResult>> => {
-    try {
-      const data = await handler(...(args as TArgs))
-      return { ok: true, data }
-    } catch (err) {
-      return { ok: false, error: serializeError(err) }
-    }
-  })
+function createHandleSafe(logger: AppLogger) {
+  return function handleSafe<TArgs extends unknown[], TResult>(
+    channel: string,
+    handler: (...args: TArgs) => Promise<TResult> | TResult
+  ): void {
+    ipcMain.handle(channel, async (_event, ...args: unknown[]): Promise<IpcResult<TResult>> => {
+      try {
+        const data = await handler(...(args as TArgs))
+        return { ok: true, data }
+      } catch (err) {
+        const serialized = serializeError(err)
+        if (serialized.code === 'VALIDATION_ERROR') {
+          logger.warn('main:ipc', serialized.message, {
+            channel,
+            code: serialized.code
+          })
+        } else {
+          logger.error('main:ipc', 'IPC 调用失败', err, {
+            channel,
+            code: serialized.code
+          })
+        }
+        return { ok: false, error: serialized }
+      }
+    })
+  }
 }
 
 async function buildConfigSnapshot(services: MainServiceContainer): Promise<ConfigSnapshot> {
@@ -165,7 +183,8 @@ export function registerAppIpc(
   services: MainServiceContainer,
   windowControls?: WindowControlHooks
 ): void {
-  const { config, cache, cookieStatus, history } = services
+  const { config, cache, cookieStatus, history, logger } = services
+  const handleSafe = createHandleSafe(logger)
 
   // Cookie 状态变化时推送到主窗口渲染进程
   cookieStatus.onChange((event) => {
@@ -493,7 +512,7 @@ export function registerAppIpc(
     const destDir = req.destDir?.trim() || cfg.downloadDir
     const proxy = (await resolveRuntimeProxy(config)) || undefined
 
-    return downloadMixedBatch(
+    const report = await downloadMixedBatch(
       {
         packageIds: req.packageIds,
         packageGifMap: req.packageGifMap,
@@ -516,6 +535,24 @@ export function registerAppIpc(
         }
       }
     )
+
+    if (report.failed > 0) {
+      logger.warn('main:download', '批量下载存在失败项', {
+        ok: report.ok,
+        skipped: report.skipped,
+        failed: report.failed,
+        elapsedMs: report.elapsedMs
+      })
+      const failedSamples = report.results.filter((item) => item.status === 'failed').slice(0, 10)
+      for (const sample of failedSamples) {
+        logger.warn('main:download', sample.errorMessage || '下载失败', {
+          url: sample.url || undefined,
+          attempts: sample.attempts
+        })
+      }
+    }
+
+    return report
   })
 
   handleSafe(
@@ -582,4 +619,40 @@ export function registerAppIpc(
       return copyImageUrlToClipboard(url, config, cache, proxy, fallbackStaticUrl)
     }
   )
+
+  // ---- 日志与诊断 ----
+
+  handleSafe(IPC_CHANNELS.LOG_INFO, (): LogInfo => logger.infoStats())
+
+  handleSafe(IPC_CHANNELS.LOG_OPEN_DIR, async () => {
+    const errMsg = await shell.openPath(logger.logDir)
+    if (errMsg) {
+      throw new Error(`无法打开日志目录：${errMsg}`)
+    }
+  })
+
+  handleSafe(IPC_CHANNELS.LOG_BUILD_DIAGNOSTIC, (): string => {
+    const cfg = config.get()
+    return logger.buildDiagnosticReport({
+      appName: app.getName(),
+      appVersion: app.getVersion(),
+      platform: process.platform,
+      arch: process.arch,
+      electronVersion: process.versions.electron,
+      chromeVersion: process.versions.chrome,
+      nodeVersion: process.versions.node,
+      proxyMode: cfg.proxyMode,
+      hasCookie: Boolean(cfg.cookie)
+    })
+  })
+
+  handleSafe(IPC_CHANNELS.LOG_REPORT_RENDERER_ERROR, (report: RendererErrorReport) => {
+    const stack = [report.stack, report.componentStack].filter(Boolean).join('\n')
+    const syntheticErr = stack ? Object.assign(new Error(report.message || '渲染进程异常'), { stack }) : undefined
+    if (syntheticErr) {
+      logger.error(`renderer:${report.source}`, '', syntheticErr)
+    } else {
+      logger.error(`renderer:${report.source}`, report.message || '渲染进程异常')
+    }
+  })
 }

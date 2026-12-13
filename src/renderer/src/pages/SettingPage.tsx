@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
+  FileText,
   FolderOpen,
   Globe,
   HardDrive,
@@ -22,6 +24,7 @@ import type {
   AppInfo,
   CacheStats,
   ConfigSnapshot,
+  LogInfo,
   ProxyMode,
   ThemeMode,
   UpdateCheckResult
@@ -146,8 +149,10 @@ export function SettingPage({
   const [probing, setProbing] = useState(false)
   const [clearingCache, setClearingCache] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [copyingDiagnostic, setCopyingDiagnostic] = useState(false)
   const [localUpdateResult, setLocalUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null)
+  const [logInfo, setLogInfo] = useState<LogInfo | null>(null)
 
   const updateResult = localUpdateResult ?? updateInfo ?? null
 
@@ -157,8 +162,12 @@ export function SettingPage({
 
   const refreshCacheStats = useCallback(async () => {
     try {
-      const stats = await window.api.getCacheStats()
+      const [stats, logs] = await Promise.all([
+        window.api.getCacheStats(),
+        window.api.getLogInfo().catch(() => null)
+      ])
       setCacheStats(stats)
+      if (logs) setLogInfo(logs)
     } catch {
       // ignore
     }
@@ -378,6 +387,27 @@ export function SettingPage({
       onSnapshotChange(next)
     } catch (err) {
       toast.error(errorMessage(err, '保存自动更新设置失败'))
+    }
+  }
+
+  const handleOpenLogDir = async (): Promise<void> => {
+    try {
+      await window.api.openLogDir()
+    } catch (err) {
+      toast.error(errorMessage(err, '打开日志目录失败'))
+    }
+  }
+
+  const handleCopyDiagnostic = async (): Promise<void> => {
+    setCopyingDiagnostic(true)
+    try {
+      const report = await window.api.buildDiagnosticReport()
+      await navigator.clipboard.writeText(report)
+      toast.success('已复制脱敏诊断日志到剪贴板，可直接粘贴到 Issue')
+    } catch (err) {
+      toast.error(errorMessage(err, '复制诊断日志失败'))
+    } finally {
+      setCopyingDiagnostic(false)
     }
   }
 
@@ -798,6 +828,40 @@ export function SettingPage({
             checked={cfg?.autoCheckUpdate ?? true}
             onCheckedChange={(checked) => void handleAutoCheckUpdateChange(checked)}
           />
+        </SettingRow>
+      </SectionCard>
+
+      {/* 故障排查与日志 */}
+      <SectionCard
+        title="日志与诊断"
+        description="仅记录启动/退出与异常错误，已自动清除账号 ID、昵称、Cookie 等隐私信息"
+      >
+        <SettingRow
+          icon={FileText}
+          title="运行与诊断日志"
+          subtitle={
+            logInfo
+              ? logInfo.fileCount > 0
+                ? logInfo.errorCount > 0 || logInfo.warnCount > 0
+                  ? `记录到 ${logInfo.errorCount} 条错误、${logInfo.warnCount} 条警告 · ${logInfo.fileCount} 个文件（${formatBytes(logInfo.totalBytes)}，保留 7 天）`
+                  : `运行正常，暂无异常记录 · ${logInfo.fileCount} 个文件（${formatBytes(logInfo.totalBytes)}，保留 7 天）`
+                : '暂无日志文件，遇到异常时会自动记录'
+              : '正在读取日志信息…'
+          }
+        >
+          <Button
+            size="sm"
+            variant="secondary"
+            loading={copyingDiagnostic}
+            onClick={() => void handleCopyDiagnostic()}
+          >
+            <Copy className="size-3.5" />
+            复制诊断信息
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void handleOpenLogDir()}>
+            <FolderOpen className="size-3.5" />
+            打开日志目录
+          </Button>
         </SettingRow>
       </SectionCard>
 
