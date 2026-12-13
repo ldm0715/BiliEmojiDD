@@ -533,15 +533,22 @@ export const EmojiPage = memo(function EmojiPage({
     }
   }, [active, tab, snapshot?.config.cookie, loadingFollowed, loadFollowedAnchors])
 
+  const visibleFollowedPool = useMemo(() => {
+    if (!hideCancelledAnchors) return followedAnchors
+    return followedAnchors.filter((a) => !isCancelledAnchor(a))
+  }, [followedAnchors, hideCancelledAnchors])
+
   // ---- 直播间专属表情 ----
   const handleFetchLive = useCallback(
-    async (override?: string): Promise<void> => {
+    async (override?: string, options?: { preserveQuery?: boolean }): Promise<void> => {
       const raw = (override ?? roomQuery).trim()
       if (!raw) {
         toast.warning('请输入房间号、直播间/空间链接，或搜索已关注主播')
         return
       }
-      setRoomQuery(raw)
+      if (!options?.preserveQuery) {
+        setRoomQuery(raw)
+      }
       setLoadingLive(true)
       try {
         let targetRoomId = raw
@@ -558,8 +565,8 @@ export const EmojiPage = memo(function EmojiPage({
             // 2) 非链接文本：在已固定项和已关注主播中本地按名称匹配（零风控）
             const kw = raw.toLowerCase()
             const exactPin = roomPinned.find((p) => p.label.toLowerCase() === kw)
-            const exactFollowed = followedAnchors.find((a) => a.uname.toLowerCase() === kw)
-            const matchedFollowed = followedAnchors.filter((a) =>
+            const exactFollowed = visibleFollowedPool.find((a) => a.uname.toLowerCase() === kw)
+            const matchedFollowed = visibleFollowedPool.filter((a) =>
               a.uname.toLowerCase().includes(kw)
             )
             const matchedPin = roomPinned.filter((p) => p.label.toLowerCase().includes(kw))
@@ -573,10 +580,18 @@ export const EmojiPage = memo(function EmojiPage({
             } else if (matchedFollowed.length === 0 && matchedPin.length === 1) {
               targetRoomId = matchedPin[0].query
             } else if (matchedFollowed.length > 1) {
-              toast.info(`匹配到 ${matchedFollowed.length} 位已关注主播，请在下方列表或下拉框中选择`)
+              // 若当前正停留在详情覆盖层，自动退回列表露出搜索结果
+              setLivePack(null)
+              setLiveFilter('')
+              setLiveProgress(null)
+              setFollowedPage(1)
+              toast.info(`匹配到 ${matchedFollowed.length} 位已关注主播，请在列表中选择`)
               setLoadingLive(false)
               return
             } else {
+              setLivePack(null)
+              setLiveFilter('')
+              setLiveProgress(null)
               toast.warning(
                 '未在已关注主播中找到该 UP 主，可粘贴其空间链接（space.bilibili.com/UID）或输入房间号'
               )
@@ -586,7 +601,9 @@ export const EmojiPage = memo(function EmojiPage({
           }
         }
 
-        setRoomQuery(targetRoomId)
+        if (!options?.preserveQuery) {
+          setRoomQuery(targetRoomId)
+        }
         const pack = await window.api.getLiveEmotes(targetRoomId)
         const [exists] = await window.api
           .checkDownloaded([{ kind: 'live', roomId: pack.roomId, roomName: pack.roomName }])
@@ -615,7 +632,7 @@ export const EmojiPage = memo(function EmojiPage({
         setLoadingLive(false)
       }
     },
-    [roomQuery, roomPinned, followedAnchors]
+    [roomQuery, roomPinned, visibleFollowedPool]
   )
 
   const handleTogglePinId = useCallback(async (pkg: EmotePackage): Promise<void> => {
@@ -793,11 +810,6 @@ export const EmojiPage = memo(function EmojiPage({
     () => followedAnchors.reduce((acc, a) => acc + (isCancelledAnchor(a) ? 1 : 0), 0),
     [followedAnchors]
   )
-
-  const visibleFollowedPool = useMemo(() => {
-    if (!hideCancelledAnchors) return followedAnchors
-    return followedAnchors.filter((a) => !isCancelledAnchor(a))
-  }, [followedAnchors, hideCancelledAnchors])
 
   const followedSuggestions = useMemo<SearchSuggestionItem[]>(() => {
     return visibleFollowedPool.map((a) => ({
@@ -1545,7 +1557,9 @@ export const EmojiPage = memo(function EmojiPage({
                             <button
                               key={anchor.roomId}
                               type="button"
-                              onClick={() => void handleFetchLive(anchor.roomId)}
+                              onClick={() =>
+                                void handleFetchLive(anchor.roomId, { preserveQuery: true })
+                              }
                               title={`${anchor.uname} · 房间 ${anchor.roomId}${anchor.title ? `\n${anchor.title}` : ''}`}
                               className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-border/75 bg-card/85 p-2.5 text-left transition-all hover:border-primary/40 hover:bg-accent/60"
                             >
