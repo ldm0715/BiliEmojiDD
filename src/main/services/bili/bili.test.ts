@@ -18,6 +18,7 @@ import {
   fetchAllPackages,
   fetchCertainEmoji,
   fetchCertainLottery,
+  fetchFollowedLiveAnchors,
   fetchLiveEmotes,
   generateQrCode,
   joinCookieFields,
@@ -31,9 +32,11 @@ import {
   parseChromiumProxyResult,
   parseDressSummary,
   parseLiveEmoticons,
+  parseLiveInput,
   parsePollState,
   pollQrCode,
   redactProxy,
+  resolveLiveInput,
   sanitizeFilename,
   sanitizeUrl,
   searchDress,
@@ -341,6 +344,93 @@ describe('emoji, dress, live APIs', () => {
     expect(pack.roomName).toBe('某主播')
     expect(pack.anchorFace).toBe('https://i0.hdslb.com/f.jpg')
     expect(pack.emotes).toHaveLength(2)
+
+    await mock.close()
+  })
+
+  it('parses live URLs/UIDs, resolves room by UID, and loads followed live anchors', async () => {
+    expect(parseLiveInput('5236391')).toEqual({
+      kind: 'room',
+      roomId: '5236391',
+      source: 'room_id'
+    })
+    expect(parseLiveInput('https://live.bilibili.com/5236391?from=search')).toEqual({
+      kind: 'room',
+      roomId: '5236391',
+      source: 'room_url'
+    })
+    expect(parseLiveInput('https://live.bilibili.com/blanc/5236391')).toEqual({
+      kind: 'room',
+      roomId: '5236391',
+      source: 'room_url'
+    })
+    expect(parseLiveInput('https://space.bilibili.com/322892/dynamic')).toEqual({
+      kind: 'uid',
+      uid: 322892,
+      source: 'space_url'
+    })
+    expect(parseLiveInput('uid:322892')).toEqual({
+      kind: 'uid',
+      uid: 322892,
+      source: 'uid'
+    })
+    expect(parseLiveInput('某个UP主')).toEqual({
+      kind: 'keyword',
+      keyword: '某个UP主'
+    })
+
+    const mock = new MockAgent()
+    mock.disableNetConnect()
+    const live = mock.get('https://api.live.bilibili.com')
+    live
+      .intercept({ path: '/room/v1/Room/getRoomInfoOld?mid=322892', method: 'GET' })
+      .reply(200, { code: 0, data: { roomStatus: 1, roomid: 5441 } })
+    live
+      .intercept({
+        path: '/xlive/web-ucenter/user/following?page=1&page_size=29&ignoreRecord=1&hit_ab=true',
+        method: 'GET'
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          totalPage: 1,
+          list: [
+            {
+              roomid: 5441,
+              uid: 322892,
+              uname: '测试主播A',
+              face: 'http://i0.hdslb.com/a.jpg',
+              title: '开播标题',
+              live_status: 1
+            },
+            {
+              roomid: 0,
+              uid: 100,
+              uname: '无直播间用户',
+              face: '',
+              title: '',
+              live_status: 0
+            }
+          ]
+        }
+      })
+
+    const resolved = await resolveLiveInput('https://space.bilibili.com/322892', {
+      dispatcher: mock
+    })
+    expect(resolved).toEqual({ roomId: '5441', source: 'space_url', uid: 322892 })
+
+    const anchors = await fetchFollowedLiveAnchors({ cookie: 'SESSDATA=ok', dispatcher: mock })
+    expect(anchors).toEqual([
+      {
+        roomId: '5441',
+        uid: 322892,
+        uname: '测试主播A',
+        face: 'https://i0.hdslb.com/a.jpg',
+        title: '开播标题',
+        liveStatus: 1
+      }
+    ])
 
     await mock.close()
   })

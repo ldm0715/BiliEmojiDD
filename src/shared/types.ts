@@ -205,6 +205,22 @@ export interface LiveEmotePack {
   emotes: LiveEmote[]
 }
 
+export interface FollowedLiveAnchor {
+  roomId: string
+  uid: number
+  uname: string
+  face: string
+  title: string
+  /** 0 未开播 / 1 直播中 / 2 轮播 */
+  liveStatus: number
+}
+
+export interface ResolvedLiveTarget {
+  roomId: string
+  source: 'room_id' | 'room_url' | 'uid' | 'space_url'
+  uid?: number
+}
+
 // ---- 扫码登录与账号 ----
 
 export type QrLoginState = 'waiting' | 'scanned' | 'confirmed' | 'expired'

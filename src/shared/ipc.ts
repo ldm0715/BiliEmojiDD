@@ -13,6 +13,7 @@ import type {
   DressCollection,
   DressCollectionSummary,
   EmotePackage,
+  FollowedLiveAnchor,
   LiveEmotePack,
   MixedBatchRequest,
   PinnedSearchInput,
@@ -20,6 +21,7 @@ import type {
   PinnedSearchNamespace,
   QrCodeInfo,
   QrPollResult,
+  ResolvedLiveTarget,
   SearchHistoryNamespace,
   UpdateCheckResult
 } from './types'
@@ -62,6 +64,8 @@ export const IPC_CHANNELS = {
   EMOJI_ALL_PACKAGES: 'emoji:all-packages',
   EMOJI_CERTAIN: 'emoji:certain',
   EMOJI_LIVE: 'emoji:live',
+  EMOJI_LIVE_FOLLOWING: 'emoji:live-following',
+  EMOJI_LIVE_RESOLVE: 'emoji:live-resolve',
   DRESS_SEARCH: 'dress:search',
   DRESS_DETAIL: 'dress:detail',
 
@@ -127,6 +131,11 @@ export interface ElectronAPI {
   }>
   getCertainEmoji: (packageId: number, forceRefresh?: boolean) => Promise<EmotePackage>
   getLiveEmotes: (roomId: string) => Promise<LiveEmotePack>
+  getFollowedLiveAnchors: (forceRefresh?: boolean) => Promise<{
+    anchors: FollowedLiveAnchor[]
+    fromCache: boolean
+  }>
+  resolveLiveInput: (input: string) => Promise<ResolvedLiveTarget>
   searchDress: (
     keyword: string,
     limit?: number,

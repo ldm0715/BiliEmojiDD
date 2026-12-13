@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Users,
   X
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -22,6 +23,7 @@ import type {
   ConfigSnapshot,
   DownloadProgressEvent,
   EmotePackage,
+  FollowedLiveAnchor,
   LiveEmotePack,
   PinnedSearchItem
 } from '@shared/types'
@@ -33,7 +35,10 @@ import { EmojiDetailPanel } from '@/components/EmojiDetailPanel'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
 import { PaginationBar } from '@/components/PaginationBar'
 import { PinnedSearchBar } from '@/components/PinnedSearchBar'
-import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
+import {
+  SearchInputWithHistory,
+  type SearchSuggestionItem
+} from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
 import { BiliImage } from '@/components/ui/bili-image'
 import { Button } from '@/components/ui/button'
@@ -68,6 +73,7 @@ interface EmojiPageProps {
 }
 
 const PAGE_SIZE = 48
+const FOLLOWED_PAGE_SIZE = 42
 
 type EmojiTab = 'all' | 'id' | 'live'
 
@@ -106,6 +112,56 @@ function SkeletonGrid({ density }: { density: GridDensity }) {
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+function DetailLoadingSkeleton({
+  density,
+  roundAvatar = false
+}: {
+  density: GridDensity
+  roundAvatar?: boolean
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* 顶部详情控制条骨架：与真实控制条高度结构一致，避免加载完出现布局跳动 */}
+      <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div
+              className={cn(
+                'skeleton-shimmer size-9 shrink-0 bg-muted',
+                roundAvatar ? 'rounded-full' : 'rounded-lg'
+              )}
+            />
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <div className="skeleton-shimmer h-3.5 w-28 rounded-full bg-muted" />
+                <div className="skeleton-shimmer h-3 w-14 rounded-full bg-muted/70" />
+              </div>
+              <div className="skeleton-shimmer h-2.5 w-48 rounded-full bg-muted/70" />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="skeleton-shimmer h-8 w-16 rounded-lg bg-muted/80" />
+            <div className="skeleton-shimmer h-8 w-24 rounded-lg bg-muted/80" />
+            <div className="skeleton-shimmer h-8 w-24 rounded-lg bg-muted" />
+            <div className="skeleton-shimmer size-8 rounded-lg bg-muted/70" />
+          </div>
+        </div>
+
+        <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+          <div className="skeleton-shimmer h-7 w-56 rounded-lg bg-muted/70" />
+          <div className="skeleton-shimmer h-7 w-24 rounded-lg bg-muted/70" />
+        </div>
+      </div>
+
+      {/* 下方表情网格骨架 */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <SkeletonGrid density={density} />
+      </div>
     </div>
   )
 }
@@ -319,6 +375,11 @@ export const EmojiPage = memo(function EmojiPage({
   const [roomQuery, setRoomQuery] = useState('')
   const [roomHistory, setRoomHistory] = useState<string[]>([])
   const [roomPinned, setRoomPinned] = useState<PinnedSearchItem[]>([])
+  const [followedAnchors, setFollowedAnchors] = useState<FollowedLiveAnchor[]>([])
+  const [followedPage, setFollowedPage] = useState(1)
+  const [loadingFollowed, setLoadingFollowed] = useState(false)
+  const loadedFollowedCookieRef = useRef<string>('')
+  const followedScrollRef = useRef<HTMLDivElement | null>(null)
   const [loadingLive, setLoadingLive] = useState(false)
   const [livePack, setLivePack] = useState<LiveEmotePack | null>(null)
   const [liveDownloaded, setLiveDownloaded] = useState(false)
@@ -413,18 +474,103 @@ export const EmojiPage = memo(function EmojiPage({
     [idQuery, idPinned]
   )
 
+  // 加载已关注主播列表（走直播域低风控接口，支持本地 30 分钟缓存）
+  const loadFollowedAnchors = useCallback(
+    async (forceRefresh = false): Promise<void> => {
+      const cookie = snapshot?.config.cookie ?? ''
+      if (!cookie) return
+      setLoadingFollowed(true)
+      try {
+        const res = await window.api.getFollowedLiveAnchors(forceRefresh)
+        loadedFollowedCookieRef.current = cookie
+        setFollowedAnchors(res.anchors)
+        setFollowedPage(1)
+        if (forceRefresh) {
+          toast.success(`已刷新关注主播列表，共 ${res.anchors.length} 位`)
+        }
+      } catch (err) {
+        if (forceRefresh) {
+          toast.error(errorMessage(err, '获取已关注主播失败'))
+        }
+      } finally {
+        setLoadingFollowed(false)
+      }
+    },
+    [snapshot?.config.cookie]
+  )
+
+  useEffect(() => {
+    const cookie = snapshot?.config.cookie ?? ''
+    if (!cookie) {
+      loadedFollowedCookieRef.current = ''
+      setFollowedAnchors([])
+      return
+    }
+    if (
+      active &&
+      tab === 'live' &&
+      loadedFollowedCookieRef.current !== cookie &&
+      !loadingFollowed
+    ) {
+      void loadFollowedAnchors(false)
+    }
+  }, [active, tab, snapshot?.config.cookie, loadingFollowed, loadFollowedAnchors])
+
   // ---- 直播间专属表情 ----
   const handleFetchLive = useCallback(
     async (override?: string): Promise<void> => {
       const raw = (override ?? roomQuery).trim()
-      if (!raw || !/^\d+$/.test(raw)) {
-        toast.warning('请输入正确的直播间房间号（纯数字）')
+      if (!raw) {
+        toast.warning('请输入房间号、直播间/空间链接，或搜索已关注主播')
         return
       }
       setRoomQuery(raw)
       setLoadingLive(true)
       try {
-        const pack = await window.api.getLiveEmotes(raw)
+        let targetRoomId = raw
+        if (!/^\d+$/.test(raw)) {
+          // 1) 优先尝试链接 / uid:<id> 解析
+          const looksLikeLinkOrUid =
+            /(?:live|space|m)\.bilibili\.com\//i.test(raw) ||
+            /^(?:uid|mid)\s*[:：=]?\s*\d+$/i.test(raw)
+
+          if (looksLikeLinkOrUid) {
+            const resolved = await window.api.resolveLiveInput(raw)
+            targetRoomId = resolved.roomId
+          } else {
+            // 2) 非链接文本：在已固定项和已关注主播中本地按名称匹配（零风控）
+            const kw = raw.toLowerCase()
+            const exactPin = roomPinned.find((p) => p.label.toLowerCase() === kw)
+            const exactFollowed = followedAnchors.find((a) => a.uname.toLowerCase() === kw)
+            const matchedFollowed = followedAnchors.filter((a) =>
+              a.uname.toLowerCase().includes(kw)
+            )
+            const matchedPin = roomPinned.filter((p) => p.label.toLowerCase().includes(kw))
+
+            if (exactPin) {
+              targetRoomId = exactPin.query
+            } else if (exactFollowed) {
+              targetRoomId = exactFollowed.roomId
+            } else if (matchedFollowed.length === 1) {
+              targetRoomId = matchedFollowed[0].roomId
+            } else if (matchedFollowed.length === 0 && matchedPin.length === 1) {
+              targetRoomId = matchedPin[0].query
+            } else if (matchedFollowed.length > 1) {
+              toast.info(`匹配到 ${matchedFollowed.length} 位已关注主播，请在下方列表或下拉框中选择`)
+              setLoadingLive(false)
+              return
+            } else {
+              toast.warning(
+                '未在已关注主播中找到该 UP 主，可粘贴其空间链接（space.bilibili.com/UID）或输入房间号'
+              )
+              setLoadingLive(false)
+              return
+            }
+          }
+        }
+
+        setRoomQuery(targetRoomId)
+        const pack = await window.api.getLiveEmotes(targetRoomId)
         const [exists] = await window.api
           .checkDownloaded([{ kind: 'live', roomId: pack.roomId, roomName: pack.roomName }])
           .catch(() => [false])
@@ -432,7 +578,9 @@ export const EmojiPage = memo(function EmojiPage({
         setLivePack(pack)
         setLiveFilter('')
         setLiveProgress(null)
-        const nextHist = await window.api.addSearchHistory('live_room', raw).catch(() => null)
+        const nextHist = await window.api
+          .addSearchHistory('live_room', pack.roomId)
+          .catch(() => null)
         if (nextHist) setRoomHistory(nextHist)
         if (roomPinned.some((item) => item.query === pack.roomId)) {
           const nextPinned = await window.api
@@ -450,7 +598,7 @@ export const EmojiPage = memo(function EmojiPage({
         setLoadingLive(false)
       }
     },
-    [roomQuery, roomPinned]
+    [roomQuery, roomPinned, followedAnchors]
   )
 
   const handleTogglePinId = useCallback(async (pkg: EmotePackage): Promise<void> => {
@@ -623,6 +771,41 @@ export const EmojiPage = memo(function EmojiPage({
 
   const downloadedSetRef = useRef(downloadedSet)
   downloadedSetRef.current = downloadedSet
+
+  const followedSuggestions = useMemo<SearchSuggestionItem[]>(() => {
+    return followedAnchors.map((a) => ({
+      key: a.roomId,
+      value: a.roomId,
+      label: a.uname,
+      subLabel: a.roomId,
+      badge: a.liveStatus === 1 ? '直播中' : undefined
+    }))
+  }, [followedAnchors])
+
+  const filteredFollowedAnchors = useMemo(() => {
+    const kw = roomQuery.trim().toLowerCase()
+    if (!kw || /^\d+$/.test(kw) || /bilibili\.com\//i.test(kw) || /^(?:uid|mid)/i.test(kw)) {
+      return followedAnchors
+    }
+    return followedAnchors.filter(
+      (a) => a.uname.toLowerCase().includes(kw) || a.roomId.includes(kw)
+    )
+  }, [followedAnchors, roomQuery])
+
+  const followedTotalPages = Math.max(
+    1,
+    Math.ceil(filteredFollowedAnchors.length / FOLLOWED_PAGE_SIZE)
+  )
+  const currentFollowedPage = Math.min(followedPage, followedTotalPages)
+  const followedPageItems = useMemo(() => {
+    const start = (currentFollowedPage - 1) * FOLLOWED_PAGE_SIZE
+    return filteredFollowedAnchors.slice(start, start + FOLLOWED_PAGE_SIZE)
+  }, [filteredFollowedAnchors, currentFollowedPage])
+
+  const handleFollowedPageChange = useCallback((nextPage: number) => {
+    setFollowedPage(nextPage)
+    followedScrollRef.current?.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
 
   const handleOpenPackageDetail = useCallback(
     async (pkg: EmotePackage): Promise<void> => {
@@ -882,7 +1065,10 @@ export const EmojiPage = memo(function EmojiPage({
           {tab === 'live' && (
             <SearchInputWithHistory
               value={roomQuery}
-              onChange={setRoomQuery}
+              onChange={(v) => {
+                setRoomQuery(v)
+                setFollowedPage(1)
+              }}
               onSubmit={(v) => void handleFetchLive(v)}
               history={roomHistory}
               onSelectHistory={(q) => void handleFetchLive(q)}
@@ -901,10 +1087,12 @@ export const EmojiPage = memo(function EmojiPage({
               pinned={roomPinned}
               onSelectPinned={(item) => void handleFetchLive(item.query)}
               onUnpin={handleUnpinRoom}
+              suggestions={followedSuggestions}
+              suggestionsTitle="已关注主播"
+              onSelectSuggestion={(item) => void handleFetchLive(item.value)}
               icon={<Radio className="size-3.5" />}
-              mono
-              placeholder="输入直播间房间号，例如 5236391"
-              className="w-72 max-w-full"
+              placeholder="房间号、已关注 UP 主名，或直播间/空间链接"
+              className="w-80 max-w-full"
               actionSlot={
                 <Button
                   size="xs"
@@ -1167,9 +1355,9 @@ export const EmojiPage = memo(function EmojiPage({
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.14 }}
-                  className="min-h-0 flex-1 overflow-y-auto p-4"
+                  className="flex min-h-0 flex-1 flex-col overflow-hidden"
                 >
-                  <SkeletonGrid density={density} />
+                  <DetailLoadingSkeleton density={density} />
                 </motion.div>
               ) : queriedPkg ? (
                 <motion.div
@@ -1263,255 +1451,355 @@ export const EmojiPage = memo(function EmojiPage({
               onUnpin={handleUnpinRoom}
             />
 
-            <AnimatePresence mode="wait" initial={false}>
-              {loadingLive ? (
-                <motion.div
-                  key="live-loading"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.14 }}
-                  className="min-h-0 flex-1 overflow-y-auto p-4"
-                >
-                  <SkeletonGrid density={density} />
-                </motion.div>
-              ) : livePack ? (
-                <motion.div
-                  key={`live-pack-${livePack.roomId}`}
-                  initial={{ opacity: 0, y: 10, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.985 }}
-                  transition={{ duration: 0.18, ease: EASE_OUT }}
-                  className="flex min-h-0 flex-1 flex-col overflow-hidden"
-                >
-                  {/* 固定直播间详情控制条：与表情包详情页保持一致 */}
-                  <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        {livePack.anchorFace ? (
-                          <AvatarRoot size="md" className="ring-1 ring-border">
-                            <AvatarImage
-                              src={biliThumbUrl(livePack.anchorFace, 128)}
-                              alt={livePack.roomName}
-                              referrerPolicy="no-referrer"
-                            />
-                            <AvatarFallback>{livePack.roomName.slice(0, 1)}</AvatarFallback>
-                          </AvatarRoot>
-                        ) : (
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                            <Radio className="size-4" />
-                          </div>
-                        )}
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h2 className="truncate text-sm font-semibold text-foreground">
-                              {livePack.roomName}
-                            </h2>
-                            <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                              房间 {livePack.roomId}
-                            </span>
-                            {liveDownloaded && (
-                              <Badge variant="success" size="sm">
-                                已下载
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-muted-foreground tabular-nums">
-                            {liveTiles.length > 0
-                              ? `${liveTiles.length} 个专属表情${liveHasGif ? ' · 含 GIF 动图' : ''} · 点击大图预览，右键复制`
-                              : '该直播间没有专属表情'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant={
-                            roomPinned.some((item) => item.query === livePack.roomId)
-                              ? 'secondary'
-                              : 'ghost'
-                          }
-                          onClick={() => void handleTogglePinRoom(livePack)}
-                          title={
-                            roomPinned.some((item) => item.query === livePack.roomId)
-                              ? '从常用固定中移除'
-                              : '固定到常用栏，方便下次直查'
-                          }
-                        >
-                          {roomPinned.some((item) => item.query === livePack.roomId) ? (
-                            <>
-                              <PinOff className="size-3.5 text-primary" />
-                              已固定
-                            </>
-                          ) : (
-                            <>
-                              <Pin className="size-3.5" />
-                              固定
-                            </>
-                          )}
-                        </Button>
-
-                        {liveTiles.length > 0 && (
-                          <AnimatePresence mode="wait" initial={false}>
-                            {liveDownloaded ? (
-                              <motion.div
-                                key="live-downloaded"
-                                initial={{ opacity: 0, scale: 0.96, y: 2 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.96, y: -2 }}
-                                transition={{ duration: 0.15, ease: EASE_OUT }}
-                                className="flex items-center gap-2"
-                              >
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  onClick={() => void handleOpenLiveFolder()}
-                                  title="打开该直播间表情所在文件夹"
-                                >
-                                  <FolderOpen className="size-3.5" />
-                                  打开文件夹
-                                </Button>
-                              </motion.div>
-                            ) : (
-                              <motion.div
-                                key="live-download"
-                                initial={{ opacity: 0, scale: 0.96, y: 2 }}
-                                animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.96, y: -2 }}
-                                transition={{ duration: 0.15, ease: EASE_OUT }}
-                                className="flex flex-wrap items-center gap-2"
-                              >
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={liveInQueue || liveDownloading}
-                                  onClick={() => {
-                                    if (queue.addLivePack(livePack)) {
-                                      toast.success(`已将「${livePack.roomName}」加入下载队列`)
-                                    }
-                                  }}
-                                >
-                                  {liveInQueue ? (
-                                    <Check className="size-3.5" />
-                                  ) : (
-                                    <Plus className="size-3.5" />
-                                  )}
-                                  {liveInQueue ? '已在队列' : '加入队列'}
-                                </Button>
-
-                                <Button
-                                  size="sm"
-                                  variant="primary"
-                                  loading={liveDownloading}
-                                  onClick={() => void handleDownloadLiveNow()}
-                                >
-                                  <Download className="size-3.5" />
-                                  立即下载
-                                </Button>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        )}
-
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          title="关闭当前结果"
-                          aria-label="关闭当前结果"
-                          onClick={() => {
-                            setLivePack(null)
-                            setLiveFilter('')
-                            setLiveProgress(null)
-                          }}
-                        >
-                          <X className="size-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* 二级轻工具条：包内过滤与视图密度 */}
-                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/50 pt-2">
-                      <div className="relative w-56">
-                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                        <input
-                          type="text"
-                          value={liveFilter}
-                          onChange={(e) => setLiveFilter(e.target.value)}
-                          placeholder="在当前直播间表情中筛选…"
-                          className="h-7 w-full rounded-lg border border-border/70 bg-background/70 pr-6 pl-7.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-primary/50"
-                        />
-                        {liveFilter && (
-                          <button
-                            type="button"
-                            onClick={() => setLiveFilter('')}
-                            className="absolute top-1/2 right-1.5 flex size-4 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
-                          >
-                            <X className="size-3" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {liveFilter && (
-                          <span className="text-[11px] text-muted-foreground tabular-nums">
-                            匹配 {visibleLiveTiles.length} / {liveTiles.length}
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+              {/* 底层：我关注的主播列表（保持挂载，进出直播间详情不丢失滚动位置与页码） */}
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div ref={followedScrollRef} className="min-h-0 flex-1 overflow-y-auto p-4">
+                  {hasCookie && (followedAnchors.length > 0 || loadingFollowed) ? (
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                            <Users className="size-3.5 text-primary" />
+                            我关注的主播
                           </span>
-                        )}
-                        <DensityToggle value={density} onChange={setDensity} />
+                          <span className="text-[11px] text-muted-foreground tabular-nums">
+                            {filteredFollowedAnchors.length} / {followedAnchors.length} 位 · 点击直接拉取表情
+                          </span>
+                        </div>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          loading={loadingFollowed}
+                          onClick={() => void loadFollowedAnchors(true)}
+                          title="刷新已关注主播列表"
+                        >
+                          <RefreshCw className="size-3" />
+                          刷新关注
+                        </Button>
                       </div>
+
+                      {loadingFollowed && followedAnchors.length === 0 ? (
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+                          {Array.from({ length: 12 }).map((_, idx) => (
+                            <div
+                              key={idx}
+                              className="h-14 animate-pulse rounded-xl border border-border/60 bg-card/70"
+                            />
+                          ))}
+                        </div>
+                      ) : followedPageItems.length > 0 ? (
+                        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+                          {followedPageItems.map((anchor) => (
+                            <button
+                              key={anchor.roomId}
+                              type="button"
+                              onClick={() => void handleFetchLive(anchor.roomId)}
+                              title={`${anchor.uname} · 房间 ${anchor.roomId}${anchor.title ? `\n${anchor.title}` : ''}`}
+                              className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-border/75 bg-card/85 p-2.5 text-left transition-all hover:border-primary/40 hover:bg-accent/60"
+                            >
+                              {anchor.face ? (
+                                <AvatarRoot size="sm" className="shrink-0 ring-1 ring-border/80">
+                                  <AvatarImage
+                                    src={biliThumbUrl(anchor.face, 96)}
+                                    alt={anchor.uname}
+                                    referrerPolicy="no-referrer"
+                                  />
+                                  <AvatarFallback>{anchor.uname.slice(0, 1)}</AvatarFallback>
+                                </AvatarRoot>
+                              ) : (
+                                <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                                  <Radio className="size-3.5" />
+                                </div>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1">
+                                  <span className="truncate text-xs font-medium text-foreground">
+                                    {anchor.uname}
+                                  </span>
+                                  {anchor.liveStatus === 1 && (
+                                    <span
+                                      className="size-1.5 shrink-0 rounded-full bg-primary"
+                                      title="直播中"
+                                    />
+                                  )}
+                                </div>
+                                <p className="truncate font-mono text-[10px] text-muted-foreground">
+                                  {anchor.roomId}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex justify-center py-10">
+                          <EmptyState
+                            icon={<Users className="size-6" />}
+                            title={`已关注主播中没有匹配「${roomQuery.trim()}」的结果`}
+                            description="未关注的 UP 主可直接粘贴其空间链接（space.bilibili.com/UID）或输入直播间房间号。"
+                            className="max-w-md"
+                          />
+                        </div>
+                      )}
                     </div>
+                  ) : (
+                    <div className="flex h-full items-center justify-center">
+                      <EmptyState
+                        icon={<Radio className="size-6" />}
+                        title="输入房间号、链接或搜已关注主播"
+                        description="支持纯数字房间号、live.bilibili.com / space.bilibili.com 链接或 uid:123；登录后可直接按名称筛选已关注的主播。"
+                        className="max-w-md"
+                      />
+                    </div>
+                  )}
+                </div>
 
-                    {liveDownloading && (
-                      <div className="mt-2.5 border-t border-border/60 pt-2.5">
-                        <Progress
-                          value={liveProgress?.phase === 'prepare' ? null : liveProgressPct}
-                          label={
-                            liveProgress?.phase === 'prepare'
-                              ? '正在准备下载任务…'
-                              : `正在下载 (${liveProgress?.done ?? 0} / ${liveProgress?.total ?? 0})`
-                          }
-                          showValue={liveProgress?.phase !== 'prepare'}
-                          size="sm"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 虚拟滚动表情网格 */}
-                  <div className="min-h-0 flex-1 overflow-hidden">
-                    <EmoteGrid
-                      items={visibleLiveTiles}
-                      density={density}
-                      resetScrollKey={livePack.roomId}
-                      active={active && tab === 'live'}
-                      emptyText={
-                        liveFilter
-                          ? `没有匹配「${liveFilter}」的表情`
-                          : '该直播间没有专属表情'
-                      }
-                    />
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="live-empty"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.14 }}
-                  className="flex flex-1 items-center justify-center p-6"
-                >
-                  <EmptyState
-                    icon={<Radio className="size-6" />}
-                    title="输入直播间房间号拉取专属表情"
-                    description="在上方输入纯数字房间号后按回车。接口需要登录 Cookie，结果按房间自动过滤。"
-                    className="max-w-md"
+                {hasCookie && filteredFollowedAnchors.length > FOLLOWED_PAGE_SIZE && (
+                  <PaginationBar
+                    page={currentFollowedPage}
+                    totalPages={followedTotalPages}
+                    totalItems={filteredFollowedAnchors.length}
+                    onPageChange={handleFollowedPageChange}
                   />
-                </motion.div>
-              )}
-            </AnimatePresence>
+                )}
+              </div>
+
+              {/* 覆盖层：外层常驻不透明背景，避免 loading -> result 切换间隙闪回底层列表 */}
+              <AnimatePresence initial={false}>
+                {(loadingLive || livePack) && (
+                  <motion.div
+                    key="live-detail-overlay"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.14, ease: EASE_OUT }}
+                    className="absolute inset-0 z-10 flex flex-col overflow-hidden bg-background"
+                  >
+                    {loadingLive ? (
+                      <DetailLoadingSkeleton density={density} roundAvatar />
+                    ) : livePack ? (
+                      <motion.div
+                        key={`live-pack-${livePack.roomId}`}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.14, ease: EASE_OUT }}
+                        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+                      >
+                        {/* 固定直播间详情控制条：与表情包详情页保持一致 */}
+                        <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              {livePack.anchorFace ? (
+                                <AvatarRoot size="md" className="ring-1 ring-border">
+                                  <AvatarImage
+                                    src={biliThumbUrl(livePack.anchorFace, 128)}
+                                    alt={livePack.roomName}
+                                    referrerPolicy="no-referrer"
+                                  />
+                                  <AvatarFallback>{livePack.roomName.slice(0, 1)}</AvatarFallback>
+                                </AvatarRoot>
+                              ) : (
+                                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                                  <Radio className="size-4" />
+                                </div>
+                              )}
+
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <h2 className="truncate text-sm font-semibold text-foreground">
+                                    {livePack.roomName}
+                                  </h2>
+                                  <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                                    房间 {livePack.roomId}
+                                  </span>
+                                  {liveDownloaded && (
+                                    <Badge variant="success" size="sm">
+                                      已下载
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-muted-foreground tabular-nums">
+                                  {liveTiles.length > 0
+                                    ? `${liveTiles.length} 个专属表情${liveHasGif ? ' · 含 GIF 动图' : ''} · 点击大图预览，右键复制`
+                                    : '该直播间没有专属表情'}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant={
+                                  roomPinned.some((item) => item.query === livePack.roomId)
+                                    ? 'secondary'
+                                    : 'ghost'
+                                }
+                                onClick={() => void handleTogglePinRoom(livePack)}
+                                title={
+                                  roomPinned.some((item) => item.query === livePack.roomId)
+                                    ? '从常用固定中移除'
+                                    : '固定到常用栏，方便下次直查'
+                                }
+                              >
+                                {roomPinned.some((item) => item.query === livePack.roomId) ? (
+                                  <>
+                                    <PinOff className="size-3.5 text-primary" />
+                                    已固定
+                                  </>
+                                ) : (
+                                  <>
+                                    <Pin className="size-3.5" />
+                                    固定
+                                  </>
+                                )}
+                              </Button>
+
+                              {liveTiles.length > 0 && (
+                                <AnimatePresence mode="wait" initial={false}>
+                                  {liveDownloaded ? (
+                                    <motion.div
+                                      key="live-downloaded"
+                                      initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                                      exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                                      transition={{ duration: 0.15, ease: EASE_OUT }}
+                                      className="flex items-center gap-2"
+                                    >
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={() => void handleOpenLiveFolder()}
+                                        title="打开该直播间表情所在文件夹"
+                                      >
+                                        <FolderOpen className="size-3.5" />
+                                        打开文件夹
+                                      </Button>
+                                    </motion.div>
+                                  ) : (
+                                    <motion.div
+                                      key="live-download"
+                                      initial={{ opacity: 0, scale: 0.96, y: 2 }}
+                                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                                      exit={{ opacity: 0, scale: 0.96, y: -2 }}
+                                      transition={{ duration: 0.15, ease: EASE_OUT }}
+                                      className="flex flex-wrap items-center gap-2"
+                                    >
+                                      <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        disabled={liveInQueue || liveDownloading}
+                                        onClick={() => {
+                                          if (queue.addLivePack(livePack)) {
+                                            toast.success(`已将「${livePack.roomName}」加入下载队列`)
+                                          }
+                                        }}
+                                      >
+                                        {liveInQueue ? (
+                                          <Check className="size-3.5" />
+                                        ) : (
+                                          <Plus className="size-3.5" />
+                                        )}
+                                        {liveInQueue ? '已在队列' : '加入队列'}
+                                      </Button>
+
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        loading={liveDownloading}
+                                        onClick={() => void handleDownloadLiveNow()}
+                                      >
+                                        <Download className="size-3.5" />
+                                        立即下载
+                                      </Button>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              )}
+
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                title="关闭当前结果"
+                                aria-label="关闭当前结果"
+                                onClick={() => {
+                                  setLivePack(null)
+                                  setLiveFilter('')
+                                  setLiveProgress(null)
+                                }}
+                              >
+                                <X className="size-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+
+                          {/* 二级轻工具条：包内过滤与视图密度 */}
+                          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/50 pt-2">
+                            <div className="relative w-56">
+                              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                              <input
+                                type="text"
+                                value={liveFilter}
+                                onChange={(e) => setLiveFilter(e.target.value)}
+                                placeholder="在当前直播间表情中筛选…"
+                                className="h-7 w-full rounded-lg border border-border/70 bg-background/70 pr-6 pl-7.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground/60 focus:border-primary/50"
+                              />
+                              {liveFilter && (
+                                <button
+                                  type="button"
+                                  onClick={() => setLiveFilter('')}
+                                  className="absolute top-1/2 right-1.5 flex size-4 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                                >
+                                  <X className="size-3" />
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              {liveFilter && (
+                                <span className="text-[11px] text-muted-foreground tabular-nums">
+                                  匹配 {visibleLiveTiles.length} / {liveTiles.length}
+                                </span>
+                              )}
+                              <DensityToggle value={density} onChange={setDensity} />
+                            </div>
+                          </div>
+
+                          {liveDownloading && (
+                            <div className="mt-2.5 border-t border-border/60 pt-2.5">
+                              <Progress
+                                value={liveProgress?.phase === 'prepare' ? null : liveProgressPct}
+                                label={
+                                  liveProgress?.phase === 'prepare'
+                                    ? '正在准备下载任务…'
+                                    : `正在下载 (${liveProgress?.done ?? 0} / ${liveProgress?.total ?? 0})`
+                                }
+                                showValue={liveProgress?.phase !== 'prepare'}
+                                size="sm"
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        {/* 虚拟滚动表情网格 */}
+                        <div className="min-h-0 flex-1 overflow-hidden">
+                          <EmoteGrid
+                            items={visibleLiveTiles}
+                            density={density}
+                            resetScrollKey={livePack.roomId}
+                            active={active && tab === 'live'}
+                            emptyText={
+                              liveFilter
+                                ? `没有匹配「${liveFilter}」的表情`
+                                : '该直播间没有专属表情'
+                            }
+                          />
+                        </div>
+                      </motion.div>
+                    ) : null}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </motion.div>
         )}
         </AnimatePresence>

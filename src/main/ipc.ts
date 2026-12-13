@@ -24,6 +24,7 @@ import {
   fetchAllPackages,
   fetchCertainEmoji,
   fetchCertainLottery,
+  fetchFollowedLiveAnchors,
   fetchLiveEmotes,
   generateQrCode,
   liveDownloadDir,
@@ -31,6 +32,7 @@ import {
   pollQrCode,
   probeProxy,
   redactProxy,
+  resolveLiveInput,
   searchDress,
   validateProxy
 } from './services/bili'
@@ -396,6 +398,38 @@ export function registerAppIpc(
       }
       throw err
     }
+  })
+
+  handleSafe(IPC_CHANNELS.EMOJI_LIVE_FOLLOWING, async (forceRefresh = false) => {
+    const cookieSnapshot = config.get().cookie
+    if (!cookieSnapshot) {
+      throw new AuthRequiredError('获取已关注主播需要登录 Cookie')
+    }
+    if (!forceRefresh) {
+      const cached = await cache.getFollowedLiveAnchorsAsync(cookieSnapshot)
+      if (cached) {
+        return { anchors: cached, fromCache: true }
+      }
+    }
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
+    try {
+      const anchors = await fetchFollowedLiveAnchors({ cookie: cookieSnapshot, proxy })
+      void cache.putFollowedLiveAnchorsAsync(cookieSnapshot, anchors)
+      return { anchors, fromCache: false }
+    } catch (err) {
+      if (err instanceof AuthRequiredError) {
+        cookieStatus.invalidate()
+      }
+      throw err
+    }
+  })
+
+  handleSafe(IPC_CHANNELS.EMOJI_LIVE_RESOLVE, async (rawInput: string) => {
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
+    return resolveLiveInput(rawInput, {
+      cookie: config.get().cookie || undefined,
+      proxy
+    })
   })
 
   handleSafe(

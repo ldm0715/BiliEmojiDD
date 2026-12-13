@@ -83,6 +83,9 @@ const api: ElectronAPI = {
   getCertainEmoji: (packageId, forceRefresh) =>
     invoke(IPC_CHANNELS.EMOJI_CERTAIN, packageId, forceRefresh),
   getLiveEmotes: (roomId) => invoke(IPC_CHANNELS.EMOJI_LIVE, roomId),
+  getFollowedLiveAnchors: (forceRefresh) =>
+    invoke(IPC_CHANNELS.EMOJI_LIVE_FOLLOWING, forceRefresh),
+  resolveLiveInput: (input) => invoke(IPC_CHANNELS.EMOJI_LIVE_RESOLVE, input),
   searchDress: (keyword, limit, forceRefresh) =>
     invoke(IPC_CHANNELS.DRESS_SEARCH, keyword, limit, forceRefresh),
   getDressDetail: (actId, lotteryId, forceRefresh) =>

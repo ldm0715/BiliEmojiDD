@@ -5,7 +5,8 @@ import type {
   CacheStats,
   DressCollection,
   DressCollectionSummary,
-  EmotePackage
+  EmotePackage,
+  FollowedLiveAnchor
 } from '@shared/types'
 import type { ConfigStore } from './config'
 import { DiskCache } from './diskCache'
@@ -16,6 +17,7 @@ export const TTL_DRESS_SEARCH_MS = 6 * HOUR_MS
 export const TTL_EMOJI_PACKAGE_MS = 24 * HOUR_MS
 export const TTL_DRESS_COLLECTION_MS = 24 * HOUR_MS
 export const TTL_ALL_PACKAGES_MS = 24 * HOUR_MS
+export const TTL_FOLLOWED_LIVE_MS = 30 * 60 * 1000
 
 /**
  * 检查收藏集缓存中的动态视频签名 URL（带 deadline 参数）是否已过期或临近过期
@@ -107,6 +109,24 @@ export class AppCacheManager {
     const fp = cookieFingerprint(cookie)
     if (!fp) return
     await this.apiStore.putJsonAsync(`emoji:all:${fp}`, packages)
+  }
+
+  async getFollowedLiveAnchorsAsync(cookie: string): Promise<FollowedLiveAnchor[] | null> {
+    const fp = cookieFingerprint(cookie)
+    if (!fp) return null
+    return this.apiStore.getJsonAsync<FollowedLiveAnchor[]>(
+      `live:following:v2:${fp}`,
+      TTL_FOLLOWED_LIVE_MS
+    )
+  }
+
+  async putFollowedLiveAnchorsAsync(
+    cookie: string,
+    anchors: FollowedLiveAnchor[]
+  ): Promise<void> {
+    const fp = cookieFingerprint(cookie)
+    if (!fp) return
+    await this.apiStore.putJsonAsync(`live:following:v2:${fp}`, anchors)
   }
 
   getEmojiPackage(packageId: number): EmotePackage | null {

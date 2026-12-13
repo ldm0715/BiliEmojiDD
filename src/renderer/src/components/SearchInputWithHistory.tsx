@@ -1,9 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Clock, Pin, Search, X } from 'lucide-react'
+import { Clock, Pin, Search, Users, X } from 'lucide-react'
 import type { PinnedSearchItem } from '@shared/types'
 import { cn } from '@/lib/utils'
+
+export interface SearchSuggestionItem {
+  key: string
+  value: string
+  label: string
+  subLabel?: string
+  badge?: string
+}
 
 interface SearchInputWithHistoryProps {
   value: string
@@ -16,6 +24,9 @@ interface SearchInputWithHistoryProps {
   pinned?: PinnedSearchItem[]
   onSelectPinned?: (item: PinnedSearchItem) => void
   onUnpin?: (query: string) => void
+  suggestions?: SearchSuggestionItem[]
+  suggestionsTitle?: string
+  onSelectSuggestion?: (item: SearchSuggestionItem) => void
   placeholder?: string
   icon?: ReactNode
   mono?: boolean
@@ -45,6 +56,9 @@ export function SearchInputWithHistory({
   pinned = [],
   onSelectPinned,
   onUnpin,
+  suggestions = [],
+  suggestionsTitle = '已关注主播',
+  onSelectSuggestion,
   placeholder = '搜索…',
   icon,
   mono = false,
@@ -97,12 +111,28 @@ export function SearchInputWithHistory({
       )
     : pinned
   const pinnedQuerySet = new Set(pinned.map((item) => item.query))
+  const filteredSuggestions = (
+    kw
+      ? suggestions.filter(
+          (item) =>
+            item.label.toLowerCase().includes(kw) ||
+            item.value.toLowerCase().includes(kw) ||
+            (item.subLabel?.toLowerCase().includes(kw) ?? false)
+        )
+      : suggestions
+  )
+    .filter((item) => !pinnedQuerySet.has(item.value))
+    .slice(0, 12)
   const filteredHistory = (
     kw ? history.filter((item) => item.toLowerCase().includes(kw)) : history
   ).filter((item) => !pinnedQuerySet.has(item))
 
   const showDropdown =
-    open && (filteredPinned.length > 0 || filteredHistory.length > 0) && rect !== null
+    open &&
+    (filteredPinned.length > 0 ||
+      filteredSuggestions.length > 0 ||
+      filteredHistory.length > 0) &&
+    rect !== null
 
   return (
     <div ref={containerRef} className={cn('relative', className)}>
@@ -227,7 +257,59 @@ export function SearchInputWithHistory({
                   </>
                 )}
 
-                {filteredPinned.length > 0 && filteredHistory.length > 0 && (
+                {filteredPinned.length > 0 &&
+                  (filteredSuggestions.length > 0 || filteredHistory.length > 0) && (
+                    <div className="my-1 border-t border-border/60" />
+                  )}
+
+                {filteredSuggestions.length > 0 && (
+                  <>
+                    <div className="flex items-center justify-between px-2 py-1 text-[10px] font-medium text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="size-3 text-primary/80" />
+                        {suggestionsTitle}
+                      </span>
+                    </div>
+
+                    <div className="max-h-44 overflow-y-auto">
+                      {filteredSuggestions.map((item) => (
+                        <button
+                          key={`sug-${item.key}`}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setOpen(false)
+                            if (onSelectSuggestion) {
+                              onSelectSuggestion(item)
+                            } else {
+                              onSelectHistory(item.value)
+                            }
+                          }}
+                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted/70"
+                        >
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-medium">{item.label}</span>
+                            {item.badge && (
+                              <span className="shrink-0 rounded bg-primary/12 px-1 py-0.5 text-[9px] font-medium text-primary">
+                                {item.badge}
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            className={cn(
+                              'shrink-0 text-[11px] text-muted-foreground',
+                              mono && 'font-mono'
+                            )}
+                          >
+                            {item.subLabel ?? item.value}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {filteredSuggestions.length > 0 && filteredHistory.length > 0 && (
                   <div className="my-1 border-t border-border/60" />
                 )}
 
