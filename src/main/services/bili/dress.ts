@@ -44,7 +44,14 @@ export async function searchDress(
     if (!Array.isArray(list) || list.length === 0) {
       throw new DressNotFoundError('搜索无结果', { url: DRESS_SEARCH_URL })
     }
-    return list.slice(0, Math.max(1, limit)).map(parseDressSummary)
+    const items = list
+      .slice(0, Math.max(1, limit))
+      .map(parseDressSummary)
+      .filter((item) => Boolean(item.name) && (item.isCollection || item.id !== null || item.itemId !== null))
+    if (items.length === 0) {
+      throw new DressNotFoundError('搜索无结果', { url: DRESS_SEARCH_URL })
+    }
+    return items
   })
 }
 

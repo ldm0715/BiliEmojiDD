@@ -293,6 +293,20 @@ describe('emoji, dress, live APIs', () => {
               act_name: '某期收藏集',
               act_pic: 'http://i0.hdslb.com/bfs/garb/demo.jpg',
               sale_price: 9900
+            },
+            {
+              act_id: 0,
+              lottery_id: 0,
+              act_name: '',
+              act_pic: '',
+              sale_price: 0
+            },
+            {
+              act_id: 112884,
+              lottery_id: 0,
+              act_name: '缺 lottery_id 的脏项',
+              act_pic: '',
+              sale_price: 0
             }
           ]
         }

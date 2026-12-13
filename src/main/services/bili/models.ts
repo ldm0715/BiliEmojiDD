@@ -32,6 +32,17 @@ function optionalIdStr(obj: Record<string, unknown>, key: string): string | null
 }
 
 /**
+ * 解析正整数 ID 字符串（排除 0 / 负数等服务端占位脏数据）
+ */
+function optionalPositiveIdStr(obj: Record<string, unknown>, key: string): string | null {
+  const raw = optionalIdStr(obj, key)
+  if (!raw) return null
+  if (/^\d+$/.test(raw) && Number(raw) <= 0) return null
+  if (/^-\d+$/.test(raw)) return null
+  return raw
+}
+
+/**
  * 将 http://*.hdslb.com 归一化为 https://，仅处理 B 站 CDN 地址
  */
 export function normalizeHdSlbUrl(url: string): string {
@@ -141,10 +152,10 @@ export function parseDressSummary(raw: unknown): DressCollectionSummary {
   const id = optionalInt(raw, 'id')
   const itemId = optionalIdStr(raw, 'item_id')
   const partId = optionalInt(raw, 'part_id')
-  const name = typeof raw.name === 'string' ? raw.name : ''
+  const name = typeof raw.name === 'string' ? raw.name.trim() : ''
   const imageCover = normalizeOptionalUrl(optionalStr(props, 'image_cover'))
-  const dlcActId = optionalIdStr(props, 'dlc_act_id')
-  const dlcLotteryId = optionalIdStr(props, 'dlc_lottery_id')
+  const dlcActId = optionalPositiveIdStr(props, 'dlc_act_id')
+  const dlcLotteryId = optionalPositiveIdStr(props, 'dlc_lottery_id')
   const itemType = optionalStr(props, 'type')
 
   const priceRaw = optionalStr(props, 'sale_bp_forever_raw')
@@ -190,13 +201,13 @@ export function parseDressFeedItem(raw: unknown): DressCollectionSummary {
     throw new ValidationError('收藏集广场项结构异常')
   }
   const actIdNum = optionalInt(raw, 'act_id')
-  const dlcActId = optionalIdStr(raw, 'act_id')
-  const dlcLotteryId = optionalIdStr(raw, 'lottery_id')
+  const dlcActId = optionalPositiveIdStr(raw, 'act_id')
+  const dlcLotteryId = optionalPositiveIdStr(raw, 'lottery_id')
   const name = typeof raw.act_name === 'string' ? raw.act_name.trim() : ''
   const imageCover = normalizeOptionalUrl(optionalStr(raw, 'act_pic'))
   const rawPrice = optionalInt(raw, 'sale_price')
   const salePriceYuan = rawPrice !== null ? rawPrice / 100 : null
-  const isCollection = Boolean(dlcActId && dlcLotteryId)
+  const isCollection = Boolean(dlcActId && dlcLotteryId && name)
 
   return {
     key: buildDressSummaryKey({
