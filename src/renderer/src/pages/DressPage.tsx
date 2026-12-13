@@ -1016,14 +1016,14 @@ export const DressPage = memo(function DressPage({
                         </Badge>
                       )}
                     </div>
-                    <div className="flex items-center gap-2.5 text-[11px] text-muted-foreground tabular-nums">
-                      <span>{imageItems.length} 张静态卡片</span>
-                      <span>·</span>
-                      <span>{videoItems.length} 个动态视频</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
+                      <span className="whitespace-nowrap">{imageItems.length} 张静态卡片</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="whitespace-nowrap">{videoItems.length} 个动态视频</span>
                       {detail.summary.salePriceYuan !== null && (
                         <>
-                          <span>·</span>
-                          <span className="font-medium text-primary">
+                          <span aria-hidden="true">·</span>
+                          <span className="whitespace-nowrap font-medium text-primary">
                             ¥{detail.summary.salePriceYuan}
                           </span>
                         </>
@@ -1147,10 +1147,8 @@ export const DressPage = memo(function DressPage({
             <div
               ref={detailScrollRef}
               className={cn(
-                'min-h-0 flex-1',
-                detailTab === 'image'
-                  ? 'overflow-hidden'
-                  : 'overflow-y-auto p-4 @[700px]:overflow-hidden'
+                'min-h-0 flex-1 overflow-hidden',
+                detailTab === 'video' && 'p-3 @[700px]:p-4'
               )}
             >
               <AnimatePresence mode="wait" initial={false}>
@@ -1199,9 +1197,9 @@ export const DressPage = memo(function DressPage({
                     {videoItems.length === 0 ? (
                       <EmptyState icon={<Film className="size-6" />} title="该收藏集不包含动态视频" />
                     ) : (
-                <div className="grid h-full grid-cols-1 grid-rows-[minmax(280px,1fr)_minmax(150px,35%)] gap-4 @[700px]:grid-cols-[minmax(0,1fr)_260px] @[700px]:grid-rows-[minmax(0,1fr)]">
+                <div className="grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 @[520px]:grid-cols-[minmax(0,1fr)_200px] @[520px]:grid-rows-[minmax(0,1fr)] @[760px]:grid-cols-[minmax(0,1fr)_250px] @[760px]:gap-4">
                   {/* 左侧主播放器 */}
-                  <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-neutral-950 p-3">
+                  <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-neutral-950 p-2.5 @[700px]:p-3">
                     <div
                       key={currentVideo?.key ?? 'empty'}
                       className="grid-enter relative min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-black"
@@ -1224,7 +1222,7 @@ export const DressPage = memo(function DressPage({
                       )}
                     </div>
                     {currentVideo && (
-                      <div className="mt-2.5 flex shrink-0 items-center justify-between gap-2 px-1 text-xs text-white/85">
+                      <div className="mt-2 flex shrink-0 items-center justify-between gap-2 px-1 text-xs text-white/85">
                         <span className="truncate font-medium">{currentVideo.name}</span>
                         <span className="shrink-0 text-white/50 tabular-nums">
                           {activeVideoIdx + 1} / {videoItems.length}
@@ -1233,12 +1231,12 @@ export const DressPage = memo(function DressPage({
                     )}
                   </div>
 
-                  {/* 右侧视频播放列表 */}
+                  {/* 右侧/底部视频播放列表：宽屏与最小窗口均并排在右侧，极窄容器下收拢为单行横向切换条 */}
                   <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/75 bg-card">
-                    <div className="border-b border-border/60 px-3 py-2 text-[11px] font-semibold text-muted-foreground">
+                    <div className="hidden border-b border-border/60 px-3 py-2 text-[11px] font-semibold text-muted-foreground @[520px]:block">
                       视频列表 ({videoItems.length})
                     </div>
-                    <div className="flex-1 space-y-1 overflow-y-auto p-2">
+                    <div className="flex flex-1 gap-1.5 overflow-x-auto p-1.5 @[520px]:flex-col @[520px]:gap-1 @[520px]:overflow-x-hidden @[520px]:overflow-y-auto @[520px]:p-2">
                       {videoItems.map((vid, idx) => {
                         const isActive = idx === activeVideoIdx
                         return (
@@ -1250,13 +1248,13 @@ export const DressPage = memo(function DressPage({
                               setVideoSourceIdx(0)
                             }}
                             className={cn(
-                              'flex w-full cursor-pointer items-center gap-2.5 rounded-xl p-1.5 text-left transition-colors',
+                              'flex shrink-0 cursor-pointer items-center gap-2 rounded-xl p-1.5 text-left transition-colors @[520px]:w-full @[520px]:gap-2.5',
                               isActive
                                 ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
                                 : 'hover:bg-muted/60'
                             )}
                           >
-                            <div className="relative h-12 w-9 shrink-0 overflow-hidden rounded-lg bg-muted/50">
+                            <div className="relative h-10 w-7.5 shrink-0 overflow-hidden rounded-lg bg-muted/50 @[520px]:h-12 @[520px]:w-9">
                               {vid.poster ? (
                                 <BiliImage
                                   src={biliThumbUrl(vid.poster, 128)}
@@ -1274,7 +1272,7 @@ export const DressPage = memo(function DressPage({
                                 <Play className="size-2.5 fill-current" />
                               </span>
                             </div>
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 max-w-[120px] @[520px]:max-w-none @[520px]:flex-1">
                               <div className="truncate text-xs font-medium">{vid.name}</div>
                               <div className="text-[10px] text-muted-foreground tabular-nums">
                                 #{idx + 1}
