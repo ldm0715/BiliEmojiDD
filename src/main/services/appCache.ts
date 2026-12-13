@@ -19,6 +19,7 @@ export const TTL_EMOJI_PACKAGE_MS = 24 * HOUR_MS
 export const TTL_DRESS_COLLECTION_MS = 24 * HOUR_MS
 export const TTL_ALL_PACKAGES_MS = 24 * HOUR_MS
 export const TTL_FOLLOWED_LIVE_MS = 30 * 60 * 1000
+export const TTL_MY_DRESS_MS = 30 * 60 * 1000
 
 /**
  * 检查收藏集缓存中的动态视频签名 URL（带 deadline 参数）是否已过期或临近过期
@@ -183,9 +184,32 @@ export class AppCacheManager {
     await this.apiStore.putJsonAsync(`dress:feed:${site}`, page)
   }
 
-  getDressCollection(actId: string, lotteryId: string): DressCollection | null {
+  async getMyDressCollectionsAsync(cookie: string): Promise<DressCollectionSummary[] | null> {
+    const fp = cookieFingerprint(cookie)
+    if (!fp) return null
+    return this.apiStore.getJsonAsync<DressCollectionSummary[]>(
+      `dress:mine:${fp}`,
+      TTL_MY_DRESS_MS
+    )
+  }
+
+  async putMyDressCollectionsAsync(
+    cookie: string,
+    items: DressCollectionSummary[]
+  ): Promise<void> {
+    const fp = cookieFingerprint(cookie)
+    if (!fp) return
+    await this.apiStore.putJsonAsync(`dress:mine:${fp}`, items)
+  }
+
+  private dressCollectionKey(actId: string, lotteryId: string, cookie?: string): string {
+    const fp = cookie ? cookieFingerprint(cookie) : ''
+    return fp ? `dress:coll:v2:${fp}:${actId}:${lotteryId}` : `dress:coll:v2:anon:${actId}:${lotteryId}`
+  }
+
+  getDressCollection(actId: string, lotteryId: string, cookie?: string): DressCollection | null {
     const cached = this.apiStore.getJson<DressCollection>(
-      `dress:coll:${actId}:${lotteryId}`,
+      this.dressCollectionKey(actId, lotteryId, cookie),
       TTL_DRESS_COLLECTION_MS
     )
     if (!cached || hasExpiredDressVideoUrl(cached)) {
@@ -194,9 +218,13 @@ export class AppCacheManager {
     return cached
   }
 
-  async getDressCollectionAsync(actId: string, lotteryId: string): Promise<DressCollection | null> {
+  async getDressCollectionAsync(
+    actId: string,
+    lotteryId: string,
+    cookie?: string
+  ): Promise<DressCollection | null> {
     const cached = await this.apiStore.getJsonAsync<DressCollection>(
-      `dress:coll:${actId}:${lotteryId}`,
+      this.dressCollectionKey(actId, lotteryId, cookie),
       TTL_DRESS_COLLECTION_MS
     )
     if (!cached || hasExpiredDressVideoUrl(cached)) {
@@ -205,16 +233,22 @@ export class AppCacheManager {
     return cached
   }
 
-  putDressCollection(actId: string, lotteryId: string, coll: DressCollection): void {
-    this.apiStore.putJson(`dress:coll:${actId}:${lotteryId}`, coll)
+  putDressCollection(
+    actId: string,
+    lotteryId: string,
+    coll: DressCollection,
+    cookie?: string
+  ): void {
+    this.apiStore.putJson(this.dressCollectionKey(actId, lotteryId, cookie), coll)
   }
 
   async putDressCollectionAsync(
     actId: string,
     lotteryId: string,
-    coll: DressCollection
+    coll: DressCollection,
+    cookie?: string
   ): Promise<void> {
-    await this.apiStore.putJsonAsync(`dress:coll:${actId}:${lotteryId}`, coll)
+    await this.apiStore.putJsonAsync(this.dressCollectionKey(actId, lotteryId, cookie), coll)
   }
 
   private legacyImagesStats(): { bytes: number; count: number } {

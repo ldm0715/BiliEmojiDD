@@ -31,6 +31,7 @@ import {
   fetchDressFeed,
   fetchFollowedLiveAnchors,
   fetchLiveEmotes,
+  fetchMyDressCollections,
   generateQrCode,
   liveDownloadDir,
   packageDownloadDir,
@@ -571,19 +572,44 @@ export function registerAppIpc(
     }
   )
 
+  handleSafe(IPC_CHANNELS.DRESS_MINE, async (forceRefresh: boolean = false) => {
+    const cookieSnapshot = config.get().cookie
+    if (!cookieSnapshot) {
+      throw new AuthRequiredError('获取我的收藏集需要登录 Cookie')
+    }
+    if (!forceRefresh) {
+      const cached = await cache.getMyDressCollectionsAsync(cookieSnapshot)
+      if (cached) {
+        return { items: cached, fromCache: true }
+      }
+    }
+    const proxy = (await resolveRuntimeProxy(config)) || undefined
+    try {
+      const items = await fetchMyDressCollections({ cookie: cookieSnapshot, proxy })
+      void cache.putMyDressCollectionsAsync(cookieSnapshot, items)
+      return { items, fromCache: false }
+    } catch (err) {
+      if (err instanceof AuthRequiredError) {
+        cookieStatus.invalidate()
+      }
+      throw err
+    }
+  })
+
   handleSafe(
     IPC_CHANNELS.DRESS_DETAIL,
     async (actId: string, lotteryId: string, forceRefresh: boolean = false) => {
+      const cookieSnapshot = config.get().cookie || undefined
       if (!forceRefresh) {
-        const cached = await cache.getDressCollectionAsync(actId, lotteryId)
+        const cached = await cache.getDressCollectionAsync(actId, lotteryId, cookieSnapshot)
         if (cached) return cached
       }
       const proxy = (await resolveRuntimeProxy(config)) || undefined
       const coll = await fetchCertainLottery(actId, lotteryId, {
-        cookie: config.get().cookie || undefined,
+        cookie: cookieSnapshot,
         proxy
       })
-      void cache.putDressCollectionAsync(actId, lotteryId, coll)
+      void cache.putDressCollectionAsync(actId, lotteryId, coll, cookieSnapshot)
       return coll
     }
   )

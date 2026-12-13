@@ -231,6 +231,66 @@ export function parseDressFeedItem(raw: unknown): DressCollectionSummary {
   }
 }
 
+/**
+ * 解析我的收藏集（act/basic 下的单个 lottery）为统一的 DressCollectionSummary
+ */
+export function parseMyDressLotteryItem(
+  actRaw: {
+    actId: number
+    actTitle: string
+    actSquareImg: string | null
+    cardNum: number | null
+  },
+  lotteryRaw: unknown
+): DressCollectionSummary | null {
+  if (!isRecord(lotteryRaw)) return null
+  const dlcActId = actRaw.actId > 0 ? String(actRaw.actId) : null
+  const dlcLotteryId = optionalPositiveIdStr(lotteryRaw, 'lottery_id')
+  if (!dlcActId || !dlcLotteryId) return null
+
+  const lotteryName = typeof lotteryRaw.lottery_name === 'string' ? lotteryRaw.lottery_name.trim() : ''
+  const actTitle = actRaw.actTitle.trim()
+  let name = actTitle || lotteryName
+  if (actTitle && lotteryName && lotteryName !== actTitle) {
+    name = `${actTitle} · ${lotteryName}`
+  }
+  if (!name) return null
+
+  const imageCover = normalizeOptionalUrl(
+    optionalStr(lotteryRaw, 'lottery_square_img') ??
+      optionalStr(lotteryRaw, 'lottery_image') ??
+      actRaw.actSquareImg
+  )
+  const rawPrice = optionalInt(lotteryRaw, 'price')
+  const salePriceYuan = rawPrice !== null && rawPrice > 0 ? rawPrice / 100 : null
+  const ownedCount = optionalInt(lotteryRaw, 'item_owned_cnt')
+  const totalCount = optionalInt(lotteryRaw, 'item_total_cnt')
+
+  return {
+    key: buildDressSummaryKey({
+      dlcActId,
+      dlcLotteryId,
+      itemId: null,
+      id: actRaw.actId,
+      name
+    }),
+    id: actRaw.actId,
+    itemId: null,
+    partId: 0,
+    name,
+    imageCover,
+    dlcActId,
+    dlcLotteryId,
+    salePriceYuan,
+    itemType: 'dlc_act',
+    isCollection: true,
+    categoryName: '收藏集',
+    ownedCount,
+    totalCount,
+    cardNum: actRaw.cardNum
+  }
+}
+
 export function parseDressItem(raw: unknown): DressItem {
   if (!isRecord(raw)) {
     throw new ValidationError('收藏集单项结构异常')
@@ -242,10 +302,11 @@ export function parseDressItem(raw: unknown): DressItem {
     .map((v) => normalizeHdSlbUrl(v))
 
   return {
-    cardId: optionalInt(ci, 'card_id'),
+    cardId: optionalInt(ci, 'card_id') ?? optionalInt(ci, 'card_type_id'),
     cardName: typeof ci.card_name === 'string' ? ci.card_name : '',
     cardImgDownload: normalizeOptionalUrl(optionalStr(ci, 'card_img_download')),
-    videoList
+    videoList,
+    ownCount: optionalInt(ci, 'own_count')
   }
 }
 

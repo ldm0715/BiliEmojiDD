@@ -77,6 +77,7 @@ export const IPC_CHANNELS = {
   EMOJI_LIVE_RESOLVE: 'emoji:live-resolve',
   DRESS_SEARCH: 'dress:search',
   DRESS_FEED: 'dress:feed',
+  DRESS_MINE: 'dress:mine',
   DRESS_DETAIL: 'dress:detail',
 
   // 下载与本地目录检测
@@ -162,6 +163,10 @@ export interface ElectronAPI {
     forceRefresh?: boolean
   ) => Promise<DressCollectionSummary[]>
   getDressFeed: (site?: number, forceRefresh?: boolean) => Promise<DressFeedPage>
+  getMyDressCollections: (forceRefresh?: boolean) => Promise<{
+    items: DressCollectionSummary[]
+    fromCache: boolean
+  }>
   getDressDetail: (
     actId: string,
     lotteryId: string,

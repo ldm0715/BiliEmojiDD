@@ -19,6 +19,7 @@ import {
   fetchCertainEmoji,
   fetchCertainLottery,
   fetchDressFeed,
+  fetchMyDressCollections,
   fetchFollowedLiveAnchors,
   fetchLiveEmotes,
   generateQrCode,
@@ -325,6 +326,109 @@ describe('emoji, dress, live APIs', () => {
       salePriceYuan: 99,
       isCollection: true,
       categoryName: '收藏集'
+    })
+
+    await mock.close()
+  })
+
+  it('fetches owned collections, filters unowned lotteries, and falls back when all owned counts are 0', async () => {
+    await expect(fetchMyDressCollections()).rejects.toBeInstanceOf(AuthRequiredError)
+
+    const mock = new MockAgent()
+    mock.disableNetConnect()
+    const pool = mock.get('https://api.bilibili.com')
+
+    pool
+      .intercept({
+        path: '/x/vas/smelt/my_decompose/info',
+        query: { scene: '1' }
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          list: [
+            { act_id: 100868, act_name: '装扮小姐姐收藏集', card_num: 5 },
+            { act_id: 270, act_name: '2233·鎏金日', card_num: 1 }
+          ]
+        }
+      })
+
+    pool
+      .intercept({
+        path: '/x/vas/dlc_act/act/basic',
+        query: { act_id: '100868' }
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          act_title: '装扮小姐姐收藏集',
+          act_square_img: 'http://i0.hdslb.com/bfs/act.jpg',
+          lottery_list: [
+            {
+              lottery_id: 100869,
+              lottery_name: '生日庆典',
+              lottery_square_img: 'http://i0.hdslb.com/bfs/lot1.jpg',
+              item_owned_cnt: 2,
+              item_total_cnt: 8,
+              price: 9900
+            },
+            {
+              lottery_id: 103604,
+              lottery_name: '百变衣橱',
+              lottery_square_img: 'http://i0.hdslb.com/bfs/lot2.jpg',
+              item_owned_cnt: 0,
+              item_total_cnt: 8,
+              price: 9900
+            }
+          ]
+        }
+      })
+
+    pool
+      .intercept({
+        path: '/x/vas/dlc_act/act/basic',
+        query: { act_id: '270' }
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          act_title: '2233·鎏金日',
+          act_square_img: 'http://i0.hdslb.com/bfs/act270.jpg',
+          lottery_list: [
+            {
+              lottery_id: 240,
+              lottery_name: '2023最美的夜',
+              lottery_square_img: '',
+              item_owned_cnt: 0,
+              item_total_cnt: 23,
+              price: 0
+            }
+          ]
+        }
+      })
+
+    const mine = await fetchMyDressCollections({
+      cookie: 'SESSDATA=demo',
+      dispatcher: mock
+    })
+    expect(mine).toHaveLength(2)
+    expect(mine[0]).toMatchObject({
+      key: 'dlc:100868:100869',
+      name: '装扮小姐姐收藏集 · 生日庆典',
+      imageCover: 'https://i0.hdslb.com/bfs/lot1.jpg',
+      ownedCount: 2,
+      totalCount: 8,
+      cardNum: 5,
+      isCollection: true
+    })
+    expect(mine[1]).toMatchObject({
+      key: 'dlc:270:240',
+      name: '2233·鎏金日 · 2023最美的夜',
+      imageCover: 'https://i0.hdslb.com/bfs/act270.jpg',
+      ownedCount: 0,
+      totalCount: 23,
+      cardNum: 1,
+      isCollection: true
     })
 
     await mock.close()

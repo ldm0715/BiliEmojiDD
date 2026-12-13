@@ -11,10 +11,14 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Loader2,
+  Lock,
   Play,
   Plus,
   RefreshCw,
-  Sparkles
+  Search,
+  Sparkles,
+  UserCheck,
+  X
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
@@ -57,9 +61,17 @@ interface DressPageProps {
   active: boolean
   snapshot: ConfigSnapshot | null
   queue: DownloadQueueActions
+  onGoSetting: () => void
   intent: NavigationIntent | null
   onIntentConsumed: (id: number) => void
 }
+
+type DressTab = 'plaza' | 'mine'
+
+const DRESS_TAB_OPTIONS: Array<{ value: DressTab; label: string }> = [
+  { value: 'plaza', label: '收藏集广场' },
+  { value: 'mine', label: '我的收藏集' }
+]
 
 interface DressDetailState {
   summary: DressCollectionSummary
@@ -126,9 +138,15 @@ const DressResultCard = memo(function DressResultCard({
       )}
 
       <div className="pointer-events-none absolute top-2 right-2 z-10 flex flex-wrap items-center justify-end gap-1">
-        <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
-          {item.categoryName}
-        </span>
+        {item.ownedCount != null && item.totalCount != null && item.totalCount > 0 ? (
+          <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            {item.ownedCount}/{item.totalCount}
+          </span>
+        ) : (
+          <span className="rounded-full bg-black/65 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            {item.categoryName}
+          </span>
+        )}
         {isDone && (
           <span className="inline-flex items-center gap-0.5 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
             <Check className="size-2.5 text-emerald-400" />
@@ -172,9 +190,13 @@ const DressResultCard = memo(function DressResultCard({
           {item.name}
         </div>
         <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-          <span className="font-medium text-primary">
-            {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
-          </span>
+          {item.cardNum != null ? (
+            <span className="font-medium text-primary">持有 {item.cardNum} 张</span>
+          ) : (
+            <span className="font-medium text-primary">
+              {item.salePriceYuan !== null ? `¥${item.salePriceYuan}` : '暂无价格'}
+            </span>
+          )}
           {item.dlcLotteryId && <span className="font-mono">#{item.dlcLotteryId}</span>}
         </div>
       </div>
@@ -229,8 +251,14 @@ const DressSidebarItem = memo(function DressSidebarItem({
             {item.name}
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            {item.salePriceYuan !== null && (
-              <span className="text-primary">¥{item.salePriceYuan}</span>
+            {item.ownedCount != null && item.totalCount != null && item.totalCount > 0 ? (
+              <span className="text-primary">
+                {item.ownedCount}/{item.totalCount}
+              </span>
+            ) : (
+              item.salePriceYuan !== null && (
+                <span className="text-primary">¥{item.salePriceYuan}</span>
+              )
             )}
             {isDone && <span className="text-success">已下</span>}
             {inQueue && <span className="text-brand-blue">队列</span>}
@@ -246,11 +274,14 @@ export const DressPage = memo(function DressPage({
   active,
   snapshot,
   queue,
+  onGoSetting,
   intent,
   onIntentConsumed
 }: DressPageProps) {
+  const [tab, setTab] = useState<DressTab>('plaza')
   const [keyword, setKeyword] = useState('')
   const [activeQuery, setActiveQuery] = useState('')
+  const [mineFilter, setMineFilter] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const [onlyCollections, setOnlyCollections] = useState(true)
   const [density, setDensity] = useState<GridDensity>('normal')
@@ -264,6 +295,12 @@ export const DressPage = memo(function DressPage({
   const [loadingFeed, setLoadingFeed] = useState(false)
   const [loadingFeedPage, setLoadingFeedPage] = useState(false)
   const feedLoadedRef = useRef(false)
+  // 我的收藏集（需登录 Cookie）
+  const [myItems, setMyItems] = useState<DressCollectionSummary[]>([])
+  const [loadingMine, setLoadingMine] = useState(false)
+  const [mineError, setMineError] = useState<string | null>(null)
+  const [showMineOwnership, setShowMineOwnership] = useState(true)
+  const mineLoadedCookieRef = useRef<string | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [downloadedKeys, setDownloadedKeys] = useState<Set<string>>(new Set())
 
@@ -295,6 +332,10 @@ export const DressPage = memo(function DressPage({
   const videoRefreshAtRef = useRef<Map<string, number>>(new Map())
 
   const downloadDir = snapshot?.config.downloadDir
+  const cookie = snapshot?.config.cookie ?? ''
+  const hasCookie = Boolean(cookie.trim())
+  const cookieState = snapshot?.cookieState ?? 'no_cookie'
+  const cookieInvalid = hasCookie && cookieState === 'invalid'
 
   useEffect(() => {
     if (detail) {
@@ -434,41 +475,105 @@ export const DressPage = memo(function DressPage({
     [loadingFeedPage, feedPages.length, feedHasMore, fetchNextFeedPage]
   )
 
+  const loadMine = useCallback(
+    async (forceRefresh = false): Promise<void> => {
+      if (!cookie.trim()) return
+      setLoadingMine(true)
+      setMineError(null)
+      try {
+        const res = await window.api.getMyDressCollections(forceRefresh)
+        mineLoadedCookieRef.current = cookie
+        setMyItems(res.items)
+        searchGridRef.current?.scrollTo({ top: 0 })
+        if (forceRefresh) {
+          toast.success(`已刷新我的收藏集，共 ${res.items.length} 个`)
+        }
+      } catch (err) {
+        const msg = errorMessage(err, '获取我的收藏集失败')
+        setMineError(msg)
+        if (forceRefresh) {
+          toast.error(msg)
+        }
+      } finally {
+        setLoadingMine(false)
+      }
+    },
+    [cookie]
+  )
+
+  // Cookie 变化或退出登录时清空已缓存的「我的收藏集」，防止切换账号后残留旧数据
+  useEffect(() => {
+    if (mineLoadedCookieRef.current !== null && mineLoadedCookieRef.current !== cookie) {
+      mineLoadedCookieRef.current = null
+      setMyItems([])
+      setMineError(null)
+      setSelectedKeys(new Set())
+      if (tab === 'mine') {
+        setDetail(null)
+      }
+    }
+  }, [cookie, tab])
+
   // 首次进入收藏集页时自动拉取默认广场第 1 页（带 6 小时本地磁盘缓存，不重复请求）
   useEffect(() => {
-    if (!active || feedLoadedRef.current || loadingFeed) return
+    if (!active || tab !== 'plaza' || feedLoadedRef.current || loadingFeed) return
     void loadFeed(false)
-  }, [active, loadingFeed, loadFeed])
+  }, [active, tab, loadingFeed, loadFeed])
 
-  const isSearchMode = activeQuery.length > 0
+  // 切换到「我的收藏集」Tab 且已登录时自动拉取（带 30 分钟磁盘缓存）
+  useEffect(() => {
+    if (!active || tab !== 'mine' || !hasCookie || cookieInvalid || loadingMine) return
+    if (mineLoadedCookieRef.current === cookie) return
+    void loadMine(false)
+  }, [active, tab, hasCookie, cookieInvalid, cookie, loadingMine, loadMine])
+
+  const handleTabChange = useCallback((nextTab: DressTab): void => {
+    setTab(nextTab)
+    setDetail(null)
+    setSelectedKeys(new Set())
+    searchGridRef.current?.scrollTo({ top: 0 })
+  }, [])
+
+  const isMineTab = tab === 'mine'
+  const isSearchMode = !isMineTab && activeQuery.length > 0
   // 主页网格展示已加载的全量广场流（滚动触底自动加载），详情侧栏按 20 条一页分页切换
   const allFeedItems = useMemo(() => feedPages.flat(), [feedPages])
-  const results = isSearchMode ? searchResults : allFeedItems
+  const results = isMineTab ? myItems : isSearchMode ? searchResults : allFeedItems
 
   const visibleResults = useMemo(() => {
+    if (isMineTab) {
+      const kw = mineFilter.trim().toLowerCase()
+      if (!kw) return myItems
+      return myItems.filter(
+        (item) =>
+          item.name.toLowerCase().includes(kw) ||
+          (item.dlcActId && item.dlcActId.includes(kw)) ||
+          (item.dlcLotteryId && item.dlcLotteryId.includes(kw))
+      )
+    }
     if (!isSearchMode) return results
     return onlyCollections ? results.filter((item) => item.isCollection) : results
-  }, [results, isSearchMode, onlyCollections])
+  }, [isMineTab, mineFilter, myItems, results, isSearchMode, onlyCollections])
 
   const sidebarItems = useMemo(() => {
-    if (isSearchMode) return visibleResults
+    if (isMineTab || isSearchMode) return visibleResults
     return feedPages[feedPage - 1] ?? []
-  }, [isSearchMode, visibleResults, feedPages, feedPage])
+  }, [isMineTab, isSearchMode, visibleResults, feedPages, feedPage])
 
   const detailSidebarIndex = useMemo(() => {
     if (!detail) return -1
     return sidebarItems.findIndex((item) => item.key === detail.summary.key)
   }, [detail, sidebarItems])
 
-  const sidebarPage = isSearchMode ? 1 : feedPage
-  const sidebarTotalPages = isSearchMode ? 1 : Math.max(1, feedPages.length)
-  const sidebarHasMore = !isSearchMode && feedHasMore
+  const sidebarPage = isMineTab || isSearchMode ? 1 : feedPage
+  const sidebarTotalPages = isMineTab || isSearchMode ? 1 : Math.max(1, feedPages.length)
+  const sidebarHasMore = !isMineTab && !isSearchMode && feedHasMore
   const handleSidebarPaginationChange = useCallback(
     (nextPage: number): void => {
-      if (isSearchMode) return
+      if (isMineTab || isSearchMode) return
       void handleSidebarPageChange(nextPage)
     },
-    [isSearchMode, handleSidebarPageChange]
+    [isMineTab, isSearchMode, handleSidebarPageChange]
   )
 
   const lastListCheckRef = useRef<{
@@ -601,6 +706,7 @@ export const DressPage = memo(function DressPage({
   // 响应来自工作台或命令面板的直达搜索
   useEffect(() => {
     if (!intent || intent.page !== 'dress') return
+    setTab('plaza')
     void handleSearch(intent.query)
     onIntentConsumed(intent.id)
   }, [intent, onIntentConsumed, handleSearch])
@@ -615,6 +721,8 @@ export const DressPage = memo(function DressPage({
   feedPagesRef.current = feedPages
   const isSearchModeRef = useRef(isSearchMode)
   isSearchModeRef.current = isSearchMode
+  const isMineTabRef = useRef(isMineTab)
+  isMineTabRef.current = isMineTab
 
   const handleOpenDetail = useCallback(async (summary: DressCollectionSummary): Promise<void> => {
     if (!summary.isCollection || !summary.dlcActId || !summary.dlcLotteryId) {
@@ -631,7 +739,7 @@ export const DressPage = memo(function DressPage({
       const isDone = Boolean(exists)
       if (openingFromGrid) {
         detailOpenKeyRef.current = summary.key
-        if (!isSearchModeRef.current) {
+        if (!isSearchModeRef.current && !isMineTabRef.current) {
           const pageIdx = feedPagesRef.current.findIndex((pageItems) =>
             pageItems.some((it) => it.key === summary.key)
           )
@@ -757,6 +865,8 @@ export const DressPage = memo(function DressPage({
     }
   }
 
+  const ownershipLockedMode = isMineTab && showMineOwnership
+
   const imageItems = useMemo(() => {
     if (!detail) return []
     return detail.collection.itemList
@@ -764,7 +874,8 @@ export const DressPage = memo(function DressPage({
       .map((it, idx) => ({
         key: `${it.cardId ?? idx}`,
         name: it.cardName || `卡片 ${idx + 1}`,
-        url: it.cardImgDownload!
+        url: it.cardImgDownload!,
+        ownCount: it.ownCount ?? null
       }))
   }, [detail])
 
@@ -776,25 +887,61 @@ export const DressPage = memo(function DressPage({
         key: `${it.cardId ?? idx}`,
         name: it.cardName || `视频 ${idx + 1}`,
         poster: it.cardImgDownload || '',
-        videoUrls: it.videoList
+        videoUrls: it.videoList,
+        ownCount: it.ownCount ?? null
       }))
   }, [detail])
 
-  const lightboxItems: LightboxItem[] = useMemo(
-    () =>
-      imageItems.map((it) => ({
+  const isItemUnowned = useCallback(
+    (ownCount: number | null): boolean => ownershipLockedMode && ownCount !== null && ownCount <= 0,
+    [ownershipLockedMode]
+  )
+
+  // 开启「持有状态」时，灯箱仅包含已拥有卡片（并维护原始下标到灯箱下标的映射）
+  const { lightboxItems, imageToLightboxIndex } = useMemo(() => {
+    const items: LightboxItem[] = []
+    const indexMap = new Map<number, number>()
+    imageItems.forEach((it, idx) => {
+      if (isItemUnowned(it.ownCount)) return
+      indexMap.set(idx, items.length)
+      items.push({
         name: it.name,
         url: it.url,
         thumbUrl: biliThumbUrl(it.url, 160)
-      })),
-    [imageItems]
-  )
+      })
+    })
+    return { lightboxItems: items, imageToLightboxIndex: indexMap }
+  }, [imageItems, isItemUnowned])
+
+  const firstPlayableVideoIdx = useMemo(() => {
+    if (videoItems.length === 0) return -1
+    if (!ownershipLockedMode) return 0
+    return videoItems.findIndex((v) => !isItemUnowned(v.ownCount))
+  }, [videoItems, ownershipLockedMode, isItemUnowned])
+
+  // 切换收藏集或切换持有状态开关时，确保当前选中视频不是未拥有的锁定项
+  useEffect(() => {
+    if (!detail) return
+    const cur = videoItems[activeVideoIdx]
+    if (!cur || isItemUnowned(cur.ownCount)) {
+      setActiveVideoIdx(firstPlayableVideoIdx)
+      setVideoSourceIdx(0)
+    }
+  }, [detail?.summary.key, videoItems, activeVideoIdx, firstPlayableVideoIdx, isItemUnowned])
+
+  // 开关变更时关闭可能已越界的灯箱
+  useEffect(() => {
+    setLightboxIdx(null)
+  }, [ownershipLockedMode])
 
   const progressPct =
     progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null
 
   const detailInQueue = detail ? queue.contains(collectionQueueKey(detail.summary)) : false
-  const currentVideo = videoItems[activeVideoIdx] ?? videoItems[0] ?? null
+  const currentVideo =
+    activeVideoIdx >= 0 && videoItems[activeVideoIdx] && !isItemUnowned(videoItems[activeVideoIdx].ownCount)
+      ? videoItems[activeVideoIdx]
+      : null
   const currentVideoUrl = currentVideo
     ? currentVideo.videoUrls[videoSourceIdx] ?? currentVideo.videoUrls[0] ?? ''
     : ''
@@ -827,32 +974,72 @@ export const DressPage = memo(function DressPage({
   }, [detail, currentVideo, videoSourceIdx])
 
   const renderDetailCard = useCallback(
-    (idx: number, item: { key: string; name: string; url: string }) => (
-      <button
-        type="button"
-        onClick={() => setLightboxIdx(idx)}
-        className="group flex w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint] hover:border-primary/40 hover:shadow-card active:scale-[0.98]"
-      >
-        <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
-          <BiliImage
-            src={biliThumbUrl(item.url, 400)}
-            fallbackSrc={item.url}
-            alt={item.name}
-            iconSize="md"
-            className="size-full object-cover duration-300 group-hover:scale-[1.03]"
-          />
-          <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/25 group-hover:opacity-100">
-            <span className="flex size-8 items-center justify-center rounded-full bg-black/70 text-white shadow-sm">
-              <Eye className="size-4" />
+    (idx: number, item: { key: string; name: string; url: string; ownCount: number | null }) => {
+      const locked = isItemUnowned(item.ownCount)
+      const lbIdx = imageToLightboxIndex.get(idx)
+      return (
+        <button
+          type="button"
+          disabled={locked}
+          onClick={() => {
+            if (locked || lbIdx === undefined) return
+            setLightboxIdx(lbIdx)
+          }}
+          className={cn(
+            'group relative flex w-full flex-col overflow-hidden rounded-xl border border-border/75 bg-card text-left transition-[border-color,box-shadow] duration-150 [contain:layout_paint]',
+            locked
+              ? 'cursor-not-allowed opacity-65'
+              : 'cursor-pointer hover:border-primary/40 hover:shadow-card active:scale-[0.98]'
+          )}
+        >
+          {ownershipLockedMode && item.ownCount !== null && (
+            <span
+              className={cn(
+                'pointer-events-none absolute top-2 right-2 z-10 inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium text-white tabular-nums',
+                locked ? 'bg-black/75 text-white/75' : 'bg-black/65'
+              )}
+            >
+              {locked ? (
+                <>
+                  <Lock className="size-2.5" />
+                  未拥有
+                </>
+              ) : (
+                `×${item.ownCount}`
+              )}
             </span>
-          </span>
-        </div>
-        <div className="truncate border-t border-border/50 px-2.5 py-2 text-[11px] font-medium text-foreground">
-          {item.name}
-        </div>
-      </button>
-    ),
-    []
+          )}
+          <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+            <BiliImage
+              src={biliThumbUrl(item.url, 400)}
+              fallbackSrc={item.url}
+              alt={item.name}
+              iconSize="md"
+              className={cn(
+                'size-full object-cover duration-300',
+                locked ? 'grayscale opacity-75' : 'group-hover:scale-[1.03]'
+              )}
+            />
+            {!locked && (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/0 opacity-0 transition-all duration-150 group-hover:bg-black/25 group-hover:opacity-100">
+                <span className="flex size-8 items-center justify-center rounded-full bg-black/70 text-white shadow-sm">
+                  <Eye className="size-4" />
+                </span>
+              </span>
+            )}
+          </div>
+          <div
+            className={cn(
+              'truncate border-t border-border/50 px-2.5 py-2 text-[11px] font-medium',
+              locked ? 'text-muted-foreground' : 'text-foreground'
+            )}
+          >
+            {item.name}
+          </div>
+        </button>
+      )
+    },
+    [isItemUnowned, imageToLightboxIndex, ownershipLockedMode]
   )
 
   return (
@@ -860,72 +1047,126 @@ export const DressPage = memo(function DressPage({
       {/* 顶部固定工具栏 */}
       <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border/60 bg-surface px-4 py-2">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
-          <SearchInputWithHistory
-            value={keyword}
-            onChange={(v) => {
-              setKeyword(v)
-              if (!v.trim() && activeQuery) {
-                setActiveQuery('')
-                setSearchResults([])
-                setSelectedKeys(new Set())
-                searchGridRef.current?.scrollTo({ top: 0 })
-              }
-            }}
-            onSubmit={(v) => void handleSearch(v)}
-            history={history}
-            onSelectHistory={(q) => void handleSearch(q)}
-            onRemoveHistory={(q) =>
-              void window.api
-                .removeSearchHistory('dress', q)
-                .then(setHistory)
-                .catch(() => undefined)
-            }
-            onClearHistory={() =>
-              void window.api
-                .clearSearchHistory('dress')
-                .then(setHistory)
-                .catch(() => undefined)
-            }
-            placeholder="输入收藏集关键词，例如 初音未来、明日方舟、原神…"
-            className="w-80 max-w-full"
-            actionSlot={
-              <Button
-                size="xs"
-                variant="primary"
-                loading={searching}
-                onClick={() => void handleSearch()}
-                className="h-6 rounded-md px-2 text-[11px]"
-              >
-                搜索
-              </Button>
-            }
+          <Segmented
+            ariaLabel="收藏集来源"
+            size="xs"
+            options={DRESS_TAB_OPTIONS}
+            value={tab}
+            onValueChange={handleTabChange}
           />
 
-          {isSearchMode ? (
-            <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card">
-              <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
-              <span>仅看收藏集</span>
-            </label>
+          {isMineTab ? (
+            hasCookie && !cookieInvalid ? (
+              <>
+                <div className="relative flex w-72 max-w-full items-center">
+                  <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={mineFilter}
+                    onChange={(e) => setMineFilter(e.target.value)}
+                    placeholder="筛选已购收藏集或卡池名称…"
+                    className="h-8 w-full rounded-lg border border-border/75 bg-card/80 pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground/75 focus:border-primary/60 focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                  />
+                  {mineFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setMineFilter('')}
+                      aria-label="清空筛选"
+                      className="absolute right-2 flex size-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+                <label
+                  title="开启后显示每张卡片的持有数量，并将未拥有的卡片与视频置灰锁定"
+                  className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card"
+                >
+                  <Checkbox checked={showMineOwnership} onCheckedChange={setShowMineOwnership} />
+                  <span>显示持有状态</span>
+                </label>
+              </>
+            ) : null
           ) : (
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border/60 bg-card/50 px-2.5 text-xs text-muted-foreground">
-              <Sparkles className="size-3.5 text-primary" />
-              收藏集广场
-            </span>
+            <>
+              <SearchInputWithHistory
+                value={keyword}
+                onChange={(v) => {
+                  setKeyword(v)
+                  if (!v.trim() && activeQuery) {
+                    setActiveQuery('')
+                    setSearchResults([])
+                    setSelectedKeys(new Set())
+                    searchGridRef.current?.scrollTo({ top: 0 })
+                  }
+                }}
+                onSubmit={(v) => void handleSearch(v)}
+                history={history}
+                onSelectHistory={(q) => void handleSearch(q)}
+                onRemoveHistory={(q) =>
+                  void window.api
+                    .removeSearchHistory('dress', q)
+                    .then(setHistory)
+                    .catch(() => undefined)
+                }
+                onClearHistory={() =>
+                  void window.api
+                    .clearSearchHistory('dress')
+                    .then(setHistory)
+                    .catch(() => undefined)
+                }
+                placeholder="输入收藏集关键词，例如 初音未来、明日方舟、原神…"
+                className="w-80 max-w-full"
+                actionSlot={
+                  <Button
+                    size="xs"
+                    variant="primary"
+                    loading={searching}
+                    onClick={() => void handleSearch()}
+                    className="h-6 rounded-md px-2 text-[11px]"
+                  >
+                    搜索
+                  </Button>
+                }
+              />
+
+              {isSearchMode && (
+                <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card">
+                  <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
+                  <span>仅看收藏集</span>
+                </label>
+              )}
+            </>
           )}
         </div>
 
         <div className="flex items-center gap-1.5">
-          {!isSearchMode && (
-            <Button
-              size="icon"
-              variant="secondary"
-              loading={loadingFeed}
-              onClick={() => void loadFeed(true)}
-              title="刷新收藏集广场"
-              aria-label="刷新收藏集广场"
-            >
-              <RefreshCw className="size-3.5" />
-            </Button>
+          {isMineTab ? (
+            hasCookie && !cookieInvalid ? (
+              <Button
+                size="icon"
+                variant="secondary"
+                loading={loadingMine}
+                onClick={() => void loadMine(true)}
+                title="刷新我的收藏集"
+                aria-label="刷新我的收藏集"
+              >
+                <RefreshCw className="size-3.5" />
+              </Button>
+            ) : null
+          ) : (
+            !isSearchMode && (
+              <Button
+                size="icon"
+                variant="secondary"
+                loading={loadingFeed}
+                onClick={() => void loadFeed(true)}
+                title="刷新收藏集广场"
+                aria-label="刷新收藏集广场"
+              >
+                <RefreshCw className="size-3.5" />
+              </Button>
+            )
           )}
           <DensityToggle value={density} onChange={setDensity} />
         </div>
@@ -941,7 +1182,26 @@ export const DressPage = memo(function DressPage({
           )}
         >
           <div className="min-h-0 flex-1 overflow-hidden">
-            {(searching || (!isSearchMode && loadingFeed)) && visibleResults.length === 0 ? (
+            {isMineTab && (!hasCookie || cookieInvalid) ? (
+              <div className="flex h-full items-center justify-center p-4">
+                <EmptyState
+                  icon={<UserCheck className="size-6" />}
+                  title={cookieInvalid ? '登录态已失效，请重新登录' : '登录后查看我的收藏集'}
+                  description={
+                    cookieInvalid
+                      ? '当前 Cookie 已过期，重新扫码或更新 Cookie 后即可拉取已购收藏集。'
+                      : '拉取当前账号持有卡片的收藏集列表需要 B 站登录 Cookie。'
+                  }
+                  action={
+                    <Button size="sm" variant="primary" onClick={onGoSetting}>
+                      前往设置登录
+                    </Button>
+                  }
+                  className="max-w-md"
+                />
+              </div>
+            ) : (isMineTab ? loadingMine : searching || (!isSearchMode && loadingFeed)) &&
+              visibleResults.length === 0 ? (
               <div className="h-full overflow-y-auto p-4">
                 <div className={cn('grid', CARD_GRID_CLASS[density])}>
                   {Array.from({ length: 10 }).map((_, idx) => (
@@ -960,20 +1220,57 @@ export const DressPage = memo(function DressPage({
               </div>
             ) : visibleResults.length === 0 ? (
               <div className="flex h-full items-center justify-center p-4">
-                <EmptyState
-                  icon={<Sparkles className="size-6" />}
-                  title={
-                    results.length > 0
-                      ? '当前结果里没有可下载的收藏集'
-                      : '输入关键词搜索 B 站收藏集'
-                  }
-                  description={
-                    results.length > 0
-                      ? '取消勾选「仅看收藏集」可查看普通装扮结果。'
-                      : '免登录即可检索，支持静态卡片画廊预览与动态视频剧场播放。'
-                  }
-                  className="max-w-md"
-                />
+                {isMineTab ? (
+                  <EmptyState
+                    icon={<Sparkles className="size-6" />}
+                    title={
+                      mineError
+                        ? '拉取我的收藏集失败'
+                        : myItems.length > 0
+                          ? '没有匹配的收藏集'
+                          : '暂无持有的收藏集'
+                    }
+                    description={
+                      mineError
+                        ? mineError
+                        : myItems.length > 0
+                          ? '试试更换筛选关键词，或清空筛选条件。'
+                          : '当前账号背包中未检测到收藏集卡片（已全部分解或赠出的收藏集不会出现在此列表中）。'
+                    }
+                    action={
+                      mineError ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={loadingMine}
+                          onClick={() => void loadMine(true)}
+                        >
+                          重试
+                        </Button>
+                      ) : myItems.length > 0 ? (
+                        <Button size="sm" variant="secondary" onClick={() => setMineFilter('')}>
+                          清空筛选
+                        </Button>
+                      ) : undefined
+                    }
+                    className="max-w-md"
+                  />
+                ) : (
+                  <EmptyState
+                    icon={<Sparkles className="size-6" />}
+                    title={
+                      results.length > 0
+                        ? '当前结果里没有可下载的收藏集'
+                        : '输入关键词搜索 B 站收藏集'
+                    }
+                    description={
+                      results.length > 0
+                        ? '取消勾选「仅看收藏集」可查看普通装扮结果。'
+                        : '免登录即可检索，支持静态卡片画廊预览与动态视频剧场播放。'
+                    }
+                    className="max-w-md"
+                  />
+                )}
               </div>
             ) : (
               <div
@@ -987,7 +1284,7 @@ export const DressPage = memo(function DressPage({
                   computeItemKey={(_idx, item) => item.key}
                   increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
                   endReached={() => {
-                    if (!isSearchMode && feedHasMore && !loadingFeedPage) {
+                    if (!isMineTab && !isSearchMode && feedHasMore && !loadingFeedPage) {
                       void fetchNextFeedPage()
                     }
                   }}
@@ -1026,10 +1323,10 @@ export const DressPage = memo(function DressPage({
                     onClick={handleToggleAll}
                     className="cursor-pointer text-[11px] text-primary hover:underline"
                   >
-                    {allSelected ? '取消全选' : '全选已加载'}
+                    {allSelected ? '取消全选' : isMineTab ? '全选' : '全选已加载'}
                   </button>
                 )}
-                {!isSearchMode && feedHasMore && (
+                {!isMineTab && !isSearchMode && feedHasMore && (
                   <button
                     type="button"
                     disabled={loadingFeedPage}
@@ -1060,7 +1357,7 @@ export const DressPage = memo(function DressPage({
               <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <Virtuoso
-                    key={`dress-sidebar-${isSearchMode ? activeQuery : `feed-${feedPage}`}`}
+                    key={`dress-sidebar-${isMineTab ? `mine-${mineFilter}` : isSearchMode ? activeQuery : `feed-${feedPage}`}`}
                     data={sidebarItems}
                     computeItemKey={(_idx, item) => item.key}
                     defaultItemHeight={64}
@@ -1250,7 +1547,13 @@ export const DressPage = memo(function DressPage({
                   onValueChange={setDetailTab}
                 />
                 <span className="text-[11px] text-muted-foreground">
-                  {detailTab === 'image' ? '点击任意卡片进入画廊模式预览' : '点选列表切换视频'}
+                  {detailTab === 'image'
+                    ? ownershipLockedMode
+                      ? '仅已拥有卡片可放大预览'
+                      : '点击任意卡片进入画廊模式预览'
+                    : ownershipLockedMode
+                      ? '仅已拥有视频可点击播放'
+                      : '点选列表切换视频'}
                 </span>
               </div>
 
@@ -1337,7 +1640,7 @@ export const DressPage = memo(function DressPage({
                           key={currentVideo?.key ?? 'empty'}
                           className="grid-enter relative min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-black"
                         >
-                          {currentVideo && currentVideoUrl && (
+                          {currentVideo && currentVideoUrl ? (
                             <video
                               ref={videoRef}
                               key={currentVideoUrl}
@@ -1352,6 +1655,16 @@ export const DressPage = memo(function DressPage({
                               onError={() => void handleVideoError()}
                               className="absolute inset-0 size-full object-contain"
                             />
+                          ) : (
+                            <div className="flex size-full flex-col items-center justify-center gap-2 px-4 text-center text-white/60">
+                              <Lock className="size-7 text-white/40" />
+                              <div className="text-xs font-medium text-white/80">
+                                暂未拥有该卡池的动态视频卡片
+                              </div>
+                              <div className="text-[11px] text-white/45">
+                                关闭顶部「显示持有状态」开关可预览全部视频
+                              </div>
+                            </div>
                           )}
                         </div>
                         {currentVideo && (
@@ -1371,20 +1684,25 @@ export const DressPage = memo(function DressPage({
                         </div>
                         <div className="flex flex-1 gap-1.5 overflow-x-auto p-1.5 @[520px]:flex-col @[520px]:gap-1 @[520px]:overflow-x-hidden @[520px]:overflow-y-auto @[520px]:p-2">
                           {videoItems.map((vid, idx) => {
-                            const isActive = idx === activeVideoIdx
+                            const locked = isItemUnowned(vid.ownCount)
+                            const isActive = !locked && idx === activeVideoIdx
                             return (
                               <button
                                 key={vid.key}
                                 type="button"
+                                disabled={locked}
                                 onClick={() => {
+                                  if (locked) return
                                   setActiveVideoIdx(idx)
                                   setVideoSourceIdx(0)
                                 }}
                                 className={cn(
-                                  'flex shrink-0 cursor-pointer items-center gap-2 rounded-xl p-1.5 text-left transition-colors @[520px]:w-full @[520px]:gap-2.5',
-                                  isActive
-                                    ? 'bg-primary/12 text-foreground ring-1 ring-primary/25'
-                                    : 'hover:bg-muted/60'
+                                  'flex shrink-0 items-center gap-2 rounded-xl p-1.5 text-left transition-colors @[520px]:w-full @[520px]:gap-2.5',
+                                  locked
+                                    ? 'cursor-not-allowed opacity-50'
+                                    : isActive
+                                      ? 'cursor-pointer bg-primary/12 text-foreground ring-1 ring-primary/25'
+                                      : 'cursor-pointer hover:bg-muted/60'
                                 )}
                               >
                                 <div className="relative h-10 w-7.5 shrink-0 overflow-hidden rounded-lg bg-muted/50 @[520px]:h-12 @[520px]:w-9">
@@ -1395,7 +1713,10 @@ export const DressPage = memo(function DressPage({
                                       alt={vid.name}
                                       iconSize="xs"
                                       loading="eager"
-                                      className="size-full object-cover"
+                                      className={cn(
+                                        'size-full object-cover',
+                                        locked && 'grayscale'
+                                      )}
                                     />
                                   ) : (
                                     <div className="flex size-full items-center justify-center text-muted-foreground">
@@ -1403,13 +1724,29 @@ export const DressPage = memo(function DressPage({
                                     </div>
                                   )}
                                   <span className="absolute right-0.5 bottom-0.5 flex size-4 items-center justify-center rounded-full bg-black/65 text-white">
-                                    <Play className="size-2.5 fill-current" />
+                                    {locked ? (
+                                      <Lock className="size-2.5" />
+                                    ) : (
+                                      <Play className="size-2.5 fill-current" />
+                                    )}
                                   </span>
                                 </div>
                                 <div className="min-w-0 max-w-[120px] @[520px]:max-w-none @[520px]:flex-1">
-                                  <div className="truncate text-xs font-medium">{vid.name}</div>
-                                  <div className="text-[10px] text-muted-foreground tabular-nums">
-                                    #{idx + 1}
+                                  <div
+                                    className={cn(
+                                      'truncate text-xs font-medium',
+                                      locked && 'text-muted-foreground'
+                                    )}
+                                  >
+                                    {vid.name}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground tabular-nums">
+                                    <span>#{idx + 1}</span>
+                                    {ownershipLockedMode && vid.ownCount !== null && (
+                                      <span className={cn(!locked && 'font-medium text-primary')}>
+                                        {locked ? '未拥有' : `×${vid.ownCount}`}
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </button>

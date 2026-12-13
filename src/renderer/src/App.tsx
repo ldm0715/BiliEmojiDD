@@ -319,6 +319,7 @@ export function App() {
                 active={page === 'dress'}
                 snapshot={configSnapshot}
                 queue={queue}
+                onGoSetting={handleGoSetting}
                 intent={intent}
                 onIntentConsumed={consumeIntent}
               />

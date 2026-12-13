@@ -205,6 +205,11 @@ export interface DressCollectionSummary {
   itemType: string | null
   isCollection: boolean
   categoryName: '收藏集' | '装扮'
+  /** 已购收藏集持有进度（仅「我的收藏集」接口返回） */
+  ownedCount?: number | null
+  totalCount?: number | null
+  /** 该活动下用户持有的卡片总数（含重复卡） */
+  cardNum?: number | null
 }
 
 export interface DressItem {
@@ -212,6 +217,8 @@ export interface DressItem {
   cardName: string
   cardImgDownload: string | null
   videoList: string[]
+  /** 当前登录账号持有该卡片的数量；未登录或接口未返回时为 null */
+  ownCount?: number | null
 }
 
 export interface DressCollection {
