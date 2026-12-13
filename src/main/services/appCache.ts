@@ -219,7 +219,7 @@ export class AppCacheManager {
 
   private dressCollectionKey(actId: string, lotteryId: string, cookie?: string): string {
     const fp = cookie ? cookieFingerprint(cookie) : ''
-    return fp ? `dress:coll:v2:${fp}:${actId}:${lotteryId}` : `dress:coll:v2:anon:${actId}:${lotteryId}`
+    return fp ? `dress:coll:v3:${fp}:${actId}:${lotteryId}` : `dress:coll:v3:anon:${actId}:${lotteryId}`
   }
 
   getDressCollection(actId: string, lotteryId: string, cookie?: string): DressCollection | null {

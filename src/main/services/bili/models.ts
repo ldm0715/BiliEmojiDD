@@ -366,7 +366,8 @@ export function parseDressItem(raw: unknown): DressItem {
     cardName: typeof ci.card_name === 'string' ? ci.card_name : '',
     cardImgDownload: normalizeOptionalUrl(optionalStr(ci, 'card_img_download')),
     videoList,
-    ownCount: optionalInt(ci, 'own_count')
+    ownCount: optionalInt(ci, 'own_count'),
+    cardScarcity: optionalInt(ci, 'card_scarcity')
   }
 }
 

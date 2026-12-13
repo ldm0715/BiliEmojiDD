@@ -116,6 +116,37 @@ const CARD_GRID_PRESETS: GridDensityPresets = {
 
 const NOOP_PAGE_CHANGE = (): void => undefined
 
+interface ScarcityBadgeMeta {
+  label: string
+  pillClass: string
+  textClass: string
+}
+
+function getScarcityMeta(scarcity: number | null): ScarcityBadgeMeta | null {
+  if (scarcity === 40) {
+    return {
+      label: '大隐藏',
+      pillClass: 'bg-amber-500/90 text-white shadow-xs',
+      textClass: 'text-amber-600 dark:text-amber-400'
+    }
+  }
+  if (scarcity === 30) {
+    return {
+      label: '小隐藏',
+      pillClass: 'bg-fuchsia-500/90 text-white shadow-xs',
+      textClass: 'text-fuchsia-600 dark:text-fuchsia-400'
+    }
+  }
+  if (scarcity === 20) {
+    return {
+      label: '稀有',
+      pillClass: 'bg-sky-500/90 text-white shadow-xs',
+      textClass: 'text-sky-600 dark:text-sky-400'
+    }
+  }
+  return null
+}
+
 interface DressResultCardProps {
   item: DressCollectionSummary
   checked: boolean
@@ -1072,7 +1103,8 @@ export const DressPage = memo(function DressPage({
         key: `${it.cardId ?? idx}`,
         name: it.cardName || `卡片 ${idx + 1}`,
         url: it.cardImgDownload!,
-        ownCount: it.ownCount ?? null
+        ownCount: it.ownCount ?? null,
+        scarcity: it.cardScarcity ?? null
       }))
   }, [detail])
 
@@ -1085,7 +1117,8 @@ export const DressPage = memo(function DressPage({
         name: it.cardName || `视频 ${idx + 1}`,
         poster: it.cardImgDownload || '',
         videoUrls: it.videoList,
-        ownCount: it.ownCount ?? null
+        ownCount: it.ownCount ?? null,
+        scarcity: it.cardScarcity ?? null
       }))
   }, [detail])
 
@@ -1171,9 +1204,19 @@ export const DressPage = memo(function DressPage({
   }, [detail, currentVideo, videoSourceIdx])
 
   const renderDetailCard = useCallback(
-    (idx: number, item: { key: string; name: string; url: string; ownCount: number | null }) => {
+    (
+      idx: number,
+      item: {
+        key: string
+        name: string
+        url: string
+        ownCount: number | null
+        scarcity: number | null
+      }
+    ) => {
       const locked = isItemUnowned(item.ownCount)
       const lbIdx = imageToLightboxIndex.get(idx)
+      const scarcityMeta = getScarcityMeta(item.scarcity)
       return (
         <button
           type="button"
@@ -1189,6 +1232,16 @@ export const DressPage = memo(function DressPage({
               : 'cursor-pointer hover:border-primary/40 hover:shadow-card active:scale-[0.98]'
           )}
         >
+          {scarcityMeta && (
+            <span
+              className={cn(
+                'pointer-events-none absolute top-2 left-2 z-10 rounded-full px-1.5 py-0.5 text-[10px] font-semibold',
+                locked ? 'bg-black/70 text-white/75' : scarcityMeta.pillClass
+              )}
+            >
+              {scarcityMeta.label}
+            </span>
+          )}
           {ownershipLockedMode && item.ownCount !== null && (
             <span
               className={cn(
@@ -1953,6 +2006,7 @@ export const DressPage = memo(function DressPage({
                           {videoItems.map((vid, idx) => {
                             const locked = isItemUnowned(vid.ownCount)
                             const isActive = !locked && idx === activeVideoIdx
+                            const scarcityMeta = getScarcityMeta(vid.scarcity)
                             return (
                               <button
                                 key={vid.key}
@@ -2009,6 +2063,16 @@ export const DressPage = memo(function DressPage({
                                   </div>
                                   <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground tabular-nums">
                                     <span>#{idx + 1}</span>
+                                    {scarcityMeta && (
+                                      <span
+                                        className={cn(
+                                          'font-medium',
+                                          locked ? 'text-muted-foreground' : scarcityMeta.textClass
+                                        )}
+                                      >
+                                        {scarcityMeta.label}
+                                      </span>
+                                    )}
                                     {ownershipLockedMode && vid.ownCount !== null && (
                                       <span className={cn(!locked && 'font-medium text-primary')}>
                                         {locked ? '未拥有' : `×${vid.ownCount}`}

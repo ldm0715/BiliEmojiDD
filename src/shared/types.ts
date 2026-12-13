@@ -231,6 +231,8 @@ export interface DressItem {
   videoList: string[]
   /** 当前登录账号持有该卡片的数量；未登录或接口未返回时为 null */
   ownCount?: number | null
+  /** 卡片稀有度：10 普通 / 20 稀有 / 30 小隐藏 / 40 大隐藏 */
+  cardScarcity?: number | null
 }
 
 export interface DressCollection {
