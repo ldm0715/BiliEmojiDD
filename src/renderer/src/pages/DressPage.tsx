@@ -255,11 +255,13 @@ export const DressPage = memo(function DressPage({
   const [density, setDensity] = useState<GridDensity>('normal')
   const [searching, setSearching] = useState(false)
   const [searchResults, setSearchResults] = useState<DressCollectionSummary[]>([])
-  const [feedItems, setFeedItems] = useState<DressCollectionSummary[]>([])
+  // 收藏集广场按页缓存（每页固定 20 条，页码从 1 开始），翻页按需拉取
+  const [feedPages, setFeedPages] = useState<DressCollectionSummary[][]>([])
+  const [feedPage, setFeedPage] = useState(1)
   const [feedNextSite, setFeedNextSite] = useState(0)
   const [feedHasMore, setFeedHasMore] = useState(true)
   const [loadingFeed, setLoadingFeed] = useState(false)
-  const [loadingMoreFeed, setLoadingMoreFeed] = useState(false)
+  const [loadingFeedPage, setLoadingFeedPage] = useState(false)
   const feedLoadedRef = useRef(false)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [downloadedKeys, setDownloadedKeys] = useState<Set<string>>(new Set())
@@ -365,11 +367,13 @@ export const DressPage = memo(function DressPage({
     try {
       const page = await window.api.getDressFeed(0, forceRefresh)
       feedLoadedRef.current = true
-      setFeedItems(page.items)
+      setFeedPages(page.items.length > 0 ? [page.items] : [])
+      setFeedPage(1)
       setFeedNextSite(page.nextSite)
       setFeedHasMore(page.isMore)
+      searchGridRef.current?.scrollTo({ top: 0 })
       if (forceRefresh) {
-        toast.success(`已刷新收藏集广场，当前 ${page.items.length} 个`)
+        toast.success(`已刷新收藏集广场，本页 ${page.items.length} 个`)
       }
     } catch (err) {
       if (forceRefresh) {
@@ -380,38 +384,86 @@ export const DressPage = memo(function DressPage({
     }
   }, [])
 
-  const handleLoadMoreFeed = useCallback(async (): Promise<void> => {
-    if (loadingMoreFeed || !feedHasMore) return
-    setLoadingMoreFeed(true)
+  // 仅拉取下一页并追加到 feedPages（供主页触底滚动与侧栏翻页共享）
+  const fetchNextFeedPage = useCallback(async (): Promise<number | null> => {
+    if (loadingFeedPage || !feedHasMore) return null
+    setLoadingFeedPage(true)
     try {
-      const page = await window.api.getDressFeed(feedNextSite, false)
-      setFeedItems((prev) => {
-        const seen = new Set(prev.map((item) => item.key))
-        const appended = page.items.filter((item) => !seen.has(item.key))
-        return appended.length > 0 ? [...prev, ...appended] : prev
-      })
-      setFeedNextSite(page.nextSite)
-      setFeedHasMore(page.isMore)
+      const next = await window.api.getDressFeed(feedNextSite, false)
+      setFeedNextSite(next.nextSite)
+      setFeedHasMore(next.isMore)
+      if (next.items.length > 0) {
+        let nextPageNum = feedPages.length + 1
+        setFeedPages((prev) => {
+          const seen = new Set(prev.flat().map((item) => item.key))
+          const deduped = next.items.filter((item) => !seen.has(item.key))
+          if (deduped.length === 0) {
+            nextPageNum = prev.length
+            return prev
+          }
+          const updated = [...prev, deduped]
+          nextPageNum = updated.length
+          return updated
+        })
+        return nextPageNum
+      }
+      setFeedHasMore(false)
+      return null
     } catch (err) {
       toast.error(errorMessage(err, '加载更多收藏集失败'))
+      return null
     } finally {
-      setLoadingMoreFeed(false)
+      setLoadingFeedPage(false)
     }
-  }, [loadingMoreFeed, feedHasMore, feedNextSite])
+  }, [loadingFeedPage, feedHasMore, feedNextSite, feedPages.length])
 
-  // 首次进入收藏集页时自动拉取默认广场列表（带 6 小时本地磁盘缓存，不重复请求）
+  const handleSidebarPageChange = useCallback(
+    async (targetPage: number): Promise<void> => {
+      if (targetPage < 1 || loadingFeedPage) return
+      if (targetPage <= feedPages.length) {
+        setFeedPage(targetPage)
+        return
+      }
+      if (!feedHasMore) return
+      const loadedPage = await fetchNextFeedPage()
+      if (loadedPage !== null) {
+        setFeedPage(loadedPage)
+      }
+    },
+    [loadingFeedPage, feedPages.length, feedHasMore, fetchNextFeedPage]
+  )
+
+  // 首次进入收藏集页时自动拉取默认广场第 1 页（带 6 小时本地磁盘缓存，不重复请求）
   useEffect(() => {
     if (!active || feedLoadedRef.current || loadingFeed) return
     void loadFeed(false)
   }, [active, loadingFeed, loadFeed])
 
   const isSearchMode = activeQuery.length > 0
-  const results = isSearchMode ? searchResults : feedItems
+  // 主页网格展示已加载的全量广场流（滚动触底自动加载），详情侧栏按 20 条一页分页切换
+  const allFeedItems = useMemo(() => feedPages.flat(), [feedPages])
+  const results = isSearchMode ? searchResults : allFeedItems
 
   const visibleResults = useMemo(() => {
     if (!isSearchMode) return results
     return onlyCollections ? results.filter((item) => item.isCollection) : results
   }, [results, isSearchMode, onlyCollections])
+
+  const sidebarItems = useMemo(() => {
+    if (isSearchMode) return visibleResults
+    return feedPages[feedPage - 1] ?? []
+  }, [isSearchMode, visibleResults, feedPages, feedPage])
+
+  const sidebarPage = isSearchMode ? 1 : feedPage
+  const sidebarTotalPages = isSearchMode ? 1 : Math.max(1, feedPages.length)
+  const sidebarHasMore = !isSearchMode && feedHasMore
+  const handleSidebarPaginationChange = useCallback(
+    (nextPage: number): void => {
+      if (isSearchMode) return
+      void handleSidebarPageChange(nextPage)
+    },
+    [isSearchMode, handleSidebarPageChange]
+  )
 
   const lastListCheckRef = useRef<{
     items: DressCollectionSummary[] | null
@@ -553,6 +605,10 @@ export const DressPage = memo(function DressPage({
   downloadedKeysRef.current = downloadedKeys
   const downloadDirRef = useRef(downloadDir)
   downloadDirRef.current = downloadDir
+  const feedPagesRef = useRef(feedPages)
+  feedPagesRef.current = feedPages
+  const isSearchModeRef = useRef(isSearchMode)
+  isSearchModeRef.current = isSearchMode
 
   const handleOpenDetail = useCallback(async (summary: DressCollectionSummary): Promise<void> => {
     if (!summary.isCollection || !summary.dlcActId || !summary.dlcLotteryId) {
@@ -569,6 +625,14 @@ export const DressPage = memo(function DressPage({
       const isDone = Boolean(exists)
       if (openingFromGrid) {
         detailOpenKeyRef.current = summary.key
+        if (!isSearchModeRef.current) {
+          const pageIdx = feedPagesRef.current.findIndex((pageItems) =>
+            pageItems.some((it) => it.key === summary.key)
+          )
+          if (pageIdx >= 0) {
+            setFeedPage(pageIdx + 1)
+          }
+        }
       }
       lastDetailCheckRef.current = {
         key: summary.key,
@@ -917,8 +981,8 @@ export const DressPage = memo(function DressPage({
                   computeItemKey={(_idx, item) => item.key}
                   increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
                   endReached={() => {
-                    if (!isSearchMode && feedHasMore && !loadingMoreFeed) {
-                      void handleLoadMoreFeed()
+                    if (!isSearchMode && feedHasMore && !loadingFeedPage) {
+                      void fetchNextFeedPage()
                     }
                   }}
                   className="h-full"
@@ -942,7 +1006,7 @@ export const DressPage = memo(function DressPage({
             )}
           </div>
 
-          {/* 固定底部状态栏：与表情包页保持统一的计数与全选入口 */}
+          {/* 固定底部状态栏：主页网格保持滚动无限加载与全选入口 */}
           <PaginationBar
             page={1}
             totalPages={1}
@@ -962,12 +1026,12 @@ export const DressPage = memo(function DressPage({
                 {!isSearchMode && feedHasMore && (
                   <button
                     type="button"
-                    disabled={loadingMoreFeed}
-                    onClick={() => void handleLoadMoreFeed()}
+                    disabled={loadingFeedPage}
+                    onClick={() => void fetchNextFeedPage()}
                     className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
                   >
-                    {loadingMoreFeed && <Loader2 className="size-3 animate-spin" />}
-                    {loadingMoreFeed ? '正在加载更多…' : '加载更多收藏集'}
+                    {loadingFeedPage && <Loader2 className="size-3 animate-spin" />}
+                    {loadingFeedPage ? '正在加载更多…' : '加载更多收藏集'}
                   </button>
                 )}
               </div>
@@ -990,7 +1054,8 @@ export const DressPage = memo(function DressPage({
               <div className="hidden w-[264px] shrink-0 flex-col overflow-hidden border-r border-border/65 bg-surface lg:flex">
                 <div className="min-h-0 flex-1 overflow-hidden">
                   <Virtuoso
-                    data={visibleResults}
+                    key={`dress-sidebar-${isSearchMode ? activeQuery : `feed-${feedPage}`}`}
+                    data={sidebarItems}
                     computeItemKey={(_idx, item) => item.key}
                     increaseViewportBy={200}
                     className="h-full"
@@ -1009,10 +1074,12 @@ export const DressPage = memo(function DressPage({
                 </div>
 
                 <PaginationBar
-                  page={1}
-                  totalPages={1}
-                  totalItems={visibleResults.length}
-                  onPageChange={NOOP_PAGE_CHANGE}
+                  page={sidebarPage}
+                  totalPages={sidebarTotalPages}
+                  totalItems={sidebarItems.length}
+                  hasMore={sidebarHasMore}
+                  loading={loadingFeedPage}
+                  onPageChange={handleSidebarPaginationChange}
                   compact
                 />
               </div>
