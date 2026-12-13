@@ -973,23 +973,23 @@ export const DressPage = memo(function DressPage({
               <div className="@container flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
                 {/* 固定顶部详情栏 */}
                 <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div
                       key={`dress-head-${detail.summary.key}`}
                       className={cn(
                         detailOpenKeyRef.current !== detail.summary.key && 'grid-enter',
-                        'flex min-w-[220px] flex-1 items-center gap-2.5'
+                        'flex min-w-0 flex-1 items-center gap-2'
                       )}
                     >
                   <Button
-                    size="xs"
+                    size="icon"
                     variant="secondary"
                     onClick={() => setDetail(null)}
-                    title="返回搜索网格"
+                    title="返回网格列表 (Esc)"
+                    aria-label="返回网格列表"
                     className="shrink-0"
                   >
                     <ArrowLeft className="size-3.5" />
-                    返回网格
                   </Button>
 
                   {detail.summary.imageCover && (
@@ -1005,7 +1005,7 @@ export const DressPage = memo(function DressPage({
                     </div>
                   )}
 
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <h2 className="truncate text-sm font-semibold text-foreground">
                         {detail.summary.name || detail.collection.name}
@@ -1016,24 +1016,24 @@ export const DressPage = memo(function DressPage({
                         </Badge>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
-                      <span className="whitespace-nowrap">{imageItems.length} 张静态卡片</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="whitespace-nowrap">{videoItems.length} 个动态视频</span>
+                    <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                      <span>{imageItems.length} 卡片</span>
+                      {' · '}
+                      <span>{videoItems.length} 视频</span>
                       {detail.summary.salePriceYuan !== null && (
                         <>
-                          <span aria-hidden="true">·</span>
-                          <span className="whitespace-nowrap font-medium text-primary">
+                          {' · '}
+                          <span className="font-medium text-primary">
                             ¥{detail.summary.salePriceYuan}
                           </span>
                         </>
                       )}
-                    </div>
+                    </p>
                   </div>
                 </div>
 
                 {/* 右侧操作区：未下载显示队列与下载按钮，已下载平滑切换为打开对应文件夹 */}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <AnimatePresence mode="wait" initial={false}>
                     {detailDownloaded ? (
                       <motion.div

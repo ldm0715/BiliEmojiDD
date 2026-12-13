@@ -200,22 +200,22 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
     progress && progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : null
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+    <div className="@container flex h-full min-h-0 flex-col overflow-hidden">
       {/* 固定顶部详情控制条 */}
       <div className="shrink-0 border-b border-border/70 bg-card px-4 py-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* 左侧：返回 + 封面 + 元信息 */}
-          <div className="flex min-w-[220px] flex-1 items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {onBack && (
               <Button
-                size="xs"
+                size="icon"
                 variant="secondary"
                 onClick={onBack}
                 title="返回网格列表 (Esc)"
+                aria-label="返回网格列表"
                 className="shrink-0"
               >
                 <ArrowLeft className="size-3.5" />
-                返回网格
               </Button>
             )}
 
@@ -223,7 +223,7 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
               key={`pkg-head-${pkg.id}`}
               className={cn(
                 hasSwitchedPkg && 'grid-enter',
-                'flex min-w-0 items-center gap-2.5'
+                'flex min-w-0 flex-1 items-center gap-2.5'
               )}
             >
               {pkg.url && (
@@ -239,7 +239,7 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
                 </div>
               )}
 
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <h2 className="truncate text-sm font-semibold text-foreground">{pkg.text}</h2>
                   <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
@@ -251,15 +251,15 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
                     </Badge>
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground tabular-nums">
-                  {allTiles.length} 个表情{hasRealGif ? ' · 含 GIF 动图' : ''} · 点击大图预览，右键复制
+                <p className="truncate text-[11px] text-muted-foreground tabular-nums">
+                  {allTiles.length} 个表情{hasRealGif ? ' · 含 GIF 动图' : ''}
                 </p>
               </div>
             </div>
           </div>
 
           {/* 右侧：未下载显示下载操作，已下载平滑切换为打开对应文件夹 */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             {headerExtra}
             <AnimatePresence mode="wait" initial={false}>
               {downloaded === true ? (
@@ -269,7 +269,7 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: -2 }}
                   transition={{ duration: 0.15, ease: EASE_OUT }}
-                  className="flex items-center gap-2"
+                  className="flex items-center gap-1.5"
                 >
                   <Button
                     size="sm"
@@ -288,16 +288,16 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: -2 }}
                   transition={{ duration: 0.15, ease: EASE_OUT }}
-                  className="flex flex-wrap items-center gap-2"
+                  className="flex flex-wrap items-center gap-1.5"
                 >
                   {hasRealGif && (
-                    <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-muted/40 px-2.5 text-xs text-foreground transition-colors hover:bg-muted/70">
+                    <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-muted/40 px-2 text-xs whitespace-nowrap text-foreground transition-colors hover:bg-muted/70">
                       <Checkbox
                         checked={downloadGif}
                         onCheckedChange={setDownloadGif}
                         disabled={downloading}
                       />
-                      <span>下载 GIF</span>
+                      <span>GIF</span>
                     </label>
                   )}
 
@@ -341,9 +341,9 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
           </div>
         </div>
 
-        {/* 二级轻工具条：包内过滤与视图密度 */}
+        {/* 二级轻工具条：包内过滤、操作提示与视图密度 */}
         <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/50 pt-2">
-          <div className="relative w-56">
+          <div className="relative w-52 max-w-[48%]">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
@@ -363,10 +363,14 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
-            {emoteFilter && (
+          <div className="flex items-center gap-2.5">
+            {emoteFilter ? (
               <span className="text-[11px] text-muted-foreground tabular-nums">
                 匹配 {visibleTiles.length} / {allTiles.length}
+              </span>
+            ) : (
+              <span className="hidden text-[11px] text-muted-foreground @[540px]:inline">
+                点击大图预览，右键复制
               </span>
             )}
             <DensityToggle value={density} onChange={onDensityChange} />

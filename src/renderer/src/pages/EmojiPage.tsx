@@ -1683,15 +1683,15 @@ export const EmojiPage = memo(function EmojiPage({
                                     </Badge>
                                   )}
                                 </div>
-                                <p className="text-[11px] text-muted-foreground tabular-nums">
+                                <p className="truncate text-[11px] text-muted-foreground tabular-nums">
                                   {liveTiles.length > 0
-                                    ? `${liveTiles.length} 个专属表情${liveHasGif ? ' · 含 GIF 动图' : ''} · 点击大图预览，右键复制`
+                                    ? `${liveTiles.length} 个专属表情${liveHasGif ? ' · 含 GIF 动图' : ''}`
                                     : '该直播间没有专属表情'}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                               <Button
                                 size="sm"
                                 variant={
@@ -1819,11 +1819,17 @@ export const EmojiPage = memo(function EmojiPage({
                               )}
                             </div>
 
-                            <div className="flex items-center gap-2">
-                              {liveFilter && (
+                            <div className="flex items-center gap-2.5">
+                              {liveFilter ? (
                                 <span className="text-[11px] text-muted-foreground tabular-nums">
                                   匹配 {visibleLiveTiles.length} / {liveTiles.length}
                                 </span>
+                              ) : (
+                                liveTiles.length > 0 && (
+                                  <span className="hidden text-[11px] text-muted-foreground sm:inline">
+                                    点击大图预览，右键复制
+                                  </span>
+                                )
                               )}
                               <DensityToggle value={density} onChange={setDensity} />
                             </div>
