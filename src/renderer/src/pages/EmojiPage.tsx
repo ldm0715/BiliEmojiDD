@@ -75,6 +75,22 @@ interface EmojiPageProps {
 const PAGE_SIZE = 48
 const FOLLOWED_PAGE_SIZE = 42
 
+/**
+ * 判断已关注主播是否为已注销账号（B 站注销账号名称通常为「账号已注销」/「已注销」，
+ * 部分早期注销或封禁清理账号表现为 bili_<uid> 搭配默认无头像）
+ */
+function isCancelledAnchor(anchor: FollowedLiveAnchor): boolean {
+  const name = anchor.uname.trim()
+  if (!name || name === '账号已注销' || name === '已注销' || name === '用户已注销') {
+    return true
+  }
+  const hasNoFace = !anchor.face || /\/member\/noface\.(?:jpg|png|webp)/i.test(anchor.face)
+  if (hasNoFace && /^bili_\d+$/i.test(name)) {
+    return true
+  }
+  return false
+}
+
 type EmojiTab = 'all' | 'id' | 'live'
 
 const TAB_OPTIONS: Array<{ value: EmojiTab; label: string }> = [
@@ -377,6 +393,7 @@ export const EmojiPage = memo(function EmojiPage({
   const [roomPinned, setRoomPinned] = useState<PinnedSearchItem[]>([])
   const [followedAnchors, setFollowedAnchors] = useState<FollowedLiveAnchor[]>([])
   const [followedPage, setFollowedPage] = useState(1)
+  const [hideCancelledAnchors, setHideCancelledAnchors] = useState(true)
   const [loadingFollowed, setLoadingFollowed] = useState(false)
   const loadedFollowedCookieRef = useRef<string>('')
   const followedScrollRef = useRef<HTMLDivElement | null>(null)
@@ -772,25 +789,35 @@ export const EmojiPage = memo(function EmojiPage({
   const downloadedSetRef = useRef(downloadedSet)
   downloadedSetRef.current = downloadedSet
 
+  const cancelledAnchorCount = useMemo(
+    () => followedAnchors.reduce((acc, a) => acc + (isCancelledAnchor(a) ? 1 : 0), 0),
+    [followedAnchors]
+  )
+
+  const visibleFollowedPool = useMemo(() => {
+    if (!hideCancelledAnchors) return followedAnchors
+    return followedAnchors.filter((a) => !isCancelledAnchor(a))
+  }, [followedAnchors, hideCancelledAnchors])
+
   const followedSuggestions = useMemo<SearchSuggestionItem[]>(() => {
-    return followedAnchors.map((a) => ({
+    return visibleFollowedPool.map((a) => ({
       key: a.roomId,
       value: a.roomId,
       label: a.uname,
       subLabel: a.roomId,
       badge: a.liveStatus === 1 ? '直播中' : undefined
     }))
-  }, [followedAnchors])
+  }, [visibleFollowedPool])
 
   const filteredFollowedAnchors = useMemo(() => {
     const kw = roomQuery.trim().toLowerCase()
     if (!kw || /^\d+$/.test(kw) || /bilibili\.com\//i.test(kw) || /^(?:uid|mid)/i.test(kw)) {
-      return followedAnchors
+      return visibleFollowedPool
     }
-    return followedAnchors.filter(
+    return visibleFollowedPool.filter(
       (a) => a.uname.toLowerCase().includes(kw) || a.roomId.includes(kw)
     )
-  }, [followedAnchors, roomQuery])
+  }, [visibleFollowedPool, roomQuery])
 
   const followedTotalPages = Math.max(
     1,
@@ -1464,19 +1491,43 @@ export const EmojiPage = memo(function EmojiPage({
                             我关注的主播
                           </span>
                           <span className="text-[11px] text-muted-foreground tabular-nums">
-                            {filteredFollowedAnchors.length} / {followedAnchors.length} 位 · 点击直接拉取表情
+                            {filteredFollowedAnchors.length} / {visibleFollowedPool.length} 位 · 点击直接拉取表情
                           </span>
                         </div>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          loading={loadingFollowed}
-                          onClick={() => void loadFollowedAnchors(true)}
-                          title="刷新已关注主播列表"
-                        >
-                          <RefreshCw className="size-3" />
-                          刷新关注
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          {cancelledAnchorCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHideCancelledAnchors((v) => !v)
+                                setFollowedPage(1)
+                              }}
+                              title={
+                                hideCancelledAnchors
+                                  ? `已过滤 ${cancelledAnchorCount} 个已注销账号，点击显示`
+                                  : `点击隐藏 ${cancelledAnchorCount} 个已注销账号`
+                              }
+                              className={cn(
+                                'inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors',
+                                hideCancelledAnchors
+                                  ? 'border-primary/40 bg-primary/12 text-primary'
+                                  : 'border-border/75 bg-card/70 text-muted-foreground hover:text-foreground'
+                              )}
+                            >
+                              过滤注销 ({cancelledAnchorCount})
+                            </button>
+                          )}
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            loading={loadingFollowed}
+                            onClick={() => void loadFollowedAnchors(true)}
+                            title="刷新已关注主播列表"
+                          >
+                            <RefreshCw className="size-3" />
+                            刷新关注
+                          </Button>
+                        </div>
                       </div>
 
                       {loadingFollowed && followedAnchors.length === 0 ? (
