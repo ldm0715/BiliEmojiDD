@@ -478,7 +478,12 @@
   color-scheme: dark;
 }
 
-/* Sonner 与整体卡片保持一致 */
+/* Sonner 与整体卡片保持一致；横向按侧边栏宽度偏移，使其精确居中在右侧内容区 */
+[data-sonner-toaster][data-x-position='center'] {
+  left: calc(50% + var(--toast-content-offset, 0px)) !important;
+  transition: left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 [data-sonner-toast] {
   border-radius: 14px !important;
   font-family: inherit;

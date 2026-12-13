@@ -361,10 +361,15 @@ export function App() {
 
       <Toaster
         theme={isDark ? 'dark' : 'light'}
-        position="bottom-right"
+        position="bottom-center"
         richColors
         closeButton
         offset={16}
+        style={
+          {
+            '--toast-content-offset': `${(sidebarCollapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH) / 2}px`
+          } as React.CSSProperties
+        }
       />
 
       <UpdateDialog
