@@ -1,4 +1,4 @@
-export type AppPage = 'home' | 'emoji' | 'dress' | 'download' | 'setting'
+export type AppPage = 'home' | 'emoji' | 'dress' | 'gacha' | 'download' | 'setting'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
@@ -222,6 +222,27 @@ export interface DressHotPage {
   items: DressCollectionSummary[]
   hasMore: boolean
   nextPage: number
+}
+
+export interface DressGachaCard {
+  cardId: number | null
+  cardName: string
+  cardImg: string
+  videoUrl: string | null
+  /** 卡片稀有度：10 普通 / 20 稀有 / 30 小隐藏 / 40 大隐藏 */
+  scarcity: number
+  /** 万分比权重（来自官方 asset_bag.holding_rate 或稀有度回退权重） */
+  weight: number
+  /** 归一化后的精确单抽概率（0 ~ 1） */
+  probability: number
+}
+
+export interface DressGachaPool {
+  actId: string
+  lotteryId: string
+  name: string
+  cards: DressGachaCard[]
+  ratesSource: 'official' | 'fallback'
 }
 
 export interface DressItem {

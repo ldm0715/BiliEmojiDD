@@ -19,6 +19,7 @@ import {
   fetchCertainEmoji,
   fetchCertainLottery,
   fetchDressFeed,
+  fetchDressGachaPool,
   fetchDressHotRank,
   fetchMyDressCollections,
   fetchFollowedLiveAnchors,
@@ -383,6 +384,114 @@ describe('emoji, dress, live APIs', () => {
       saleCountDesc: '已售5万+份',
       isCollection: true
     })
+
+    await mock.close()
+  })
+
+  it('builds gacha pool using official holding_rate and falls back to tier weights when asset_bag fails', async () => {
+    const mock = new MockAgent()
+    mock.disableNetConnect()
+    const pool = mock.get('https://api.bilibili.com')
+
+    pool
+      .intercept({
+        path: '/x/vas/dlc_act/lottery_home_detail',
+        query: { act_id: '107', lottery_id: '11' }
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          id: 11,
+          name: '江湖入怀',
+          item_list: [
+            {
+              card_info: {
+                card_type_id: 1,
+                card_name: '大隐藏卡',
+                card_img_download: 'http://i0.hdslb.com/bfs/garb/a.png',
+                card_scarcity: 40,
+                video_list: []
+              }
+            },
+            {
+              card_info: {
+                card_type_id: 2,
+                card_name: '普通卡',
+                card_img_download: 'http://i0.hdslb.com/bfs/garb/b.png',
+                card_scarcity: 10,
+                video_list: []
+              }
+            }
+          ]
+        }
+      })
+
+    pool
+      .intercept({
+        path: '/x/vas/dlc_act/asset_bag',
+        query: { act_id: '107', lottery_id: '11' }
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          item_list: [
+            { card_item: { card_type_id: 1, card_name: '大隐藏卡', holding_rate: 10 } },
+            { card_item: { card_type_id: 2, card_name: '普通卡', holding_rate: 990 } }
+          ]
+        }
+      })
+
+    const gacha = await fetchDressGachaPool(107, 11, { dispatcher: mock })
+    expect(gacha.ratesSource).toBe('official')
+    expect(gacha.cards).toHaveLength(2)
+    expect(gacha.cards[0].probability).toBeCloseTo(0.01, 5)
+    expect(gacha.cards[1].probability).toBeCloseTo(0.99, 5)
+
+    // asset_bag 失败时回退到标准稀有度权重
+    pool
+      .intercept({
+        path: '/x/vas/dlc_act/lottery_home_detail',
+        query: { act_id: '107', lottery_id: '12' }
+      })
+      .reply(200, {
+        code: 0,
+        data: {
+          id: 12,
+          name: '回退测试',
+          item_list: [
+            {
+              card_info: {
+                card_type_id: 1,
+                card_name: '大隐藏卡',
+                card_img_download: 'http://i0.hdslb.com/bfs/garb/a.png',
+                card_scarcity: 40,
+                video_list: []
+              }
+            },
+            {
+              card_info: {
+                card_type_id: 2,
+                card_name: '普通卡',
+                card_img_download: 'http://i0.hdslb.com/bfs/garb/b.png',
+                card_scarcity: 10,
+                video_list: []
+              }
+            }
+          ]
+        }
+      })
+
+    pool
+      .intercept({
+        path: '/x/vas/dlc_act/asset_bag',
+        query: { act_id: '107', lottery_id: '12' }
+      })
+      .reply(500, { code: -500 })
+
+    const fallback = await fetchDressGachaPool(107, 12, { dispatcher: mock, maxRetries: 0 })
+    expect(fallback.ratesSource).toBe('fallback')
+    expect(fallback.cards[0].probability).toBeCloseTo(50 / 8550, 5)
+    expect(fallback.cards[1].probability).toBeCloseTo(8500 / 8550, 5)
 
     await mock.close()
   })

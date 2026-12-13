@@ -1,4 +1,4 @@
-import type { AppPage } from '@shared/types'
+import type { AppPage, DressCollectionSummary } from '@shared/types'
 
 export type GridDensity = 'compact' | 'normal' | 'large'
 
@@ -7,6 +7,7 @@ export type NavigationIntentPayload =
   | { page: 'emoji'; tab: 'id'; query: string }
   | { page: 'emoji'; tab: 'live'; query: string }
   | { page: 'dress'; query: string }
+  | { page: 'gacha'; summary: DressCollectionSummary }
 
 export type NavigationIntent = NavigationIntentPayload & { id: number }
 

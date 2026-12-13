@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { motion } from 'motion/react'
 import {
+  Dices,
   Download,
   Home,
   PanelLeftClose,
@@ -29,7 +30,8 @@ const PRIMARY_ITEMS: NavItem[] = [
   { id: 'home', label: '工作台', shortcut: '1', icon: Home },
   { id: 'emoji', label: '表情包', shortcut: '2', icon: Smile },
   { id: 'dress', label: '收藏集', shortcut: '3', icon: Sparkles },
-  { id: 'download', label: '下载队列', shortcut: '4', icon: Download }
+  { id: 'gacha', label: '抽卡模拟', shortcut: '4', icon: Dices },
+  { id: 'download', label: '下载队列', shortcut: '5', icon: Download }
 ]
 
 export const SIDEBAR_EXPANDED_WIDTH = 204
@@ -205,7 +207,7 @@ export const Sidebar = memo(function Sidebar({
       {/* 底部：设置与账号状态 */}
       <div className="flex flex-col gap-1.5 border-t border-border/60 p-2">
         <NavButton
-          item={{ id: 'setting', label: '偏好设置', shortcut: '5', icon: Settings }}
+          item={{ id: 'setting', label: '偏好设置', shortcut: '6', icon: Settings }}
           active={activePage === 'setting'}
           collapsed={collapsed}
           onClick={() => onSelect('setting')}

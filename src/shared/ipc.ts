@@ -13,6 +13,7 @@ import type {
   DressCollection,
   DressCollectionSummary,
   DressFeedPage,
+  DressGachaPool,
   DressHotPage,
   DressHotRankType,
   EmotePackage,
@@ -82,6 +83,7 @@ export const IPC_CHANNELS = {
   DRESS_HOT: 'dress:hot',
   DRESS_MINE: 'dress:mine',
   DRESS_DETAIL: 'dress:detail',
+  DRESS_GACHA_POOL: 'dress:gacha-pool',
 
   // 下载与本地目录检测
   DOWNLOAD_MIXED_BATCH: 'download:mixed-batch',
@@ -180,6 +182,11 @@ export interface ElectronAPI {
     lotteryId: string,
     forceRefresh?: boolean
   ) => Promise<DressCollection>
+  getDressGachaPool: (
+    actId: string,
+    lotteryId: string,
+    forceRefresh?: boolean
+  ) => Promise<DressGachaPool>
 
   // 下载
   downloadMixedBatch: (req: MixedBatchRequest) => Promise<DownloadBatchReport>

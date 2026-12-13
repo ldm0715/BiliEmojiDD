@@ -30,6 +30,7 @@ import {
   fetchCertainEmoji,
   fetchCertainLottery,
   fetchDressFeed,
+  fetchDressGachaPool,
   fetchDressHotRank,
   fetchFollowedLiveAnchors,
   fetchLiveEmotes,
@@ -634,6 +635,20 @@ export function registerAppIpc(
       })
       void cache.putDressCollectionAsync(actId, lotteryId, coll, cookieSnapshot)
       return coll
+    }
+  )
+
+  handleSafe(
+    IPC_CHANNELS.DRESS_GACHA_POOL,
+    async (actId: string, lotteryId: string, forceRefresh: boolean = false) => {
+      if (!forceRefresh) {
+        const cached = await cache.getDressGachaPoolAsync(actId, lotteryId)
+        if (cached) return cached
+      }
+      const proxy = (await resolveRuntimeProxy(config)) || undefined
+      const pool = await fetchDressGachaPool(actId, lotteryId, { proxy })
+      void cache.putDressGachaPoolAsync(actId, lotteryId, pool)
+      return pool
     }
   )
 

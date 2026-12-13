@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowRight,
+  Dices,
   Download,
   FolderOpen,
   Hash,
@@ -137,6 +138,15 @@ export function CommandPalette({
         keywords: 'dress shoucangji zhuangban',
         icon: <Sparkles className="size-4" />,
         run: closeAnd(() => onNavigate('dress'))
+      },
+      {
+        id: 'nav-gacha',
+        group: '页面切换',
+        label: '抽卡模拟',
+        hint: '实体拆包与战绩图鉴',
+        keywords: 'gacha chouka moni kabao',
+        icon: <Dices className="size-4" />,
+        run: closeAnd(() => onNavigate('gacha'))
       },
       {
         id: 'nav-download',

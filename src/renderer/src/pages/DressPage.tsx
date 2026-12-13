@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Check,
   Clock,
+  Dices,
   Download,
   Eye,
   Film,
@@ -63,6 +64,7 @@ interface DressPageProps {
   snapshot: ConfigSnapshot | null
   queue: DownloadQueueActions
   onGoSetting: () => void
+  onOpenGacha: (summary: DressCollectionSummary) => void
   intent: NavigationIntent | null
   onIntentConsumed: (id: number) => void
 }
@@ -361,6 +363,7 @@ export const DressPage = memo(function DressPage({
   snapshot,
   queue,
   onGoSetting,
+  onOpenGacha,
   intent,
   onIntentConsumed
 }: DressPageProps) {
@@ -1840,8 +1843,17 @@ export const DressPage = memo(function DressPage({
                   </div>
                 </div>
 
-                {/* 右侧操作区：未下载显示队列与下载按钮，已下载平滑切换为打开对应文件夹 */}
+                {/* 右侧操作区：模拟抽卡 + 下载/打开文件夹 */}
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    title="带入当前收藏集跳转到抽卡模拟页"
+                    onClick={() => onOpenGacha(detail.summary)}
+                  >
+                    <Dices className="size-3.5" />
+                    模拟抽卡
+                  </Button>
                   <AnimatePresence mode="wait" initial={false}>
                     {detailDownloaded ? (
                       <motion.div

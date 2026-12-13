@@ -496,3 +496,156 @@
 .theme-no-transition *::after {
   transition: none !important;
 }
+
+/* ---- 收藏集抽卡模拟：3D 翻牌、实体箔纸压边与全息折射层 ---- */
+.gacha-perspective {
+  perspective: 1100px;
+}
+
+.gacha-card-inner {
+  transform-style: preserve-3d;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.gacha-card-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.gacha-card-back {
+  transform: rotateY(180deg);
+}
+
+.gacha-foil-crimp {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.22) 0px,
+    rgba(255, 255, 255, 0.22) 2px,
+    rgba(0, 0, 0, 0.16) 2px,
+    rgba(0, 0, 0, 0.16) 4px
+  );
+}
+
+.gacha-tilt-shell {
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  transform-style: preserve-3d;
+}
+
+.gacha-tilt-shell[data-tilting='true'] {
+  transition: transform 40ms linear;
+}
+
+.gacha-holo-sheen {
+  opacity: var(--holo-op, 0);
+  background:
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(255, 232, 145, 0.24) 24%,
+      rgba(232, 121, 249, 0.18) 48%,
+      rgba(56, 189, 248, 0.15) 68%,
+      transparent 82%
+    );
+  mix-blend-mode: overlay;
+  transition: opacity 220ms ease-out;
+}
+
+@keyframes gacha-deal-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--deal-x, 0px), var(--deal-y, 44px), 0)
+      rotate(var(--deal-rot, 0deg)) scale(0.76);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+.gacha-deal-enter {
+  animation: gacha-deal-in 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--deal-delay, 0ms) both;
+}
+
+@keyframes gacha-strip-fly {
+  0% {
+    opacity: 1;
+    transform: translate3d(-14px, -18px, 0) rotate(-26deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-130px, -150px, 0) rotate(-68deg) scale(0.82);
+  }
+}
+
+.gacha-strip-fly {
+  animation: gacha-strip-fly 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes gacha-pack-drop {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 88px, 0) scale(0.88);
+  }
+}
+
+.gacha-pack-drop {
+  animation: gacha-pack-drop 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes gacha-inner-cards-rise {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 14px, 0) scale(0.92);
+  }
+  55% {
+    opacity: 1;
+    transform: translate3d(0, -28px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -56px, 0) scale(1.12);
+  }
+}
+
+.gacha-inner-cards-rise {
+  animation: gacha-inner-cards-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes gacha-guide-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.gacha-guide-shimmer {
+  animation: gacha-guide-shimmer 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gacha-card-inner,
+  .gacha-tilt-shell,
+  .gacha-deal-enter,
+  .gacha-strip-fly,
+  .gacha-pack-drop,
+  .gacha-inner-cards-rise,
+  .gacha-guide-shimmer {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+

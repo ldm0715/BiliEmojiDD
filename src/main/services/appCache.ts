@@ -6,6 +6,7 @@ import type {
   DressCollection,
   DressCollectionSummary,
   DressFeedPage,
+  DressGachaPool,
   DressHotPage,
   DressHotRankType,
   EmotePackage,
@@ -264,6 +265,21 @@ export class AppCacheManager {
     cookie?: string
   ): Promise<void> {
     await this.apiStore.putJsonAsync(this.dressCollectionKey(actId, lotteryId, cookie), coll)
+  }
+
+  async getDressGachaPoolAsync(actId: string, lotteryId: string): Promise<DressGachaPool | null> {
+    return this.apiStore.getJsonAsync<DressGachaPool>(
+      `dress:gacha:v1:${actId}:${lotteryId}`,
+      TTL_DRESS_SEARCH_MS
+    )
+  }
+
+  async putDressGachaPoolAsync(
+    actId: string,
+    lotteryId: string,
+    pool: DressGachaPool
+  ): Promise<void> {
+    await this.apiStore.putJsonAsync(`dress:gacha:v1:${actId}:${lotteryId}`, pool)
   }
 
   private legacyImagesStats(): { bytes: number; count: number } {

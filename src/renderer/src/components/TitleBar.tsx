@@ -9,6 +9,7 @@ const PAGE_LABELS: Record<AppPage, { title: string; subtitle: string }> = {
   home: { title: '工作台', subtitle: '快捷检索与状态总览' },
   emoji: { title: '表情包库', subtitle: '全量检索 · 按 ID 查询 · 直播间' },
   dress: { title: '收藏集', subtitle: '静态卡片与动态视频' },
+  gacha: { title: '抽卡模拟', subtitle: '实体拆包 · 官方概率 · 战绩图鉴' },
   download: { title: '下载队列', subtitle: '批量并发落盘管理' },
   setting: { title: '偏好设置', subtitle: '账号 · 代理 · 缓存 · 外观' }
 }

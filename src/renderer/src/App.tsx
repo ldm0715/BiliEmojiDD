@@ -17,6 +17,7 @@ import { UpdateDialog } from '@/components/UpdateDialog'
 import { HomePage } from '@/pages/HomePage'
 import { EmojiPage } from '@/pages/EmojiPage'
 import { DressPage } from '@/pages/DressPage'
+import { GachaPage } from '@/pages/GachaPage'
 import { DownloadPage } from '@/pages/DownloadPage'
 import { SettingPage } from '@/pages/SettingPage'
 import type { NavigationIntent, NavigationIntentPayload } from '@/types/navigation'
@@ -174,8 +175,9 @@ export function App() {
           '1': 'home',
           '2': 'emoji',
           '3': 'dress',
-          '4': 'download',
-          '5': 'setting'
+          '4': 'gacha',
+          '5': 'download',
+          '6': 'setting'
         }
         const target = map[e.key]
         if (target) {
@@ -320,6 +322,17 @@ export function App() {
                 snapshot={configSnapshot}
                 queue={queue}
                 onGoSetting={handleGoSetting}
+                onOpenGacha={(summary) => dispatchIntent({ page: 'gacha', summary })}
+                intent={intent}
+                onIntentConsumed={consumeIntent}
+              />
+            </KeepAlivePane>
+          )}
+
+          {visitedPages.has('gacha') && (
+            <KeepAlivePane active={page === 'gacha'}>
+              <GachaPage
+                active={page === 'gacha'}
                 intent={intent}
                 onIntentConsumed={consumeIntent}
               />

@@ -101,6 +101,8 @@ const api: ElectronAPI = {
   getMyDressCollections: (forceRefresh) => invoke(IPC_CHANNELS.DRESS_MINE, forceRefresh),
   getDressDetail: (actId, lotteryId, forceRefresh) =>
     invoke(IPC_CHANNELS.DRESS_DETAIL, actId, lotteryId, forceRefresh),
+  getDressGachaPool: (actId, lotteryId, forceRefresh) =>
+    invoke(IPC_CHANNELS.DRESS_GACHA_POOL, actId, lotteryId, forceRefresh),
 
   // 下载
   downloadMixedBatch: (req) => invoke(IPC_CHANNELS.DOWNLOAD_MIXED_BATCH, req),
