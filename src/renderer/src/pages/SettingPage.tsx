@@ -29,6 +29,7 @@ import type {
 import appLogo from '@/assets/logo.svg'
 import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
 import Badge, { StatusDot } from '@/components/smoothui/badge'
+import Dialog from '@/components/smoothui/dialog'
 import Input from '@/components/smoothui/input'
 import Switch from '@/components/smoothui/switch'
 import { ManualCookieDialog } from '@/components/ManualCookieDialog'
@@ -139,6 +140,8 @@ export function SettingPage({
 }: SettingPageProps) {
   const [qrOpen, setQrOpen] = useState(false)
   const [manualOpen, setManualOpen] = useState(false)
+  const [logoutOpen, setLogoutOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [probing, setProbing] = useState(false)
   const [clearingCache, setClearingCache] = useState(false)
@@ -182,13 +185,17 @@ export function SettingPage({
     onSnapshotChange(next)
   }
 
-  const handleLogout = async (): Promise<void> => {
+  const handleConfirmLogout = async (): Promise<void> => {
+    setLoggingOut(true)
     try {
       const next = await window.api.logout()
       onSnapshotChange(next)
+      setLogoutOpen(false)
       toast.success('已退出当前 B 站账号')
     } catch (err) {
       toast.error(errorMessage(err, '退出登录失败'))
+    } finally {
+      setLoggingOut(false)
     }
   }
 
@@ -568,7 +575,7 @@ export function SettingPage({
                     <ShieldCheck className="size-4" />
                     验证登录状态
                   </Button>
-                  <Button size="sm" variant="danger" onClick={() => void handleLogout()}>
+                  <Button size="sm" variant="danger" onClick={() => setLogoutOpen(true)}>
                     <LogOut className="size-4" />
                     退出登录
                   </Button>
@@ -829,6 +836,44 @@ export function SettingPage({
           toast.success('Cookie 已保存，正在后台校验有效性')
         }}
       />
+      <Dialog
+        open={logoutOpen}
+        onOpenChange={(next) => {
+          if (!loggingOut) setLogoutOpen(next)
+        }}
+        title="确认退出当前 B 站账号？"
+        description={
+          cfg?.account?.name
+            ? `将清除本地保存的「${cfg.account.name}」登录凭证，退出后无法拉取全部表情包、直播间表情与已关注主播。`
+            : '将清除本地保存的登录 Cookie，退出后无法拉取全部表情包、直播间表情与已关注主播。'
+        }
+        className="sm:max-w-md"
+        footer={
+          <div className="flex w-full items-center justify-end gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={loggingOut}
+              onClick={() => setLogoutOpen(false)}
+            >
+              取消
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              loading={loggingOut}
+              onClick={() => void handleConfirmLogout()}
+            >
+              <LogOut className="size-3.5" />
+              确认退出
+            </Button>
+          </div>
+        }
+      >
+        <p className="rounded-xl border border-border/70 bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+          已下载到本地的表情包、收藏集以及固定的常用搜索项不会被删除，下次重新扫码或填写 Cookie 即可恢复。
+        </p>
+      </Dialog>
     </div>
   )
 }
