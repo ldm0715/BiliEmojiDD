@@ -324,10 +324,11 @@ const EmojiSidebarItem = memo(function EmojiSidebarItem({
         <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/60 p-0.5">
           {pkg.url ? (
             <BiliImage
-              src={biliThumbUrl(pkg.url, 128)}
+              src={biliThumbUrl(pkg.url, 256)}
               fallbackSrc={pkg.url}
               alt={pkg.text}
               iconSize="xs"
+              loading="eager"
               className="max-h-full max-w-full object-contain"
             />
           ) : (
@@ -726,6 +727,11 @@ export const EmojiPage = memo(function EmojiPage({
     const start = (currentPage - 1) * PAGE_SIZE
     return filteredPackages.slice(start, start + PAGE_SIZE)
   }, [filteredPackages, currentPage])
+
+  const detailSidebarIndex = useMemo(() => {
+    if (!detailPkg) return -1
+    return pageItems.findIndex((p) => p.id === detailPkg.id)
+  }, [detailPkg, pageItems])
 
   const lastPageCheckRef = useRef<{ items: EmotePackage[] | null; dir?: string; at: number }>({
     items: null,
@@ -1304,6 +1310,12 @@ export const EmojiPage = memo(function EmojiPage({
                             key={`sidebar-page-${currentPage}`}
                             data={pageItems}
                             computeItemKey={(_idx, pkg) => pkg.id}
+                            defaultItemHeight={52}
+                            initialTopMostItemIndex={
+                              detailSidebarIndex >= 0
+                                ? { index: detailSidebarIndex, align: 'center' }
+                                : undefined
+                            }
                             increaseViewportBy={200}
                             className="h-full"
                             components={VIRTUAL_SIDEBAR_COMPONENTS}

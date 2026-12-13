@@ -249,7 +249,7 @@ export const EmojiDetailPanel = memo(function EmojiDetailPanel({
               {pkg.url && (
                 <div className="sticker-stage flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg p-0.5 ring-1 ring-border/70">
                   <BiliImage
-                    src={biliThumbUrl(pkg.url, 128)}
+                    src={biliThumbUrl(pkg.url, 256)}
                     fallbackSrc={pkg.url}
                     alt={pkg.text}
                     iconSize="xs"

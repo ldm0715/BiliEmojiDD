@@ -215,10 +215,11 @@ const DressSidebarItem = memo(function DressSidebarItem({
         <div className="h-12 w-9 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/40">
           {item.imageCover ? (
             <BiliImage
-              src={biliThumbUrl(item.imageCover, 128)}
+              src={biliThumbUrl(item.imageCover, 400)}
               fallbackSrc={item.imageCover}
               alt={item.name}
               iconSize="xs"
+              loading="eager"
               className="size-full object-cover"
             />
           ) : null}
@@ -453,6 +454,11 @@ export const DressPage = memo(function DressPage({
     if (isSearchMode) return visibleResults
     return feedPages[feedPage - 1] ?? []
   }, [isSearchMode, visibleResults, feedPages, feedPage])
+
+  const detailSidebarIndex = useMemo(() => {
+    if (!detail) return -1
+    return sidebarItems.findIndex((item) => item.key === detail.summary.key)
+  }, [detail, sidebarItems])
 
   const sidebarPage = isSearchMode ? 1 : feedPage
   const sidebarTotalPages = isSearchMode ? 1 : Math.max(1, feedPages.length)
@@ -1057,6 +1063,12 @@ export const DressPage = memo(function DressPage({
                     key={`dress-sidebar-${isSearchMode ? activeQuery : `feed-${feedPage}`}`}
                     data={sidebarItems}
                     computeItemKey={(_idx, item) => item.key}
+                    defaultItemHeight={64}
+                    initialTopMostItemIndex={
+                      detailSidebarIndex >= 0
+                        ? { index: detailSidebarIndex, align: 'center' }
+                        : undefined
+                    }
                     increaseViewportBy={200}
                     className="h-full"
                     components={VIRTUAL_SIDEBAR_COMPONENTS}
@@ -1110,7 +1122,7 @@ export const DressPage = memo(function DressPage({
                   {detail.summary.imageCover && (
                     <div className="h-10 w-7.5 shrink-0 overflow-hidden rounded-md border border-border/70 bg-muted/40">
                       <BiliImage
-                        src={biliThumbUrl(detail.summary.imageCover, 128)}
+                        src={biliThumbUrl(detail.summary.imageCover, 400)}
                         fallbackSrc={detail.summary.imageCover}
                         alt={detail.summary.name}
                         iconSize="xs"
@@ -1378,10 +1390,11 @@ export const DressPage = memo(function DressPage({
                                 <div className="relative h-10 w-7.5 shrink-0 overflow-hidden rounded-lg bg-muted/50 @[520px]:h-12 @[520px]:w-9">
                                   {vid.poster ? (
                                     <BiliImage
-                                      src={biliThumbUrl(vid.poster, 128)}
+                                      src={biliThumbUrl(vid.poster, 400)}
                                       fallbackSrc={vid.poster}
                                       alt={vid.name}
                                       iconSize="xs"
+                                      loading="eager"
                                       className="size-full object-cover"
                                     />
                                   ) : (
