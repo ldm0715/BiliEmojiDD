@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import type { ConfigSnapshot, DownloadProgressEvent, DressDownloadMode } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Checkbox from '@/components/smoothui/checkbox'
+import Dialog from '@/components/smoothui/dialog'
 import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import Progress from '@/components/smoothui/progress'
 import { ShredderRow, type QueueRowAnimState } from '@/components/ShredderRow'
@@ -37,6 +38,11 @@ const DRESS_MODES: Array<{ value: DressDownloadMode; label: string }> = [
 ]
 
 type KindFilter = 'all' | QueueItem['kind']
+
+type QueueRemoveConfirm =
+  | { mode: 'one'; key: string; title: string }
+  | { mode: 'selected'; keys: string[]; titles: string[] }
+  | { mode: 'clear'; count: number }
 
 const KIND_FILTERS: Array<{ value: KindFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -270,6 +276,7 @@ export const DownloadPage = memo(function DownloadPage({ snapshot, queue }: Down
   const [loadingMetaKeys, setLoadingMetaKeys] = useState<Set<string>>(new Set())
   const [removingKeys, setRemovingKeys] = useState<Set<string>>(new Set())
   const [shreddingKeys, setShreddingKeys] = useState<Set<string>>(new Set())
+  const [confirmState, setConfirmState] = useState<QueueRemoveConfirm | null>(null)
   const [, setFailedVersion] = useState(0)
   const inflightMetaRef = useRef<Set<string>>(new Set())
   const pendingTimersRef = useRef<Set<number>>(new Set())
@@ -451,16 +458,43 @@ export const DownloadPage = memo(function DownloadPage({ snapshot, queue }: Down
 
   const handleRemoveOne = useCallback(
     (key: string): void => {
-      scheduleAnimatedRemove([key])
+      const target = queue.items.find((it) => it.key === key)
+      if (!target) return
+      setConfirmState({ mode: 'one', key, title: queueItemTitle(target) })
     },
-    [scheduleAnimatedRemove]
+    [queue.items]
   )
 
   const handleRemoveSelected = (): void => {
-    const keysToRemove = visibleItems
-      .filter((item) => selectedKeys.has(item.key) && !removingKeys.has(item.key))
-      .map((item) => item.key)
-    scheduleAnimatedRemove(keysToRemove)
+    const targets = visibleItems.filter(
+      (item) => selectedKeys.has(item.key) && !removingKeys.has(item.key)
+    )
+    if (targets.length === 0) return
+    setConfirmState({
+      mode: 'selected',
+      keys: targets.map((item) => item.key),
+      titles: targets.map((item) => queueItemTitle(item))
+    })
+  }
+
+  const handleRequestClear = (): void => {
+    if (queue.items.length === 0) return
+    setConfirmState({ mode: 'clear', count: queue.items.length })
+  }
+
+  const handleConfirmRemove = (): void => {
+    if (!confirmState) return
+    const action = confirmState
+    setConfirmState(null)
+    if (action.mode === 'one') {
+      scheduleAnimatedRemove([action.key])
+    } else if (action.mode === 'selected') {
+      scheduleAnimatedRemove(action.keys)
+    } else {
+      queue.clear()
+      setSelectedKeys(new Set())
+      setKindFilter('all')
+    }
   }
 
   const handleStartBatch = async (): Promise<void> => {
@@ -742,11 +776,7 @@ export const DownloadPage = memo(function DownloadPage({ snapshot, queue }: Down
               size="sm"
               variant="ghost"
               disabled={queue.items.length === 0 || downloading}
-              onClick={() => {
-                queue.clear()
-                setSelectedKeys(new Set())
-                setKindFilter('all')
-              }}
+              onClick={handleRequestClear}
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
               清空队列
@@ -769,6 +799,56 @@ export const DownloadPage = memo(function DownloadPage({ snapshot, queue }: Down
           </Button>
         </div>
       </div>
+
+      <Dialog
+        open={confirmState !== null}
+        onOpenChange={(next) => {
+          if (!next) setConfirmState(null)
+        }}
+        title={
+          confirmState?.mode === 'one'
+            ? '移出下载队列？'
+            : confirmState?.mode === 'selected'
+              ? `移除选中的 ${confirmState.keys.length} 个任务？`
+              : `清空全部 ${confirmState?.count ?? 0} 个队列任务？`
+        }
+        description={
+          confirmState?.mode === 'one'
+            ? `将「${confirmState.title}」从待下载队列中移除，不会删除本地已下载的文件。`
+            : confirmState?.mode === 'selected'
+              ? '仅从待下载队列中移除所选任务，不会删除本地已下载的文件。'
+              : '将清空当前下载队列中的所有待下载任务，不会删除本地已下载的文件。'
+        }
+        className="sm:max-w-md"
+        footer={
+          <div className="flex w-full items-center justify-end gap-2">
+            <Button size="sm" variant="secondary" onClick={() => setConfirmState(null)}>
+              取消
+            </Button>
+            <Button size="sm" variant="danger" onClick={handleConfirmRemove}>
+              <Trash2 className="size-3.5" />
+              {confirmState?.mode === 'clear' ? '确认清空' : '确认移除'}
+            </Button>
+          </div>
+        }
+      >
+        {confirmState?.mode === 'selected' && confirmState.titles.length > 0 && (
+          <div className="rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <ul className="space-y-1">
+              {confirmState.titles.slice(0, 3).map((title, idx) => (
+                <li key={idx} className="truncate text-foreground/90">
+                  · {title}
+                </li>
+              ))}
+              {confirmState.titles.length > 3 && (
+                <li className="text-[11px] text-muted-foreground">
+                  …等共 {confirmState.titles.length} 项
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
+      </Dialog>
     </div>
   )
 })
