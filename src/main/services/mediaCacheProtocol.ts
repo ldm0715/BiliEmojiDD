@@ -99,15 +99,25 @@ function detectMime(buf: Buffer, fallbackHeader?: string | null): string {
   return 'application/octet-stream'
 }
 
-function buildImageResponse(buf: Buffer, contentType: string): Response {
-  const view = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
-  return new Response(view, {
-    status: 200,
+type ProtocolCallback = (response: Electron.ProtocolResponse) => void
+
+function sendImage(callback: ProtocolCallback, buf: Buffer, contentType: string): void {
+  callback({
+    statusCode: 200,
+    mimeType: contentType,
     headers: {
       'Content-Type': contentType,
-      'Content-Length': String(buf.length),
       'Cache-Control': 'public, max-age=31536000, immutable'
-    }
+    },
+    data: buf
+  })
+}
+
+function sendText(callback: ProtocolCallback, statusCode: number, text: string): void {
+  callback({
+    statusCode,
+    mimeType: 'text/plain',
+    data: Buffer.from(text)
   })
 }
 
@@ -161,37 +171,50 @@ export function registerMediaCacheProtocol(cache: AppCacheManager): void {
     return task
   }
 
-  protocol.handle(MEDIA_PROTOCOL_SCHEME, async (request) => {
+  const handleRequest = async (requestUrl: string, callback: ProtocolCallback): Promise<void> => {
     let rawTarget: string | null = null
     try {
-      rawTarget = new URL(request.url).searchParams.get('url')
+      rawTarget = new URL(requestUrl).searchParams.get('url')
     } catch {
-      return new Response('Bad media request', { status: 400 })
+      sendText(callback, 400, 'Bad media request')
+      return
     }
 
     const targetUrl = resolveAllowedMediaUrl(rawTarget)
     if (!targetUrl) {
-      return new Response('Forbidden media host', { status: 403 })
+      sendText(callback, 403, 'Forbidden media host')
+      return
     }
 
     const memHit = hotMemCache.get(targetUrl)
     if (memHit) {
-      return buildImageResponse(memHit.buf, memHit.contentType)
+      sendImage(callback, memHit.buf, memHit.contentType)
+      return
     }
 
     const cached = await cache.mediaStore.getAsync(targetUrl)
     if (cached && cached.length > 0) {
       const contentType = detectMime(cached)
       hotMemCache.set(targetUrl, { buf: cached, contentType })
-      return buildImageResponse(cached, contentType)
+      sendImage(callback, cached, contentType)
+      return
     }
 
     const fetched = await fetchAndCache(targetUrl)
     if (fetched.status === 200 && fetched.buf) {
       const contentType = fetched.contentType ?? detectMime(fetched.buf)
       hotMemCache.set(targetUrl, { buf: fetched.buf, contentType })
-      return buildImageResponse(fetched.buf, contentType)
+      sendImage(callback, fetched.buf, contentType)
+      return
     }
-    return new Response('Upstream media fetch failed', { status: fetched.status || 502 })
+    sendText(callback, fetched.status || 502, 'Upstream media fetch failed')
+  }
+
+  // 使用 Buffer 协议而非 protocol.handle：后者在 Windows 上请求被取消时
+  // NodeStreamLoader 可能读取已释放的内存导致主进程 0xC0000005 崩溃（electron/electron#55988）
+  protocol.registerBufferProtocol(MEDIA_PROTOCOL_SCHEME, (request, callback) => {
+    handleRequest(request.url, callback).catch(() => {
+      sendText(callback, 500, 'Media protocol error')
+    })
   })
 }
