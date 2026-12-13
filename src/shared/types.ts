@@ -191,6 +191,12 @@ export interface DressCollection {
   itemList: DressItem[]
 }
 
+export interface DressFeedPage {
+  items: DressCollectionSummary[]
+  isMore: boolean
+  nextSite: number
+}
+
 export interface LiveEmote {
   text: string
   url: string

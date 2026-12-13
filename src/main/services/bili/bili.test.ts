@@ -18,6 +18,7 @@ import {
   fetchAllPackages,
   fetchCertainEmoji,
   fetchCertainLottery,
+  fetchDressFeed,
   fetchFollowedLiveAnchors,
   fetchLiveEmotes,
   generateQrCode,
@@ -277,6 +278,40 @@ describe('emoji, dress, live APIs', () => {
     await expect(searchDress('none', 10, { dispatcher: mock })).rejects.toBeInstanceOf(
       DressNotFoundError
     )
+
+    api
+      .intercept({ path: '/x/vas/dlc_act/act/list?scene=1&site=0', method: 'GET' })
+      .reply(200, {
+        code: 0,
+        data: {
+          is_more: true,
+          site: 20,
+          list: [
+            {
+              act_id: 112882,
+              lottery_id: 112883,
+              act_name: '某期收藏集',
+              act_pic: 'http://i0.hdslb.com/bfs/garb/demo.jpg',
+              sale_price: 9900
+            }
+          ]
+        }
+      })
+
+    const feed = await fetchDressFeed(0, { dispatcher: mock })
+    expect(feed.isMore).toBe(true)
+    expect(feed.nextSite).toBe(20)
+    expect(feed.items).toHaveLength(1)
+    expect(feed.items[0]).toMatchObject({
+      key: 'dlc:112882:112883',
+      name: '某期收藏集',
+      dlcActId: '112882',
+      dlcLotteryId: '112883',
+      imageCover: 'https://i0.hdslb.com/bfs/garb/demo.jpg',
+      salePriceYuan: 99,
+      isCollection: true,
+      categoryName: '收藏集'
+    })
 
     await mock.close()
   })

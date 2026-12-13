@@ -12,6 +12,7 @@ import type {
   DownloadProgressEvent,
   DressCollection,
   DressCollectionSummary,
+  DressFeedPage,
   EmotePackage,
   FollowedLiveAnchor,
   LiveEmotePack,
@@ -67,6 +68,7 @@ export const IPC_CHANNELS = {
   EMOJI_LIVE_FOLLOWING: 'emoji:live-following',
   EMOJI_LIVE_RESOLVE: 'emoji:live-resolve',
   DRESS_SEARCH: 'dress:search',
+  DRESS_FEED: 'dress:feed',
   DRESS_DETAIL: 'dress:detail',
 
   // 下载与本地目录检测
@@ -141,6 +143,7 @@ export interface ElectronAPI {
     limit?: number,
     forceRefresh?: boolean
   ) => Promise<DressCollectionSummary[]>
+  getDressFeed: (site?: number, forceRefresh?: boolean) => Promise<DressFeedPage>
   getDressDetail: (
     actId: string,
     lotteryId: string,

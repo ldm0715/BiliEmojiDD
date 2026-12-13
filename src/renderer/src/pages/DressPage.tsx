@@ -13,6 +13,7 @@ import {
   Loader2,
   Play,
   Plus,
+  RefreshCw,
   Sparkles
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -248,11 +249,18 @@ export const DressPage = memo(function DressPage({
   onIntentConsumed
 }: DressPageProps) {
   const [keyword, setKeyword] = useState('')
+  const [activeQuery, setActiveQuery] = useState('')
   const [history, setHistory] = useState<string[]>([])
   const [onlyCollections, setOnlyCollections] = useState(true)
   const [density, setDensity] = useState<GridDensity>('normal')
   const [searching, setSearching] = useState(false)
-  const [results, setResults] = useState<DressCollectionSummary[]>([])
+  const [searchResults, setSearchResults] = useState<DressCollectionSummary[]>([])
+  const [feedItems, setFeedItems] = useState<DressCollectionSummary[]>([])
+  const [feedNextSite, setFeedNextSite] = useState(0)
+  const [feedHasMore, setFeedHasMore] = useState(true)
+  const [loadingFeed, setLoadingFeed] = useState(false)
+  const [loadingMoreFeed, setLoadingMoreFeed] = useState(false)
+  const feedLoadedRef = useRef(false)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [downloadedKeys, setDownloadedKeys] = useState<Set<string>>(new Set())
 
@@ -304,9 +312,58 @@ export const DressPage = memo(function DressPage({
     return window.api.onDownloadProgress((ev) => setProgress(ev))
   }, [downloading])
 
+  const loadFeed = useCallback(async (forceRefresh = false): Promise<void> => {
+    setLoadingFeed(true)
+    try {
+      const page = await window.api.getDressFeed(0, forceRefresh)
+      feedLoadedRef.current = true
+      setFeedItems(page.items)
+      setFeedNextSite(page.nextSite)
+      setFeedHasMore(page.isMore)
+      if (forceRefresh) {
+        toast.success(`已刷新收藏集广场，当前 ${page.items.length} 个`)
+      }
+    } catch (err) {
+      if (forceRefresh) {
+        toast.error(errorMessage(err, '加载收藏集广场失败'))
+      }
+    } finally {
+      setLoadingFeed(false)
+    }
+  }, [])
+
+  const handleLoadMoreFeed = useCallback(async (): Promise<void> => {
+    if (loadingMoreFeed || !feedHasMore) return
+    setLoadingMoreFeed(true)
+    try {
+      const page = await window.api.getDressFeed(feedNextSite, false)
+      setFeedItems((prev) => {
+        const seen = new Set(prev.map((item) => item.key))
+        const appended = page.items.filter((item) => !seen.has(item.key))
+        return appended.length > 0 ? [...prev, ...appended] : prev
+      })
+      setFeedNextSite(page.nextSite)
+      setFeedHasMore(page.isMore)
+    } catch (err) {
+      toast.error(errorMessage(err, '加载更多收藏集失败'))
+    } finally {
+      setLoadingMoreFeed(false)
+    }
+  }, [loadingMoreFeed, feedHasMore, feedNextSite])
+
+  // 首次进入收藏集页时自动拉取默认广场列表（带 6 小时本地磁盘缓存，不重复请求）
+  useEffect(() => {
+    if (!active || feedLoadedRef.current || loadingFeed) return
+    void loadFeed(false)
+  }, [active, loadingFeed, loadFeed])
+
+  const isSearchMode = activeQuery.length > 0
+  const results = isSearchMode ? searchResults : feedItems
+
   const visibleResults = useMemo(() => {
+    if (!isSearchMode) return results
     return onlyCollections ? results.filter((item) => item.isCollection) : results
-  }, [results, onlyCollections])
+  }, [results, isSearchMode, onlyCollections])
 
   const lastListCheckRef = useRef<{
     items: DressCollectionSummary[] | null
@@ -407,21 +464,26 @@ export const DressPage = memo(function DressPage({
     async (override?: string) => {
       const kw = (override ?? keyword).trim()
       if (!kw) {
-        toast.warning('请输入收藏集或装扮关键词')
+        setActiveQuery('')
+        setSearchResults([])
+        setDetail(null)
+        setSelectedKeys(new Set())
+        searchGridRef.current?.scrollTo({ top: 0 })
         return
       }
       setKeyword(kw)
+      setActiveQuery(kw)
       setSearching(true)
       setDetail(null)
       setSelectedKeys(new Set())
       try {
         const list = await window.api.searchDress(kw, 60)
-        setResults(list)
+        setSearchResults(list)
         searchGridRef.current?.scrollTo({ top: 0 })
         const nextHist = await window.api.addSearchHistory('dress', kw).catch(() => null)
         if (nextHist) setHistory(nextHist)
       } catch (err) {
-        setResults([])
+        setSearchResults([])
         toast.error(errorMessage(err, '搜索收藏集失败'))
       } finally {
         setSearching(false)
@@ -682,7 +744,15 @@ export const DressPage = memo(function DressPage({
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
           <SearchInputWithHistory
             value={keyword}
-            onChange={setKeyword}
+            onChange={(v) => {
+              setKeyword(v)
+              if (!v.trim() && activeQuery) {
+                setActiveQuery('')
+                setSearchResults([])
+                setSelectedKeys(new Set())
+                searchGridRef.current?.scrollTo({ top: 0 })
+              }
+            }}
             onSubmit={(v) => void handleSearch(v)}
             history={history}
             onSelectHistory={(q) => void handleSearch(q)}
@@ -713,13 +783,34 @@ export const DressPage = memo(function DressPage({
             }
           />
 
-          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card">
-            <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
-            <span>仅看收藏集</span>
-          </label>
+          {isSearchMode ? (
+            <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card">
+              <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
+              <span>仅看收藏集</span>
+            </label>
+          ) : (
+            <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border/60 bg-card/50 px-2.5 text-xs text-muted-foreground">
+              <Sparkles className="size-3.5 text-primary" />
+              收藏集广场
+            </span>
+          )}
         </div>
 
-        <DensityToggle value={density} onChange={setDensity} />
+        <div className="flex items-center gap-1.5">
+          {!isSearchMode && (
+            <Button
+              size="icon"
+              variant="secondary"
+              loading={loadingFeed}
+              onClick={() => void loadFeed(true)}
+              title="刷新收藏集广场"
+              aria-label="刷新收藏集广场"
+            >
+              <RefreshCw className="size-3.5" />
+            </Button>
+          )}
+          <DensityToggle value={density} onChange={setDensity} />
+        </div>
       </div>
 
       {/* 主工作区 */}
@@ -732,7 +823,7 @@ export const DressPage = memo(function DressPage({
           )}
         >
           <div className="min-h-0 flex-1 overflow-hidden">
-            {searching && visibleResults.length === 0 ? (
+            {(searching || (!isSearchMode && loadingFeed)) && visibleResults.length === 0 ? (
               <div className="h-full overflow-y-auto p-4">
                 <div className={cn('grid', CARD_GRID_CLASS[density])}>
                   {Array.from({ length: 10 }).map((_, idx) => (
@@ -777,6 +868,11 @@ export const DressPage = memo(function DressPage({
                   data={visibleResults}
                   computeItemKey={(_idx, item) => item.key}
                   increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                  endReached={() => {
+                    if (!isSearchMode && feedHasMore && !loadingMoreFeed) {
+                      void handleLoadMoreFeed()
+                    }
+                  }}
                   className="h-full"
                   listClassName="virtual-density-grid px-4"
                   itemClassName="min-w-0"
@@ -805,15 +901,28 @@ export const DressPage = memo(function DressPage({
             totalItems={visibleResults.length}
             onPageChange={NOOP_PAGE_CHANGE}
             leftExtra={
-              selectableVisible.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={handleToggleAll}
-                  className="cursor-pointer text-[11px] text-primary hover:underline"
-                >
-                  {allSelected ? '取消全选' : '全选结果'}
-                </button>
-              ) : null
+              <div className="flex items-center gap-3">
+                {selectableVisible.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAll}
+                    className="cursor-pointer text-[11px] text-primary hover:underline"
+                  >
+                    {allSelected ? '取消全选' : '全选已加载'}
+                  </button>
+                )}
+                {!isSearchMode && feedHasMore && (
+                  <button
+                    type="button"
+                    disabled={loadingMoreFeed}
+                    onClick={() => void handleLoadMoreFeed()}
+                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                  >
+                    {loadingMoreFeed && <Loader2 className="size-3 animate-spin" />}
+                    {loadingMoreFeed ? '正在加载更多…' : '加载更多收藏集'}
+                  </button>
+                )}
+              </div>
             }
           />
         </div>

@@ -88,6 +88,7 @@ const api: ElectronAPI = {
   resolveLiveInput: (input) => invoke(IPC_CHANNELS.EMOJI_LIVE_RESOLVE, input),
   searchDress: (keyword, limit, forceRefresh) =>
     invoke(IPC_CHANNELS.DRESS_SEARCH, keyword, limit, forceRefresh),
+  getDressFeed: (site, forceRefresh) => invoke(IPC_CHANNELS.DRESS_FEED, site, forceRefresh),
   getDressDetail: (actId, lotteryId, forceRefresh) =>
     invoke(IPC_CHANNELS.DRESS_DETAIL, actId, lotteryId, forceRefresh),
 

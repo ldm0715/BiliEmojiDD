@@ -182,6 +182,44 @@ export function parseDressSummary(raw: unknown): DressCollectionSummary {
   }
 }
 
+/**
+ * 解析收藏集广场列表（dlc_act/act/list）单项为统一的 DressCollectionSummary
+ */
+export function parseDressFeedItem(raw: unknown): DressCollectionSummary {
+  if (!isRecord(raw)) {
+    throw new ValidationError('收藏集广场项结构异常')
+  }
+  const actIdNum = optionalInt(raw, 'act_id')
+  const dlcActId = optionalIdStr(raw, 'act_id')
+  const dlcLotteryId = optionalIdStr(raw, 'lottery_id')
+  const name = typeof raw.act_name === 'string' ? raw.act_name.trim() : ''
+  const imageCover = normalizeOptionalUrl(optionalStr(raw, 'act_pic'))
+  const rawPrice = optionalInt(raw, 'sale_price')
+  const salePriceYuan = rawPrice !== null ? rawPrice / 100 : null
+  const isCollection = Boolean(dlcActId && dlcLotteryId)
+
+  return {
+    key: buildDressSummaryKey({
+      dlcActId,
+      dlcLotteryId,
+      itemId: null,
+      id: actIdNum,
+      name
+    }),
+    id: actIdNum,
+    itemId: null,
+    partId: 0,
+    name,
+    imageCover,
+    dlcActId,
+    dlcLotteryId,
+    salePriceYuan,
+    itemType: 'dlc_act',
+    isCollection,
+    categoryName: '收藏集'
+  }
+}
+
 export function parseDressItem(raw: unknown): DressItem {
   if (!isRecord(raw)) {
     throw new ValidationError('收藏集单项结构异常')

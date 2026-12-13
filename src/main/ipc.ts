@@ -24,6 +24,7 @@ import {
   fetchAllPackages,
   fetchCertainEmoji,
   fetchCertainLottery,
+  fetchDressFeed,
   fetchFollowedLiveAnchors,
   fetchLiveEmotes,
   generateQrCode,
@@ -447,6 +448,24 @@ export function registerAppIpc(
       })
       void cache.putDressSearchAsync(limit, normalizedKeyword, list)
       return list
+    }
+  )
+
+  handleSafe(
+    IPC_CHANNELS.DRESS_FEED,
+    async (site: number = 0, forceRefresh: boolean = false) => {
+      const safeSite = Number.isFinite(site) && site >= 0 ? Math.floor(site) : 0
+      if (!forceRefresh) {
+        const cached = await cache.getDressFeedAsync(safeSite)
+        if (cached) return cached
+      }
+      const proxy = (await resolveRuntimeProxy(config)) || undefined
+      const page = await fetchDressFeed(safeSite, {
+        cookie: config.get().cookie || undefined,
+        proxy
+      })
+      void cache.putDressFeedAsync(safeSite, page)
+      return page
     }
   )
 

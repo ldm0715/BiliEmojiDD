@@ -5,6 +5,7 @@ import type {
   CacheStats,
   DressCollection,
   DressCollectionSummary,
+  DressFeedPage,
   EmotePackage,
   FollowedLiveAnchor
 } from '@shared/types'
@@ -172,6 +173,14 @@ export class AppCacheManager {
     list: DressCollectionSummary[]
   ): Promise<void> {
     await this.apiStore.putJsonAsync(`dress:search:${limit}:${keyword}`, list)
+  }
+
+  async getDressFeedAsync(site: number): Promise<DressFeedPage | null> {
+    return this.apiStore.getJsonAsync<DressFeedPage>(`dress:feed:${site}`, TTL_DRESS_SEARCH_MS)
+  }
+
+  async putDressFeedAsync(site: number, page: DressFeedPage): Promise<void> {
+    await this.apiStore.putJsonAsync(`dress:feed:${site}`, page)
   }
 
   getDressCollection(actId: string, lotteryId: string): DressCollection | null {

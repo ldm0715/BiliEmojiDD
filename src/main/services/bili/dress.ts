@@ -1,9 +1,10 @@
-import type { DressCollection, DressCollectionSummary } from '@shared/types'
+import type { DressCollection, DressCollectionSummary, DressFeedPage } from '@shared/types'
 import { BiliClient, type BiliClientOptions } from './client'
 import { DressNotFoundError } from './errors'
-import { parseDressCollection, parseDressSummary } from './models'
+import { parseDressCollection, parseDressFeedItem, parseDressSummary } from './models'
 
 export const DRESS_SEARCH_URL = 'https://api.bilibili.com/x/garb/v2/mall/home/search'
+export const DRESS_FEED_URL = 'https://api.bilibili.com/x/vas/dlc_act/act/list'
 export const DRESS_LOTTERY_DETAIL_URL = 'https://api.bilibili.com/x/vas/dlc_act/lottery_home_detail'
 
 export interface DressFetchOptions extends BiliClientOptions {
@@ -44,6 +45,33 @@ export async function searchDress(
       throw new DressNotFoundError('搜索无结果', { url: DRESS_SEARCH_URL })
     }
     return list.slice(0, Math.max(1, limit)).map(parseDressSummary)
+  })
+}
+
+/**
+ * 拉取 B 站收藏集广场默认列表（按 site 偏移分页，每页 20 条，免登录）
+ */
+export async function fetchDressFeed(
+  site = 0,
+  opts: DressFetchOptions = {}
+): Promise<DressFeedPage> {
+  const safeSite = Number.isFinite(site) && site >= 0 ? Math.floor(site) : 0
+  return withClient(opts, async (client) => {
+    const payload = await client.getJson(DRESS_FEED_URL, {
+      params: { scene: 1, site: safeSite },
+      checkCode: true
+    })
+    const data = payload.data as Record<string, unknown> | undefined
+    const rawList = Array.isArray(data?.list) ? data.list : []
+    const items = rawList.map(parseDressFeedItem).filter((item) => item.isCollection)
+    const isMore = Boolean(data?.is_more) && rawList.length > 0
+    const returnedSite = Number(data?.site)
+    const nextSite =
+      Number.isFinite(returnedSite) && returnedSite > safeSite
+        ? returnedSite
+        : safeSite + rawList.length
+
+    return { items, isMore, nextSite }
   })
 }
 
