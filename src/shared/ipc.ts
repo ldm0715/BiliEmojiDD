@@ -26,13 +26,19 @@ import type {
   RendererErrorReport,
   ResolvedLiveTarget,
   SearchHistoryNamespace,
-  UpdateCheckResult
+  UpdateCheckResult,
+  UpdateDownloadProgressEvent,
+  UpdateDownloadResult
 } from './types'
 
 export const IPC_CHANNELS = {
   // 应用与窗口
   APP_INFO: 'app:info',
   APP_CHECK_UPDATE: 'app:check-update',
+  APP_DOWNLOAD_UPDATE: 'app:download-update',
+  APP_CANCEL_UPDATE_DOWNLOAD: 'app:cancel-update-download',
+  APP_INSTALL_UPDATE: 'app:install-update',
+  APP_UPDATE_DOWNLOAD_PROGRESS: 'app:update-download-progress',
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_TOGGLE_MAXIMIZE: 'window:toggle-maximize',
   WINDOW_CLOSE: 'window:close',
@@ -102,6 +108,10 @@ export interface ElectronAPI {
   // 应用与窗口
   getAppInfo: () => Promise<AppInfo>
   checkUpdate: () => Promise<UpdateCheckResult>
+  downloadUpdate: (downloadUrl: string, version: string, assetName?: string | null) => Promise<UpdateDownloadResult>
+  cancelUpdateDownload: () => Promise<void>
+  installUpdate: (filePath: string) => Promise<void>
+  onUpdateDownloadProgress: (listener: (event: UpdateDownloadProgressEvent) => void) => () => void
   windowMinimize: () => Promise<void>
   windowToggleMaximize: () => Promise<boolean>
   windowClose: () => Promise<void>

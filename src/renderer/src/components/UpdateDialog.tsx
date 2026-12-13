@@ -3,19 +3,24 @@ import { AnimatePresence, motion } from 'motion/react'
 import {
   ArrowRight,
   Calendar,
+  CheckCircle2,
   ChevronDown,
   Download,
   ExternalLink,
   EyeOff,
-  Sparkles
+  FolderOpen,
+  RotateCcw,
+  Sparkles,
+  X
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { UpdateCheckResult } from '@shared/types'
+import type { UpdateCheckResult, UpdateDownloadProgressEvent } from '@shared/types'
 import Badge from '@/components/smoothui/badge'
 import Dialog from '@/components/smoothui/dialog'
 import { EASE_OUT } from '@/components/smoothui/lib/animation'
+import Progress from '@/components/smoothui/progress'
 import { Button } from '@/components/ui/button'
-import { errorMessage } from '@/lib/format'
+import { errorMessage, formatBytes } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 interface UpdateDialogProps {
@@ -181,6 +186,8 @@ export function UpdateDialog({
             name: `v${update.latestVersion}`,
             releaseUrl: update.releaseUrl,
             downloadUrl: update.downloadUrl,
+            assetName: update.assetName ?? null,
+            assetSize: update.assetSize ?? null,
             notes: update.releaseNotes,
             publishedAt: update.publishedAt
           }
@@ -189,6 +196,8 @@ export function UpdateDialog({
 
   const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set())
   const [skipping, setSkipping] = useState(false)
+  const [downloadProgress, setDownloadProgress] = useState<UpdateDownloadProgressEvent | null>(null)
+  const [installing, setInstalling] = useState(false)
 
   // 每次打开弹窗或检测到新版本集合时，重置为仅展开最新 2 个版本
   useEffect(() => {
@@ -198,7 +207,33 @@ export function UpdateDialog({
     )
   }, [open, releases])
 
+  // 订阅主进程推送的更新下载进度事件
+  useEffect(() => {
+    return window.api.onUpdateDownloadProgress((event) => {
+      setDownloadProgress(event)
+    })
+  }, [])
+
+  // 切换到其他目标版本时清空旧的下载状态
+  useEffect(() => {
+    if (!update) return
+    setDownloadProgress((prev) => (prev && prev.version === update.latestVersion ? prev : null))
+  }, [update?.latestVersion])
+
   if (!update) return null
+
+  const canInAppDownload = Boolean(update.assetName && update.downloadUrl)
+  const isExeInstaller = Boolean(
+    (downloadProgress?.fileName ?? update.assetName ?? '').toLowerCase().endsWith('.exe')
+  )
+  const isDownloading = downloadProgress?.state === 'downloading'
+  const isPaused = downloadProgress?.state === 'cancelled' && (downloadProgress.receivedBytes ?? 0) > 0
+  const isReady = downloadProgress?.state === 'ready' && Boolean(downloadProgress.filePath)
+  const isError = downloadProgress?.state === 'error'
+  const progressPercent =
+    downloadProgress && downloadProgress.totalBytes > 0
+      ? Math.min(100, Math.round((downloadProgress.receivedBytes / downloadProgress.totalBytes) * 100))
+      : null
 
   const allExpanded =
     releases.length > 0 && releases.every((rel) => expandedVersions.has(rel.version))
@@ -228,6 +263,71 @@ export function UpdateDialog({
       await window.api.openExternal(url)
     } catch (err) {
       toast.error(errorMessage(err, `打开${label}失败`))
+    }
+  }
+
+  const handleStartDownload = async (): Promise<void> => {
+    if (!canInAppDownload) {
+      await handleOpenExternal(update.downloadUrl, '下载链接')
+      return
+    }
+    setDownloadProgress({
+      state: 'downloading',
+      version: update.latestVersion,
+      fileName: update.assetName ?? `BiliEmojiDD-Setup-${update.latestVersion}.exe`,
+      receivedBytes: 0,
+      totalBytes: update.assetSize ?? 0,
+      speedBytesPerSec: 0
+    })
+    try {
+      const res = await window.api.downloadUpdate(
+        update.downloadUrl,
+        update.latestVersion,
+        update.assetName
+      )
+      setDownloadProgress({
+        state: 'ready',
+        version: update.latestVersion,
+        fileName: res.fileName,
+        receivedBytes: res.totalBytes,
+        totalBytes: res.totalBytes,
+        speedBytesPerSec: 0,
+        filePath: res.filePath
+      })
+      toast.success(
+        res.reusedCache ? '检测到已下载的安装包，可直接安装' : '安装包下载完成，点击即可安装'
+      )
+    } catch (err) {
+      const msg = errorMessage(err, '下载更新失败')
+      if (msg.includes('暂停') || msg.includes('取消')) {
+        toast.info('已暂停下载，再次点击可断点续传')
+        return
+      }
+      toast.error(msg)
+    }
+  }
+
+  const handleCancelDownload = async (): Promise<void> => {
+    try {
+      await window.api.cancelUpdateDownload()
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleInstallNow = async (): Promise<void> => {
+    const filePath = downloadProgress?.filePath
+    if (!filePath) return
+    setInstalling(true)
+    try {
+      await window.api.installUpdate(filePath)
+      if (!isExeInstaller) {
+        toast.success('已在资源管理器中定位压缩包，请解压覆盖使用')
+      }
+    } catch (err) {
+      toast.error(errorMessage(err, '启动安装程序失败'))
+    } finally {
+      setInstalling(false)
     }
   }
 
@@ -280,17 +380,60 @@ export function UpdateDialog({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="secondary" onClick={() => onOpenChange(false)}>
-              稍后提醒
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => void handleOpenExternal(update.downloadUrl, '下载链接')}
-            >
-              <Download className="size-3.5" />
-              立即下载 v{update.latestVersion}
-            </Button>
+            {isDownloading ? (
+              <Button size="sm" variant="secondary" onClick={() => void handleCancelDownload()}>
+                <X className="size-3.5" />
+                暂停下载
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={() => onOpenChange(false)}>
+                稍后提醒
+              </Button>
+            )}
+
+            {isReady ? (
+              <Button
+                size="sm"
+                variant="primary"
+                loading={installing}
+                onClick={() => void handleInstallNow()}
+              >
+                {isExeInstaller ? (
+                  <>
+                    <CheckCircle2 className="size-3.5" />
+                    立即安装并重启
+                  </>
+                ) : (
+                  <>
+                    <FolderOpen className="size-3.5" />
+                    打开安装包目录
+                  </>
+                )}
+              </Button>
+            ) : isError ? (
+              <Button size="sm" variant="primary" onClick={() => void handleStartDownload()}>
+                <RotateCcw className="size-3.5" />
+                继续下载
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="primary"
+                loading={isDownloading}
+                onClick={() => void handleStartDownload()}
+              >
+                <Download className="size-3.5" />
+                {isDownloading
+                  ? progressPercent !== null
+                    ? `下载中 ${progressPercent}%`
+                    : '下载中…'
+                  : isPaused
+                    ? '继续下载'
+                    : canInAppDownload
+                      ? `立即下载 v${update.latestVersion}`
+                      : `前往下载 v${update.latestVersion}`}
+              </Button>
+            )}
           </div>
         </div>
       }
@@ -328,6 +471,59 @@ export function UpdateDialog({
             )}
           </div>
         </div>
+
+        {/* 应用内下载进度条 / 暂停 / 就绪 / 错误提示 */}
+        {(isDownloading || isPaused || isReady || isError) && downloadProgress && (
+          <div
+            className={cn(
+              'space-y-2 rounded-xl border px-3.5 py-2.5 text-xs',
+              isError
+                ? 'border-destructive/35 bg-destructive/5'
+                : isReady
+                  ? 'border-success/35 bg-success/5'
+                  : isPaused
+                    ? 'border-border bg-muted/40'
+                    : 'border-primary/25 bg-primary/5'
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="truncate font-medium text-foreground">
+                {isReady
+                  ? `已就绪：${downloadProgress.fileName}`
+                  : isError
+                    ? '应用内下载中断'
+                    : isPaused
+                      ? `已暂停：${downloadProgress.fileName}`
+                      : `正在下载 ${downloadProgress.fileName}`}
+              </span>
+              <span className="shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                {isReady
+                  ? formatBytes(downloadProgress.totalBytes)
+                  : isError
+                    ? downloadProgress.receivedBytes > 0
+                      ? `已保留 ${formatBytes(downloadProgress.receivedBytes)}，可断点续传`
+                      : '可重试或点击左侧前往 GitHub'
+                    : downloadProgress.totalBytes > 0
+                      ? `${formatBytes(downloadProgress.receivedBytes)} / ${formatBytes(downloadProgress.totalBytes)}${
+                          isDownloading && downloadProgress.speedBytesPerSec > 0
+                            ? ` · ${formatBytes(downloadProgress.speedBytesPerSec)}/s`
+                            : ''
+                        }`
+                      : formatBytes(downloadProgress.receivedBytes)}
+              </span>
+            </div>
+            {(isDownloading || isPaused) && (
+              <Progress
+                aria-label="更新下载进度"
+                size="sm"
+                value={progressPercent}
+              />
+            )}
+            {isError && downloadProgress.errorMessage && (
+              <p className="text-[11px] text-destructive">{downloadProgress.errorMessage}</p>
+            )}
+          </div>
+        )}
 
         {/* 累计未更新版本时间线（可独立滚动） */}
         <div className="max-h-[360px] overflow-y-auto pr-1">

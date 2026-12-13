@@ -18,6 +18,10 @@ export interface UpdateReleaseEntry {
   name: string
   releaseUrl: string
   downloadUrl: string
+  /** 可直接下载安装包的文件名（为空表示仅找到发布页链接，无直接安装包） */
+  assetName: string | null
+  /** 安装包字节数（若 GitHub API 返回） */
+  assetSize: number | null
   notes: string
   publishedAt: string | null
 }
@@ -28,10 +32,32 @@ export interface UpdateCheckResult {
   latestVersion: string
   releaseUrl: string
   downloadUrl: string
+  assetName: string | null
+  assetSize: number | null
   releaseNotes: string
   publishedAt: string | null
   /** 按版本号降序排列的全部未更新版本记录（高于当前版本的所有正式 Release） */
   releases: UpdateReleaseEntry[]
+}
+
+export type UpdateDownloadState = 'idle' | 'downloading' | 'ready' | 'error' | 'cancelled'
+
+export interface UpdateDownloadProgressEvent {
+  state: UpdateDownloadState
+  version: string
+  fileName: string
+  receivedBytes: number
+  totalBytes: number
+  speedBytesPerSec: number
+  filePath?: string
+  errorMessage?: string
+}
+
+export interface UpdateDownloadResult {
+  filePath: string
+  fileName: string
+  totalBytes: number
+  reusedCache: boolean
 }
 
 // ---- 应用配置、缓存、历史与状态 ----

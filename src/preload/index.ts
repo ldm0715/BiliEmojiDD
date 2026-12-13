@@ -4,7 +4,8 @@ import type {
   CookieStateEvent,
   DownloadProgressEvent,
   IpcResult,
-  SerializedAppError
+  SerializedAppError,
+  UpdateDownloadProgressEvent
 } from '@shared/types'
 
 class RendererIpcError extends Error {
@@ -45,6 +46,12 @@ const api: ElectronAPI = {
   // 应用与窗口
   getAppInfo: () => invoke(IPC_CHANNELS.APP_INFO),
   checkUpdate: () => invoke(IPC_CHANNELS.APP_CHECK_UPDATE),
+  downloadUpdate: (downloadUrl, version, assetName) =>
+    invoke(IPC_CHANNELS.APP_DOWNLOAD_UPDATE, downloadUrl, version, assetName),
+  cancelUpdateDownload: () => invoke(IPC_CHANNELS.APP_CANCEL_UPDATE_DOWNLOAD),
+  installUpdate: (filePath) => invoke(IPC_CHANNELS.APP_INSTALL_UPDATE, filePath),
+  onUpdateDownloadProgress: (listener) =>
+    subscribe<UpdateDownloadProgressEvent>(IPC_CHANNELS.APP_UPDATE_DOWNLOAD_PROGRESS, listener),
   windowMinimize: () => invoke(IPC_CHANNELS.WINDOW_MINIMIZE),
   windowToggleMaximize: () => invoke(IPC_CHANNELS.WINDOW_TOGGLE_MAXIMIZE),
   windowClose: () => invoke(IPC_CHANNELS.WINDOW_CLOSE),

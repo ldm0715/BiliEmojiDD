@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { MockAgent } from 'undici'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BiliAccount } from '@shared/types'
 import { AppCacheManager, cookieFingerprint } from './appCache'
@@ -10,7 +11,12 @@ import { DiskCache } from './diskCache'
 import { AppLogger, extractAccountIdentity, sanitizeLogText } from './logger'
 import { PinnedSearchStore } from './pinnedSearch'
 import { SearchHistoryStore } from './searchHistory'
-import { collectPendingReleases, compareSemver } from './updater'
+import {
+  collectPendingReleases,
+  compareSemver,
+  downloadUpdateAsset,
+  isAllowedUpdateUrl
+} from './updater'
 import {
   DEFAULT_WINDOW_METRICS,
   WindowStateStore,
@@ -400,6 +406,122 @@ describe('updater compareSemver & collectPendingReleases', () => {
     ])
     expect(list.map((r) => r.version)).toEqual(['0.1.5', '0.1.4', '0.1.3'])
     expect(list[0].notes).toBe('notes 5')
+  })
+
+  it('validates allowed GitHub update hosts', () => {
+    expect(isAllowedUpdateUrl('https://github.com/ldm0715/BiliEmojiDD/releases/download/v1.2.0/app.exe')).toBe(true)
+    expect(isAllowedUpdateUrl('https://objects.githubusercontent.com/github-production-release-asset/foo.exe')).toBe(true)
+    expect(isAllowedUpdateUrl('http://github.com/ldm0715/BiliEmojiDD/releases/download/v1.2.0/app.exe')).toBe(false)
+    expect(isAllowedUpdateUrl('https://evil.example.com/app.exe')).toBe(false)
+  })
+
+  it('downloads update installer following redirects and reuses cached file', async () => {
+    const dir = makeTempDir()
+    const payload = Buffer.from('MZ-fake-nsis-installer-payload')
+    const mock = new MockAgent()
+    mock.disableNetConnect()
+
+    const gh = mock.get('https://github.com')
+    gh.intercept({
+      path: '/ldm0715/BiliEmojiDD/releases/download/v1.2.0/BiliEmojiDD-Setup-1.2.0.exe',
+      method: 'GET'
+    }).reply(302, '', {
+      headers: {
+        location: 'https://objects.githubusercontent.com/assets/BiliEmojiDD-Setup-1.2.0.exe'
+      }
+    })
+
+    const cdn = mock.get('https://objects.githubusercontent.com')
+    cdn
+      .intercept({
+        path: '/assets/BiliEmojiDD-Setup-1.2.0.exe',
+        method: 'GET'
+      })
+      .reply(200, payload, {
+        headers: {
+          'content-type': 'application/octet-stream',
+          'content-length': String(payload.length)
+        }
+      })
+
+    const states: string[] = []
+    const res = await downloadUpdateAsset({
+      downloadUrl:
+        'https://github.com/ldm0715/BiliEmojiDD/releases/download/v1.2.0/BiliEmojiDD-Setup-1.2.0.exe',
+      version: '1.2.0',
+      assetName: 'BiliEmojiDD-Setup-1.2.0.exe',
+      destDir: join(dir, 'updates'),
+      currentVersion: '1.1.0',
+      dispatcher: mock,
+      onProgress: (ev) => states.push(ev.state)
+    })
+
+    expect(res.reusedCache).toBe(false)
+    expect(res.fileName).toBe('BiliEmojiDD-Setup-1.2.0.exe')
+    expect(res.totalBytes).toBe(payload.length)
+    expect(readFileSync(res.filePath).equals(payload)).toBe(true)
+    expect(states[0]).toBe('downloading')
+    expect(states[states.length - 1]).toBe('ready')
+
+    // 二次调用应直接复用本地已完成的同版本安装包
+    const cached = await downloadUpdateAsset({
+      downloadUrl:
+        'https://github.com/ldm0715/BiliEmojiDD/releases/download/v1.2.0/BiliEmojiDD-Setup-1.2.0.exe',
+      version: '1.2.0',
+      assetName: 'BiliEmojiDD-Setup-1.2.0.exe',
+      destDir: join(dir, 'updates'),
+      currentVersion: '1.1.0',
+      dispatcher: mock
+    })
+    expect(cached.reusedCache).toBe(true)
+    expect(cached.filePath).toBe(res.filePath)
+
+    await mock.close()
+  })
+
+  it('resumes interrupted update download via HTTP Range 206', async () => {
+    const dir = makeTempDir()
+    const updatesDir = join(dir, 'updates')
+    mkdirSync(updatesDir, { recursive: true })
+
+    const fullPayload = Buffer.from('MZ-part1-already-saved|part2-resumed-tail')
+    const splitAt = 'MZ-part1-already-saved'.length
+    const partPath = join(updatesDir, 'BiliEmojiDD-Setup-1.3.0.exe.part')
+    writeFileSync(partPath, fullPayload.subarray(0, splitAt))
+
+    const mock = new MockAgent()
+    mock.disableNetConnect()
+    const cdn = mock.get('https://objects.githubusercontent.com')
+    cdn
+      .intercept({
+        path: '/assets/BiliEmojiDD-Setup-1.3.0.exe',
+        method: 'GET',
+        headers: {
+          Range: `bytes=${splitAt}-`
+        }
+      })
+      .reply(206, fullPayload.subarray(splitAt), {
+        headers: {
+          'content-type': 'application/octet-stream',
+          'content-length': String(fullPayload.length - splitAt),
+          'content-range': `bytes ${splitAt}-${fullPayload.length - 1}/${fullPayload.length}`
+        }
+      })
+
+    const res = await downloadUpdateAsset({
+      downloadUrl: 'https://objects.githubusercontent.com/assets/BiliEmojiDD-Setup-1.3.0.exe',
+      version: '1.3.0',
+      assetName: 'BiliEmojiDD-Setup-1.3.0.exe',
+      destDir: updatesDir,
+      currentVersion: '1.1.0',
+      dispatcher: mock
+    })
+
+    expect(res.reusedCache).toBe(false)
+    expect(res.totalBytes).toBe(fullPayload.length)
+    expect(readFileSync(res.filePath).equals(fullPayload)).toBe(true)
+
+    await mock.close()
   })
 })
 

@@ -1,5 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron'
+import { spawn } from 'child_process'
 import { existsSync } from 'fs'
+import { join, resolve } from 'path'
 import { IPC_CHANNELS } from '@shared/ipc'
 import type {
   AppConfigPatch,
@@ -52,7 +54,7 @@ import {
 } from './services/proxyRuntime'
 import type { PinnedSearchStore } from './services/pinnedSearch'
 import type { SearchHistoryStore } from './services/searchHistory'
-import { checkGithubUpdate } from './services/updater'
+import { checkGithubUpdate, downloadUpdateAsset } from './services/updater'
 
 export interface MainServiceContainer {
   config: ConfigStore
@@ -210,6 +212,87 @@ export function registerAppIpc(
   handleSafe(IPC_CHANNELS.APP_CHECK_UPDATE, async () => {
     const proxy = (await resolveRuntimeProxy(config)) || undefined
     return checkGithubUpdate(app.getVersion(), { proxy })
+  })
+
+  const updateDownloadDir = join(config.baseDir, 'updates')
+  let activeUpdateAbort: AbortController | null = null
+
+  handleSafe(
+    IPC_CHANNELS.APP_DOWNLOAD_UPDATE,
+    async (downloadUrl: string, version: string, assetName?: string | null) => {
+      if (activeUpdateAbort) {
+        activeUpdateAbort.abort()
+        activeUpdateAbort = null
+      }
+      const controller = new AbortController()
+      activeUpdateAbort = controller
+      const proxy = (await resolveRuntimeProxy(config)) || undefined
+
+      try {
+        return await downloadUpdateAsset({
+          downloadUrl,
+          version,
+          assetName,
+          destDir: updateDownloadDir,
+          currentVersion: app.getVersion(),
+          proxy,
+          signal: controller.signal,
+          onProgress: (event) => {
+            const win = getMainWindow()
+            if (win && !win.isDestroyed()) {
+              win.webContents.send(IPC_CHANNELS.APP_UPDATE_DOWNLOAD_PROGRESS, event)
+            }
+          }
+        })
+      } finally {
+        if (activeUpdateAbort === controller) {
+          activeUpdateAbort = null
+        }
+      }
+    }
+  )
+
+  handleSafe(IPC_CHANNELS.APP_CANCEL_UPDATE_DOWNLOAD, () => {
+    if (activeUpdateAbort) {
+      activeUpdateAbort.abort()
+      activeUpdateAbort = null
+    }
+  })
+
+  handleSafe(IPC_CHANNELS.APP_INSTALL_UPDATE, async (filePath: string) => {
+    const trimmed = (filePath ?? '').trim()
+    if (!trimmed) {
+      throw new Error('安装包路径为空')
+    }
+    const resolvedTarget = resolve(trimmed)
+    const resolvedBase = resolve(updateDownloadDir)
+    const basePrefix = resolvedBase.endsWith('\\') || resolvedBase.endsWith('/')
+      ? resolvedBase
+      : `${resolvedBase}${process.platform === 'win32' ? '\\' : '/'}`
+    if (!resolvedTarget.toLowerCase().startsWith(basePrefix.toLowerCase())) {
+      throw new Error('仅允许启动应用更新目录内的安装包')
+    }
+    if (!existsSync(resolvedTarget)) {
+      throw new Error('安装包不存在或已被移除，请重新下载')
+    }
+
+    if (resolvedTarget.toLowerCase().endsWith('.exe')) {
+      const child = spawn(resolvedTarget, [], {
+        detached: true,
+        stdio: 'ignore'
+      })
+      child.unref()
+      logger.info('main:updater', '已启动更新安装程序，准备退出当前应用')
+      // 延迟退出确保 IPC 响应先返回渲染进程，并跳过关闭确认弹窗
+      setTimeout(() => {
+        windowControls?.forceClose()
+        app.quit()
+      }, 250)
+      return
+    }
+
+    // 便携 zip 包无法直接静默覆盖，打开资源管理器定位文件供用户解压
+    shell.showItemInFolder(resolvedTarget)
   })
 
   handleSafe(IPC_CHANNELS.WINDOW_MINIMIZE, () => {
