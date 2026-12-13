@@ -81,6 +81,18 @@ const HOT_RANK_OPTIONS: Array<{ value: DressHotRankType; label: string }> = [
   { value: 'monthly', label: '月榜' }
 ]
 
+const DRESS_TAB_ORDER: Record<DressTab, number> = {
+  plaza: 0,
+  hot: 1,
+  mine: 2
+}
+
+const HOT_RANK_ORDER: Record<DressHotRankType, number> = {
+  daily: 0,
+  weekly: 1,
+  monthly: 2
+}
+
 interface HotRankBucket {
   pages: DressCollectionSummary[][]
   page: number
@@ -412,6 +424,9 @@ export const DressPage = memo(function DressPage({
   )
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
   const detailImageCanvasRef = useRef<HTMLDivElement | null>(null)
+  const mainViewCanvasRef = useRef<HTMLDivElement | null>(null)
+  const toolbarSlotRef = useRef<HTMLDivElement | null>(null)
+  const lastViewSwitchRef = useRef<{ tab: DressTab; hotType: DressHotRankType } | null>(null)
   const detailOpenKeyRef = useRef<string | null>(null)
   const lastAnimatedDetailKeyRef = useRef<string | null>(null)
   const videoRefreshAtRef = useRef<Map<string, number>>(new Map())
@@ -462,6 +477,53 @@ export const DressPage = memo(function DressPage({
       { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
     )
   }, [detail?.summary.key, detailTab])
+
+  // 一级 Tab（广场/热榜/我的）与热榜周期（日/周/月）切换时原地复用 VirtuosoGrid，
+  // 仅在容器层播放单层 GPU WAAPI 方向滑入，避免卸载重测虚拟列表或堆积动画队列
+  useLayoutEffect(() => {
+    const prev = lastViewSwitchRef.current
+    lastViewSwitchRef.current = { tab, hotType }
+    if (!prev) return
+
+    const tabChanged = prev.tab !== tab
+    const hotChanged = !tabChanged && tab === 'hot' && prev.hotType !== hotType
+    if (!tabChanged && !hotChanged) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+
+    const dir = tabChanged
+      ? DRESS_TAB_ORDER[tab] > DRESS_TAB_ORDER[prev.tab]
+        ? 1
+        : -1
+      : HOT_RANK_ORDER[hotType] > HOT_RANK_ORDER[prev.hotType]
+        ? 1
+        : -1
+
+    const canvas = mainViewCanvasRef.current
+    if (canvas && typeof canvas.animate === 'function') {
+      canvas.getAnimations().forEach((a) => a.cancel())
+      canvas.animate(
+        [
+          { opacity: 0, transform: `translate3d(${dir * 16}px, 0, 0)` },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+        ],
+        { duration: tabChanged ? 200 : 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+      )
+    }
+
+    if (tabChanged) {
+      const slot = toolbarSlotRef.current
+      if (slot && typeof slot.animate === 'function') {
+        slot.getAnimations().forEach((a) => a.cancel())
+        slot.animate(
+          [
+            { opacity: 0, transform: `translate3d(${dir * 8}px, 0, 0)` },
+            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+          ],
+          { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+        )
+      }
+    }
+  }, [tab, hotType])
 
   // 离开收藏集页或切离视频 Tab 时记住播放状态并暂停，切回时自动续播
   useEffect(() => {
@@ -1305,102 +1367,104 @@ export const DressPage = memo(function DressPage({
             onValueChange={handleTabChange}
           />
 
-          {isHotTab ? (
-            <>
-              <Segmented
-                ariaLabel="热榜周期"
-                size="xs"
-                options={HOT_RANK_OPTIONS}
-                value={hotType}
-                onValueChange={handleHotTypeChange}
-              />
-              <span className="text-[11px] text-muted-foreground">
-                按自然日 / 周 / 月实时更新，仅展示前 100 名
-              </span>
-            </>
-          ) : isMineTab ? (
-            hasCookie && !cookieInvalid ? (
+          <div ref={toolbarSlotRef} className="flex min-w-0 flex-wrap items-center gap-2.5">
+            {isHotTab ? (
               <>
-                <div className="relative flex w-72 max-w-full items-center">
-                  <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={mineFilter}
-                    onChange={(e) => setMineFilter(e.target.value)}
-                    placeholder="筛选已购收藏集或卡池名称…"
-                    className="h-8 w-full rounded-lg border border-border/75 bg-card/80 pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground/75 focus:border-primary/60 focus:ring-2 focus:ring-primary/15 focus:outline-none"
-                  />
-                  {mineFilter && (
-                    <button
-                      type="button"
-                      onClick={() => setMineFilter('')}
-                      aria-label="清空筛选"
-                      className="absolute right-2 flex size-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <X className="size-3" />
-                    </button>
-                  )}
-                </div>
-                <label
-                  title="开启后显示每张卡片的持有数量，并将未拥有的卡片与视频置灰锁定"
-                  className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card"
-                >
-                  <Checkbox checked={showMineOwnership} onCheckedChange={setShowMineOwnership} />
-                  <span>显示持有状态</span>
-                </label>
+                <Segmented
+                  ariaLabel="热榜周期"
+                  size="xs"
+                  options={HOT_RANK_OPTIONS}
+                  value={hotType}
+                  onValueChange={handleHotTypeChange}
+                />
+                <span className="text-[11px] text-muted-foreground">
+                  按自然日 / 周 / 月实时更新，仅展示前 100 名
+                </span>
               </>
-            ) : null
-          ) : (
-            <>
-              <SearchInputWithHistory
-                value={keyword}
-                onChange={(v) => {
-                  setKeyword(v)
-                  if (!v.trim() && activeQuery) {
-                    setActiveQuery('')
-                    setSearchResults([])
-                    setSelectedKeys(new Set())
-                    searchGridRef.current?.scrollTo({ top: 0 })
-                  }
-                }}
-                onSubmit={(v) => void handleSearch(v)}
-                history={history}
-                onSelectHistory={(q) => void handleSearch(q)}
-                onRemoveHistory={(q) =>
-                  void window.api
-                    .removeSearchHistory('dress', q)
-                    .then(setHistory)
-                    .catch(() => undefined)
-                }
-                onClearHistory={() =>
-                  void window.api
-                    .clearSearchHistory('dress')
-                    .then(setHistory)
-                    .catch(() => undefined)
-                }
-                placeholder="输入收藏集关键词，例如 初音未来、明日方舟、原神…"
-                className="w-80 max-w-full"
-                actionSlot={
-                  <Button
-                    size="xs"
-                    variant="primary"
-                    loading={searching}
-                    onClick={() => void handleSearch()}
-                    className="h-6 rounded-md px-2 text-[11px]"
+            ) : isMineTab ? (
+              hasCookie && !cookieInvalid ? (
+                <>
+                  <div className="relative flex w-72 max-w-full items-center">
+                    <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={mineFilter}
+                      onChange={(e) => setMineFilter(e.target.value)}
+                      placeholder="筛选已购收藏集或卡池名称…"
+                      className="h-8 w-full rounded-lg border border-border/75 bg-card/80 pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground/75 focus:border-primary/60 focus:ring-2 focus:ring-primary/15 focus:outline-none"
+                    />
+                    {mineFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setMineFilter('')}
+                        aria-label="清空筛选"
+                        className="absolute right-2 flex size-4 cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    )}
+                  </div>
+                  <label
+                    title="开启后显示每张卡片的持有数量，并将未拥有的卡片与视频置灰锁定"
+                    className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card"
                   >
-                    搜索
-                  </Button>
-                }
-              />
+                    <Checkbox checked={showMineOwnership} onCheckedChange={setShowMineOwnership} />
+                    <span>显示持有状态</span>
+                  </label>
+                </>
+              ) : null
+            ) : (
+              <>
+                <SearchInputWithHistory
+                  value={keyword}
+                  onChange={(v) => {
+                    setKeyword(v)
+                    if (!v.trim() && activeQuery) {
+                      setActiveQuery('')
+                      setSearchResults([])
+                      setSelectedKeys(new Set())
+                      searchGridRef.current?.scrollTo({ top: 0 })
+                    }
+                  }}
+                  onSubmit={(v) => void handleSearch(v)}
+                  history={history}
+                  onSelectHistory={(q) => void handleSearch(q)}
+                  onRemoveHistory={(q) =>
+                    void window.api
+                      .removeSearchHistory('dress', q)
+                      .then(setHistory)
+                      .catch(() => undefined)
+                  }
+                  onClearHistory={() =>
+                    void window.api
+                      .clearSearchHistory('dress')
+                      .then(setHistory)
+                      .catch(() => undefined)
+                  }
+                  placeholder="输入收藏集关键词，例如 初音未来、明日方舟、原神…"
+                  className="w-80 max-w-full"
+                  actionSlot={
+                    <Button
+                      size="xs"
+                      variant="primary"
+                      loading={searching}
+                      onClick={() => void handleSearch()}
+                      className="h-6 rounded-md px-2 text-[11px]"
+                    >
+                      搜索
+                    </Button>
+                  }
+                />
 
-              {isSearchMode && (
-                <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card">
-                  <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
-                  <span>仅看收藏集</span>
-                </label>
-              )}
-            </>
-          )}
+                {isSearchMode && (
+                  <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card/70 px-2.5 text-xs text-foreground transition-colors hover:bg-card">
+                    <Checkbox checked={onlyCollections} onCheckedChange={setOnlyCollections} />
+                    <span>仅看收藏集</span>
+                  </label>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -1455,7 +1519,7 @@ export const DressPage = memo(function DressPage({
             showingSplit && 'invisible pointer-events-none [contain:strict]'
           )}
         >
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <div ref={mainViewCanvasRef} className="min-h-0 flex-1 overflow-hidden">
             {isMineTab && (!hasCookie || cookieInvalid) ? (
               <div className="flex h-full items-center justify-center p-4">
                 <EmptyState
