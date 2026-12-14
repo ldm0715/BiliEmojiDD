@@ -105,7 +105,6 @@ function commitRevealedItems(
   }
 
   return {
-    globalTotalPulls: prevStore.globalTotalPulls + itemsToCommit.length,
     pools: {
       ...prevStore.pools,
       [poolKey]: nextPool
@@ -532,7 +531,6 @@ export const DressGachaPanel = memo(function DressGachaPanel({
     const nextPools = { ...storeRef.current.pools }
     delete nextPools[poolKey]
     const nextStore: GachaStoreData = {
-      globalTotalPulls: Math.max(0, storeRef.current.globalTotalPulls - poolStats.totalPulls),
       pools: nextPools
     }
     storeRef.current = nextStore
@@ -862,7 +860,6 @@ export const DressGachaPanel = memo(function DressGachaPanel({
         <GachaRecordSidebar
           pool={pool}
           stats={poolStats}
-          globalTotalPulls={store.globalTotalPulls}
           priceYuan={selectedSummary?.salePriceYuan ?? null}
           collapsed={sidebarCollapsed}
           onInspect={setInspectItem}

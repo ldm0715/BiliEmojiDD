@@ -81,7 +81,6 @@ const GachaHistoryRow = memo(function GachaHistoryRow({ entry, onInspect }: Hist
 interface GachaRecordSidebarProps {
   pool: DressGachaPool | null
   stats: GachaPoolStats
-  globalTotalPulls: number
   priceYuan: number | null
   collapsed: boolean
   onInspect: (item: GachaDrawItem) => void
@@ -96,7 +95,6 @@ interface GachaRecordSidebarProps {
 export const GachaRecordSidebar = memo(function GachaRecordSidebar({
   pool,
   stats,
-  globalTotalPulls,
   priceYuan,
   collapsed,
   onInspect
@@ -203,11 +201,6 @@ export const GachaRecordSidebar = memo(function GachaRecordSidebar({
               <div className="mt-0.5 text-base leading-tight font-bold text-foreground tabular-nums">
                 {stats.totalPulls}
               </div>
-              {globalTotalPulls > stats.totalPulls && (
-                <div className="mt-0.5 text-[9px] text-muted-foreground tabular-nums">
-                  累计 {globalTotalPulls}
-                </div>
-              )}
             </div>
 
             <div className="rounded-lg border border-border/65 bg-card px-2.5 py-2">

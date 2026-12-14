@@ -26,7 +26,6 @@ export interface GachaPoolStats {
 }
 
 export interface GachaStoreData {
-  globalTotalPulls: number
   pools: Record<string, GachaPoolStats>
 }
 
@@ -96,20 +95,16 @@ export function loadGachaStore(): GachaStoreData {
   try {
     const raw =
       window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY)
-    if (!raw) return { globalTotalPulls: 0, pools: {} }
+    if (!raw) return { pools: {} }
     const parsed = JSON.parse(raw) as Partial<GachaStoreData>
     const rawPools = parsed && typeof parsed.pools === 'object' && parsed.pools ? parsed.pools : {}
     const pools: Record<string, GachaPoolStats> = {}
     for (const [k, v] of Object.entries(rawPools)) {
       pools[k] = normalizePoolStats(v)
     }
-    const globalTotalPulls =
-      typeof parsed?.globalTotalPulls === 'number' && Number.isFinite(parsed.globalTotalPulls)
-        ? Math.max(0, Math.trunc(parsed.globalTotalPulls))
-        : 0
-    return { globalTotalPulls, pools }
+    return { pools }
   } catch {
-    return { globalTotalPulls: 0, pools: {} }
+    return { pools: {} }
   }
 }
 
