@@ -60,7 +60,7 @@ import {
   type GridDensityPresets
 } from '@/components/ui/virtual-grid'
 import { collectionQueueKey, type DownloadQueueActions } from '@/hooks/useDownloadQueue'
-import type { GridDensity, NavigationIntent } from '@/types/navigation'
+import type { DressTab, GridDensity, NavigationIntent } from '@/types/navigation'
 import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -74,8 +74,6 @@ interface DressPageProps {
   intent: NavigationIntent | null
   onIntentConsumed: (id: number) => void
 }
-
-type DressTab = 'plaza' | 'hot' | 'mine'
 
 const DRESS_TAB_OPTIONS: Array<{ value: DressTab; label: string }> = [
   { value: 'plaza', label: '收藏集广场' },
@@ -1052,13 +1050,22 @@ export const DressPage = memo(function DressPage({
     [keyword]
   )
 
-  // 响应来自工作台或命令面板的直达搜索
+  // 响应来自工作台或命令面板的直达搜索或子页切换
   useEffect(() => {
     if (!intent || intent.page !== 'dress') return
-    setTab('plaza')
-    void handleSearch(intent.query)
+    if (intent.query !== undefined) {
+      if (tab !== 'plaza') handleTabChange('plaza')
+      void handleSearch(intent.query)
+    } else if (intent.tab) {
+      if (tab !== intent.tab) {
+        handleTabChange(intent.tab)
+      } else {
+        setDetail(null)
+        setSelectedKeys(new Set())
+      }
+    }
     onIntentConsumed(intent.id)
-  }, [intent, onIntentConsumed, handleSearch])
+  }, [intent, tab, onIntentConsumed, handleTabChange, handleSearch])
 
   const detailRef = useRef(detail)
   detailRef.current = detail

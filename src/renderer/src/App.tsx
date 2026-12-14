@@ -294,6 +294,7 @@ export function App() {
           {visitedPages.has('home') && (
             <KeepAlivePane active={page === 'home'} scrollable>
               <HomePage
+                active={page === 'home'}
                 onNavigate={navigate}
                 onIntent={dispatchIntent}
                 snapshot={configSnapshot}

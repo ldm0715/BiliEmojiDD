@@ -705,9 +705,9 @@ export const EmojiPage = memo(function EmojiPage({
         setPage(1)
       }
     } else if (intent.tab === 'id') {
-      void handleQueryById(intent.query)
+      if (intent.query) void handleQueryById(intent.query)
     } else if (intent.tab === 'live') {
-      void handleFetchLive(intent.query)
+      if (intent.query) void handleFetchLive(intent.query)
     }
     onIntentConsumed(intent.id)
   }, [intent, onIntentConsumed, handleQueryById, handleFetchLive])
