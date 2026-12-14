@@ -1,11 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import {
-  Virtuoso,
-  VirtuosoGrid,
-  type GridStateSnapshot,
-  type VirtuosoGridHandle
-} from 'react-virtuoso'
+import { Virtuoso, VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
 import {
   ArrowLeft,
   ArrowUp,
@@ -447,7 +442,6 @@ export const DressPage = memo(function DressPage({
   const searchGridRef = useRef<VirtuosoGridHandle | null>(null)
   const searchScrollerRef = useRef<HTMLElement | null>(null)
   const tabScrollTopRef = useRef<Record<string, number>>({})
-  const tabGridStateRef = useRef<Record<string, GridStateSnapshot>>({})
   const restoringViewKeyRef = useRef<string | null>(null)
   const [showBackToTop, setShowBackToTop] = useState(false)
   const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
@@ -781,10 +775,6 @@ export const DressPage = memo(function DressPage({
   const handleScrollToTop = useCallback(() => {
     restoringViewKeyRef.current = null
     tabScrollTopRef.current[activeViewKey] = 0
-    const prev = tabGridStateRef.current[activeViewKey]
-    if (prev) {
-      tabGridStateRef.current[activeViewKey] = { ...prev, scrollTop: 0 }
-    }
     setShowBackToTop(false)
     const scroller = searchScrollerRef.current
     if (scroller) {
@@ -799,20 +789,20 @@ export const DressPage = memo(function DressPage({
     const savedTop = tabScrollTopRef.current[activeViewKey] ?? 0
     restoringViewKeyRef.current = savedTop > 0 ? activeViewKey : null
     updateBackToTop(savedTop)
+    if (savedTop <= 0) return
+    // 兜底释放恢复锁，避免极少数未触发 readyStateChanged 的场景阻断后续滚动记录
+    const timer = window.setTimeout(() => {
+      if (restoringViewKeyRef.current === activeViewKey) {
+        restoringViewKeyRef.current = null
+      }
+    }, 600)
+    return () => window.clearTimeout(timer)
   }, [activeViewKey, updateBackToTop])
 
   const saveCurrentScrollTop = useCallback(() => {
     const scroller = searchScrollerRef.current
     if (!scroller) return
-    const top = scroller.scrollTop
-    tabScrollTopRef.current[activeViewKey] = top
-    const prev = tabGridStateRef.current[activeViewKey]
-    if (prev) {
-      tabGridStateRef.current[activeViewKey] = {
-        ...prev,
-        scrollTop: top
-      }
-    }
+    tabScrollTopRef.current[activeViewKey] = scroller.scrollTop
   }, [activeViewKey])
 
   const handleHotTypeChange = useCallback(
@@ -1741,17 +1731,6 @@ export const DressPage = memo(function DressPage({
                   data={visibleResults}
                   computeItemKey={(_idx, item) => item.key}
                   increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
-                  restoreStateFrom={tabGridStateRef.current[activeViewKey]}
-                  stateChanged={(snapshot) => {
-                    // 仅记录当前激活视图，忽略 AnimatePresence 退出中旧页的残留回调
-                    if (activeViewKeyRef.current !== activeViewKey) return
-                    // 恢复滚动位置完成前，忽略 Virtuoso 首次上报的 0，防止覆盖已保存进度
-                    if (restoringViewKeyRef.current === activeViewKey && snapshot.scrollTop === 0) {
-                      return
-                    }
-                    tabGridStateRef.current[activeViewKey] = snapshot
-                    tabScrollTopRef.current[activeViewKey] = snapshot.scrollTop
-                  }}
                   readyStateChanged={(ready) => {
                     if (!ready || activeViewKeyRef.current !== activeViewKey) return
                     const savedTop = tabScrollTopRef.current[activeViewKey] ?? 0
@@ -1790,10 +1769,6 @@ export const DressPage = memo(function DressPage({
                     }
                     tabScrollTopRef.current[activeViewKey] = top
                     updateBackToTop(top)
-                    const prev = tabGridStateRef.current[activeViewKey]
-                    if (prev) {
-                      tabGridStateRef.current[activeViewKey] = { ...prev, scrollTop: top }
-                    }
                   }}
                   endReached={() => {
                     if (isHotTab) {
