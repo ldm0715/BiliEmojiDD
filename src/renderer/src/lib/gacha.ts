@@ -249,12 +249,15 @@ export function drawGachaCards(
 export interface GachaRarityTheme {
   label: string
   shortLabel: string
+  tierCode: 'N' | 'SR' | 'SSR' | 'UR'
+  foilTier: 'gloss' | 'metallic' | 'holo' | 'prismatic'
   glowHex: string
   glowSoftHex: string
   glowRgb: string
   particleColors: string[]
   badgeClass: string
   borderClass: string
+  frameGradient: string
   auraShadow: string
   isHolo: boolean
 }
@@ -264,13 +267,17 @@ export function getGachaRarityTheme(scarcity: number): GachaRarityTheme {
     return {
       label: '大隐藏',
       shortLabel: '大隐藏',
+      tierCode: 'UR',
+      foilTier: 'prismatic',
       glowHex: '#f59e0b',
       glowSoftHex: '#fef08a',
       glowRgb: '245, 158, 11',
       particleColors: ['#ffffff', '#fef08a', '#fbbf24', '#f59e0b', '#fb7185'],
       badgeClass: 'bg-gradient-to-r from-amber-500 to-yellow-400 text-neutral-950 font-bold',
       borderClass: 'border-amber-400/90',
-      auraShadow: '0 0 28px rgba(245, 158, 11, 0.55), 0 0 60px rgba(251, 191, 36, 0.25)',
+      frameGradient:
+        'linear-gradient(135deg, #fef08a 0%, #f59e0b 28%, #fde047 52%, #d97706 76%, #fef9c3 100%)',
+      auraShadow: '0 0 28px rgba(245, 158, 11, 0.52), 0 0 56px rgba(251, 191, 36, 0.24)',
       isHolo: true
     }
   }
@@ -278,13 +285,17 @@ export function getGachaRarityTheme(scarcity: number): GachaRarityTheme {
     return {
       label: '小隐藏',
       shortLabel: '小隐藏',
+      tierCode: 'SSR',
+      foilTier: 'holo',
       glowHex: '#d946ef',
       glowSoftHex: '#f5d0fe',
       glowRgb: '217, 70, 239',
       particleColors: ['#ffffff', '#f5d0fe', '#e879f9', '#d946ef', '#a855f7'],
       badgeClass: 'bg-gradient-to-r from-fuchsia-500 to-pink-500 text-white font-semibold',
       borderClass: 'border-fuchsia-400/85',
-      auraShadow: '0 0 24px rgba(217, 70, 239, 0.48), 0 0 48px rgba(232, 121, 249, 0.22)',
+      frameGradient:
+        'linear-gradient(135deg, #f5d0fe 0%, #d946ef 30%, #f472b6 55%, #9333ea 80%, #fae8ff 100%)',
+      auraShadow: '0 0 24px rgba(217, 70, 239, 0.45), 0 0 46px rgba(232, 121, 249, 0.2)',
       isHolo: true
     }
   }
@@ -292,25 +303,33 @@ export function getGachaRarityTheme(scarcity: number): GachaRarityTheme {
     return {
       label: '稀有',
       shortLabel: '稀有',
+      tierCode: 'SR',
+      foilTier: 'metallic',
       glowHex: '#0ea5e9',
       glowSoftHex: '#bae6fd',
       glowRgb: '14, 165, 233',
       particleColors: ['#ffffff', '#bae6fd', '#38bdf8', '#0ea5e9'],
       badgeClass: 'bg-sky-500 text-white font-semibold',
       borderClass: 'border-sky-400/75',
-      auraShadow: '0 0 18px rgba(14, 165, 233, 0.35)',
+      frameGradient:
+        'linear-gradient(135deg, #e0f2fe 0%, #38bdf8 32%, #7dd3fc 56%, #0284c7 82%, #bae6fd 100%)',
+      auraShadow: '0 0 18px rgba(14, 165, 233, 0.32)',
       isHolo: false
     }
   }
   return {
     label: '普通',
     shortLabel: '普通',
+    tierCode: 'N',
+    foilTier: 'gloss',
     glowHex: '#94a3b8',
     glowSoftHex: '#f1f5f9',
     glowRgb: '148, 163, 184',
     particleColors: ['#ffffff', '#f1f5f9', '#cbd5e1', '#94a3b8'],
     badgeClass: 'bg-neutral-700/85 text-white font-medium',
     borderClass: 'border-border/80',
+    frameGradient:
+      'linear-gradient(145deg, rgba(255,255,255,0.65) 0%, rgba(203,213,225,0.55) 45%, rgba(148,163,184,0.65) 100%)',
     auraShadow: 'none',
     isHolo: false
   }

@@ -497,14 +497,14 @@
   transition: none !important;
 }
 
-/* ---- 收藏集抽卡模拟：3D 翻牌、实体箔纸压边与全息折射层 ---- */
+/* ---- 收藏集抽卡模拟：实体卡牌镀膜、3D 翻牌与铝箔卡包物理动画 ---- */
 .gacha-perspective {
-  perspective: 1100px;
+  perspective: 1200px;
 }
 
 .gacha-card-inner {
   transform-style: preserve-3d;
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 540ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 260ms ease-out;
   will-change: transform;
 }
 
@@ -517,26 +517,261 @@
   transform: rotateY(180deg);
 }
 
+/* 真实卡包热封压纹：纵向压槽 + 横向微压花 + 金属高光 */
 .gacha-foil-crimp {
-  background-image: repeating-linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.22) 0px,
-    rgba(255, 255, 255, 0.22) 2px,
-    rgba(0, 0, 0, 0.16) 2px,
-    rgba(0, 0, 0, 0.16) 4px
+  background-color: #26272b;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.04) 48%,
+      rgba(0, 0, 0, 0.35) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.26) 0px,
+      rgba(255, 255, 255, 0.26) 1.5px,
+      rgba(0, 0, 0, 0.34) 1.5px,
+      rgba(0, 0, 0, 0.34) 3.5px
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* 铝箔袋枕形曲面光影：柱面隆起高光 + 左右压边收暗 + 上下热封收腰折影 */
+.gacha-pouch-shading {
+  background:
+    /* 左右鼓胀柱面明暗 */
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.56) 0%,
+      rgba(255, 255, 255, 0.16) 5.5%,
+      rgba(0, 0, 0, 0.24) 11%,
+      rgba(255, 255, 255, 0.1) 24%,
+      rgba(255, 255, 255, 0.18) 46%,
+      rgba(255, 255, 255, 0.04) 64%,
+      rgba(0, 0, 0, 0.22) 89%,
+      rgba(255, 255, 255, 0.18) 94.5%,
+      rgba(0, 0, 0, 0.58) 100%
+    ),
+    /* 上下热封压扁到袋身鼓胀之间的收腰折沟（pinch shadow & specular ridge） */
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.52) 0%,
+      rgba(0, 0, 0, 0.18) 4%,
+      rgba(255, 255, 255, 0.22) 8.5%,
+      transparent 16%,
+      transparent 84%,
+      rgba(255, 255, 255, 0.16) 91.5%,
+      rgba(0, 0, 0, 0.24) 96%,
+      rgba(0, 0, 0, 0.55) 100%
+    );
+}
+
+/* 十连厚包专属：强枕形充盈隆起 + 四角被厚卡堆撑出的张力折痕 */
+.gacha-pouch-bulge-thick {
+  background:
+    /* 中心椭球状饱满受光（模拟十张厚卡撑起的鼓肚） */
+    radial-gradient(
+      ellipse 64% 72% at 48% 46%,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.07) 44%,
+      rgba(0, 0, 0, 0.12) 76%,
+      rgba(0, 0, 0, 0.36) 100%
+    ),
+    /* 顶部与底部更深的收腰挤压阴影，反衬中部厚度 */
+    linear-gradient(
+      180deg,
+      rgba(0, 0, 0, 0.42) 0%,
+      rgba(255, 255, 255, 0.24) 6.5%,
+      transparent 15%,
+      transparent 85%,
+      rgba(255, 255, 255, 0.2) 93.5%,
+      rgba(0, 0, 0, 0.45) 100%
+    );
+}
+
+/* 铝箔四角张力斜向褶皱（厚卡包四角被卡片顶角撑紧时产生的微折光） */
+.gacha-pouch-creases {
+  background-image:
+    linear-gradient(132deg, rgba(255, 255, 255, 0.26) 0%, transparent 14%),
+    linear-gradient(228deg, rgba(255, 255, 255, 0.24) 0%, transparent 14%),
+    linear-gradient(48deg, rgba(255, 255, 255, 0.2) 0%, transparent 13%),
+    linear-gradient(312deg, rgba(255, 255, 255, 0.2) 0%, transparent 13%),
+    /* 顶/底两侧细微纵向挤压褶皱 */
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 18px,
+      rgba(255, 255, 255, 0.06) 19px,
+      rgba(0, 0, 0, 0.14) 21px,
+      transparent 23px
+    );
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.15) 18%,
+    rgba(0, 0, 0, 0.08) 50%,
+    rgba(0, 0, 0, 0.15) 82%,
+    rgba(0, 0, 0, 0.9) 100%
   );
+}
+
+/* 鼓胀卡包 3D 厚度侧面叠层 */
+.gacha-pack-depth-layer {
+  background: linear-gradient(
+    90deg,
+    #4b505c 0%,
+    #24272f 12%,
+    #181a20 50%,
+    #24272f 88%,
+    #525866 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* 卡包动态镜面反射带：随鼠标 3D 倾角平滑滑过袋面 */
+.gacha-pouch-glare {
+  opacity: calc(0.32 + var(--holo-op, 0) * 0.52);
+  background:
+    linear-gradient(
+      108deg,
+      transparent calc(var(--mx, 50%) - 34%),
+      rgba(255, 255, 255, 0.06) calc(var(--mx, 50%) - 18%),
+      rgba(255, 255, 255, 0.32) calc(var(--mx, 50%) - 3%),
+      rgba(255, 255, 255, 0.08) calc(var(--mx, 50%) + 12%),
+      transparent calc(var(--mx, 50%) + 28%)
+    );
+  mix-blend-mode: screen;
+  transition: opacity 220ms ease-out;
 }
 
 .gacha-tilt-shell {
   transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   transform-style: preserve-3d;
 }
 
 .gacha-tilt-shell[data-tilting='true'] {
-  transition: transform 40ms linear;
+  transition: transform 45ms linear;
 }
 
+/* 实体卡牌基础投影与厚卡边缘立体感 */
+.gacha-card-elevation {
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.22),
+    0 12px 24px -10px rgba(0, 0, 0, 0.42),
+    0 1px 0 rgba(255, 255, 255, 0.14) inset;
+}
+
+.gacha-tilt-shell[data-tilting='true'] .gacha-card-elevation {
+  box-shadow:
+    calc(var(--ry, 0deg) * -0.7) calc(var(--rx, 0deg) * 0.7 + 16px) 32px -12px rgba(0, 0, 0, 0.55),
+    0 3px 6px rgba(0, 0, 0, 0.28);
+}
+
+/* 所有实体卡共通的覆膜镜面高光（模拟光面/珠光塑封卡的真实环境反射） */
+.gacha-card-glare {
+  opacity: calc(0.12 + var(--holo-op, 0) * 0.65);
+  background:
+    radial-gradient(
+      ellipse 78% 62% at var(--mx, 50%) var(--my, 35%),
+      rgba(255, 255, 255, 0.46) 0%,
+      rgba(255, 255, 255, 0.14) 36%,
+      transparent 72%
+    );
+  mix-blend-mode: soft-light;
+  transition: opacity 220ms ease-out;
+}
+
+/* 稀有卡（SR）拉丝金属斜向冷光 */
+.gacha-foil-metallic {
+  opacity: calc(0.18 + var(--holo-op, 0) * 0.58);
+  background-image:
+    linear-gradient(
+      118deg,
+      transparent 16%,
+      rgba(186, 230, 253, 0.24) 34%,
+      rgba(255, 255, 255, 0.45) 48%,
+      rgba(56, 189, 248, 0.22) 60%,
+      transparent 78%
+    ),
+    repeating-linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0.04) 0px,
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  background-size: 220% 220%, 100% 100%;
+  background-position: var(--bg-x, 50%) var(--bg-y, 50%), 0 0;
+  mix-blend-mode: color-dodge;
+  transition: opacity 220ms ease-out;
+}
+
+/* 隐藏卡（SSR / UR）多层全息彩虹光栅 + 细碎闪粉 */
+.gacha-foil-holo {
+  opacity: calc(0.26 + var(--holo-op, 0) * 0.64);
+  background-image:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 110, 199, 0.22) 0%,
+      rgba(255, 214, 102, 0.24) 14%,
+      rgba(110, 255, 188, 0.22) 28%,
+      rgba(96, 195, 255, 0.26) 42%,
+      rgba(186, 128, 255, 0.24) 56%,
+      rgba(255, 110, 199, 0.22) 70%
+    ),
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.58) 0%,
+      rgba(255, 255, 255, 0.12) 32%,
+      transparent 66%
+    );
+  background-size: 240% 240%, 100% 100%;
+  background-position: var(--bg-x, 50%) var(--bg-y, 50%), 0 0;
+  mix-blend-mode: color-dodge;
+  transition: opacity 220ms ease-out;
+}
+
+.gacha-foil-prismatic {
+  opacity: calc(0.32 + var(--holo-op, 0) * 0.68);
+  background-image:
+    repeating-linear-gradient(
+      122deg,
+      rgba(255, 234, 138, 0.34) 0%,
+      rgba(255, 168, 76, 0.28) 13%,
+      rgba(255, 114, 182, 0.24) 26%,
+      rgba(122, 226, 255, 0.24) 40%,
+      rgba(254, 240, 138, 0.36) 54%,
+      rgba(245, 158, 11, 0.3) 68%
+    ),
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 252, 224, 0.68) 0%,
+      rgba(251, 191, 36, 0.24) 32%,
+      transparent 68%
+    );
+  background-size: 260% 260%, 100% 100%;
+  background-position: var(--bg-x, 50%) var(--bg-y, 50%), 0 0;
+  mix-blend-mode: color-dodge;
+  transition: opacity 220ms ease-out;
+}
+
+/* 细碎闪粉微粒层（用于大/小隐藏卡的实体闪卡工艺感） */
+.gacha-card-sparkle-grain {
+  opacity: calc(0.18 + var(--holo-op, 0) * 0.45);
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.85) 0.7px, transparent 1px),
+    radial-gradient(rgba(254, 240, 138, 0.75) 0.6px, transparent 1px);
+  background-size: 22px 22px, 31px 31px;
+  background-position: var(--grain-x, 0px) var(--grain-y, 0px), calc(var(--grain-x, 0px) * -0.7) calc(var(--grain-y, 0px) * -0.7);
+  mix-blend-mode: overlay;
+  transition: opacity 220ms ease-out;
+}
+
+/* 保留兼容旧类名 */
 .gacha-holo-sheen {
   opacity: var(--holo-op, 0);
   background:
@@ -571,50 +806,56 @@
   animation: gacha-deal-in 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--deal-delay, 0ms) both;
 }
 
+/* 撕断瞬间：箔条顺着向右拉的物理惯性向右上方翻滚弹飞 */
 @keyframes gacha-strip-fly {
   0% {
     opacity: 1;
-    transform: translate3d(-14px, -18px, 0) rotate(-26deg) scale(1);
+    transform: translate3d(10px, -16px, 0) rotate(22deg) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate3d(-130px, -150px, 0) rotate(-68deg) scale(0.82);
+    transform: translate3d(175px, -155px, 0) rotate(68deg) scale(0.84);
   }
 }
 
 .gacha-strip-fly {
-  animation: gacha-strip-fly 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: gacha-strip-fly 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
+/* 撕断瞬间袋身先轻微回弹再向下滑落退出，露出内部卡牌 */
 @keyframes gacha-pack-drop {
   0% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0) rotate(1.5deg) scale(1);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(-3px, 6px, 0) rotate(-1deg) scale(0.99);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, 88px, 0) scale(0.88);
+    transform: translate3d(0, 96px, 0) rotate(-2deg) scale(0.88);
   }
 }
 
 .gacha-pack-drop {
-  animation: gacha-pack-drop 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: gacha-pack-drop 400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 @keyframes gacha-inner-cards-rise {
   0% {
-    opacity: 0.9;
-    transform: translate3d(0, 14px, 0) scale(0.92);
+    opacity: 1;
+    transform: translate3d(0, 6px, 0) scale(0.96);
   }
   55% {
     opacity: 1;
-    transform: translate3d(0, -28px, 0) scale(1.04);
+    transform: translate3d(0, -18px, 0) scale(1.03);
   }
   100% {
     opacity: 0;
-    transform: translate3d(0, -56px, 0) scale(1.12);
+    transform: translate3d(0, -32px, 0) scale(1.08);
   }
 }
 
@@ -628,7 +869,7 @@
     transform: translateX(-120%);
   }
   100% {
-    transform: translateX(220%);
+    transform: translateX(260%);
   }
 }
 

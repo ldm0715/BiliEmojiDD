@@ -31,7 +31,7 @@ import {
   type GachaPoolStats,
   type GachaStoreData
 } from '@/lib/gacha'
-import { GachaBoosterPack, GachaFlipCard } from './GachaCardView'
+import { GachaBoosterPack, GachaFlipCard, type GachaPackMouthRect } from './GachaCardView'
 import {
   GachaCardInspectDialog,
   GachaOddsCollectionDialog,
@@ -139,6 +139,7 @@ export const DressGachaPanel = memo(function DressGachaPanel({
   const [oddsOpen, setOddsOpen] = useState(false)
   const [inspectItem, setInspectItem] = useState<GachaDrawItem | null>(null)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [previewPullCount, setPreviewPullCount] = useState<1 | 10 | null>(null)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -349,24 +350,46 @@ export const DressGachaPanel = memo(function DressGachaPanel({
     [autoFlipCommon, commitIndices, fireStageCenterBurst]
   )
 
+  const firePackMouthBurst = useCallback(
+    (mouth: GachaPackMouthRect, scarcity: number) => {
+      const theme = getGachaRarityTheme(scarcity)
+      fx.triggerPackOpenBurst(mouth.centerX, mouth.y, mouth.width, {
+        rgb: theme.glowRgb,
+        softHex: theme.glowSoftHex,
+        colors: theme.particleColors,
+        power: scarcityToPower(scarcity)
+      })
+    },
+    [fx]
+  )
+
   const finishTearSequence = useCallback(
-    (items: GachaDrawItem[], originX?: number, originY?: number) => {
+    (items: GachaDrawItem[], mouth?: GachaPackMouthRect) => {
       if (tearCompletedRef.current) return
       tearCompletedRef.current = true
       setTearProgress(1)
       setPhase('bursting')
       const best = items.reduce((m, it) => Math.max(m, it.card.scarcity), 10)
-      if (originX && originY) {
-        fireBurstAt(originX, originY, best)
+      if (mouth) {
+        firePackMouthBurst(mouth, best)
       } else {
-        fireStageCenterBurst(best)
+        const el = stageRef.current
+        const rect = el?.getBoundingClientRect()
+        firePackMouthBurst(
+          {
+            centerX: rect ? rect.left + rect.width / 2 : window.innerWidth / 2,
+            y: rect ? rect.top + rect.height * 0.34 : window.innerHeight * 0.36,
+            width: 280
+          },
+          best
+        )
       }
       const t = window.setTimeout(() => {
         enterRevealPhase(items, false)
       }, 420)
       timersRef.current.push(t)
     },
-    [enterRevealPhase, fireBurstAt, fireStageCenterBurst]
+    [enterRevealPhase, firePackMouthBurst]
   )
 
   const handleDraw = useCallback(
@@ -398,6 +421,7 @@ export const DressGachaPanel = memo(function DressGachaPanel({
         return
       }
 
+      setPreviewPullCount(null)
       setTearProgress(0)
       setFlippedSet(new Set())
       setPhase('tearing')
@@ -406,7 +430,7 @@ export const DressGachaPanel = memo(function DressGachaPanel({
   )
 
   const handleTearDrag = useCallback(
-    (progress: number, clientX: number, clientY: number) => {
+    (progress: number, clientX: number, clientY: number, mouth?: GachaPackMouthRect) => {
       if (phase !== 'tearing' || tearCompletedRef.current) return
       setTearProgress(progress)
 
@@ -417,35 +441,36 @@ export const DressGachaPanel = memo(function DressGachaPanel({
         fx.emitTearSparks(clientX, clientY, theme.particleColors, 0.7 + progress * 0.9)
       }
 
-      if (progress >= 0.78) {
-        finishTearSequence(drawnItems, clientX || undefined, clientY || undefined)
+      if (progress >= 0.94) {
+        finishTearSequence(drawnItems, mouth)
       }
     },
     [phase, drawnItems, maxBatchScarcity, fx, finishTearSequence]
   )
 
   const handleQuickOpenPack = useCallback(
-    (originX: number, originY: number) => {
+    (mouth: GachaPackMouthRect) => {
       if (phase !== 'tearing' || tearCompletedRef.current) return
       if (autoTearRafRef.current !== null) return
       const started = performance.now()
       const duration = 380
       const theme = getGachaRarityTheme(maxBatchScarcity)
+      const halfW = mouth.width * 0.46
       const step = (now: number): void => {
         const p = Math.min(1, (now - started) / duration)
         const eased = 1 - (1 - p) ** 2.6
         setTearProgress(eased)
         if (now - lastSparkAtRef.current > 36) {
           lastSparkAtRef.current = now
-          // 沿封口从左到右发射撕裂星火
-          const tipX = originX - 110 + eased * 220
-          fx.emitTearSparks(tipX, originY, theme.particleColors, 0.9 + eased * 0.8)
+          // 沿真实封口宽度从左到右发射撕裂星火
+          const tipX = mouth.centerX - halfW + eased * halfW * 2
+          fx.emitTearSparks(tipX, mouth.y, theme.particleColors, 0.9 + eased * 0.8)
         }
         if (p < 1) {
           autoTearRafRef.current = requestAnimationFrame(step)
         } else {
           autoTearRafRef.current = null
-          finishTearSequence(drawnItems, originX, originY)
+          finishTearSequence(drawnItems, mouth)
         }
       }
       autoTearRafRef.current = requestAnimationFrame(step)
@@ -582,7 +607,26 @@ export const DressGachaPanel = memo(function DressGachaPanel({
               checked={autoFlipCommon}
               onCheckedChange={(checked) => {
                 setAutoFlipCommon(checked)
-                if (checked) setSkipAnim(false)
+                if (checked) {
+                  setSkipAnim(false)
+                  // 若当前正处于翻牌阶段，立即翻开剩余的普通与稀有卡（仅保留大/小隐藏手动翻开）
+                  if (phase === 'reveal' && drawnItems.length > 0) {
+                    const commonToFlip: number[] = []
+                    drawnItems.forEach((it, idx) => {
+                      if (it.card.scarcity < 30 && !flippedSet.has(idx)) {
+                        commonToFlip.push(idx)
+                      }
+                    })
+                    if (commonToFlip.length > 0) {
+                      setFlippedSet((prev) => {
+                        const next = new Set(prev)
+                        for (const idx of commonToFlip) next.add(idx)
+                        return next
+                      })
+                      commitIndices(commonToFlip)
+                    }
+                  }
+                }
               }}
             />
             <Sparkles className="size-3 text-fuchsia-500" />
@@ -674,6 +718,10 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                 coverUrl={selectedSummary.imageCover}
                 title={selectedSummary.name || pool.name}
                 priceYuan={selectedSummary.salePriceYuan}
+                cardCount={pool.cards.length}
+                thickPack={
+                  phase === 'idle' ? previewPullCount === 10 : drawnItems.length >= 10
+                }
                 tearing={phase === 'tearing'}
                 bursting={phase === 'bursting'}
                 tearProgress={tearProgress}
@@ -688,6 +736,10 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                   <Button
                     size="md"
                     variant="secondary"
+                    onMouseEnter={() => setPreviewPullCount(1)}
+                    onMouseLeave={() => setPreviewPullCount(null)}
+                    onFocus={() => setPreviewPullCount(1)}
+                    onBlur={() => setPreviewPullCount(null)}
                     onClick={() => handleDraw(1)}
                     className="min-w-28"
                   >
@@ -697,6 +749,10 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                   <Button
                     size="md"
                     variant="primary"
+                    onMouseEnter={() => setPreviewPullCount(10)}
+                    onMouseLeave={() => setPreviewPullCount(null)}
+                    onFocus={() => setPreviewPullCount(10)}
+                    onBlur={() => setPreviewPullCount(null)}
                     onClick={() => handleDraw(10)}
                     className="min-w-28"
                   >
@@ -714,9 +770,11 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                     variant="secondary"
                     onClick={() => {
                       const rect = stageRef.current?.getBoundingClientRect()
-                      const cx = rect ? rect.left + rect.width / 2 : window.innerWidth / 2
-                      const cy = rect ? rect.top + rect.height * 0.36 : window.innerHeight * 0.4
-                      handleQuickOpenPack(cx, cy)
+                      handleQuickOpenPack({
+                        centerX: rect ? rect.left + rect.width / 2 : window.innerWidth / 2,
+                        y: rect ? rect.top + rect.height * 0.3 : window.innerHeight * 0.34,
+                        width: 280
+                      })
                     }}
                   >
                     立即拆包

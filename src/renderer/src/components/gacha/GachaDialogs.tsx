@@ -248,7 +248,7 @@ export const GachaOddsCollectionDialog = memo(function GachaOddsCollectionDialog
                           : 'cursor-default border-border/60 opacity-55'
                       )}
                     >
-                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-neutral-950">
                         <BiliImage
                           src={biliThumbUrl(card.cardImg, 400)}
                           fallbackSrc={card.cardImg}
@@ -260,17 +260,17 @@ export const GachaOddsCollectionDialog = memo(function GachaOddsCollectionDialog
                           )}
                         />
                         {unlocked && (
-                          <span className="absolute top-1.5 right-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                          <span className="absolute top-1.5 right-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white ring-1 ring-white/20 tabular-nums backdrop-blur-xs">
                             ×{cnt}
                           </span>
                         )}
-                      </div>
-                      <div className="space-y-0.5 px-2 py-1.5">
-                        <div className="truncate text-xs font-medium text-foreground">
-                          {card.cardName}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground tabular-nums">
-                          {formatProbability(card.probability)}
+                        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pt-7 pb-1.5">
+                          <div className="truncate text-[11px] font-medium text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                            {card.cardName}
+                          </div>
+                          <div className="text-[10px] text-white/70 tabular-nums">
+                            {formatProbability(card.probability)}
+                          </div>
                         </div>
                       </div>
                     </button>

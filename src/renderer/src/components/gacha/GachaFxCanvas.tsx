@@ -32,10 +32,36 @@ interface GlowBurst {
   intensity: number
 }
 
+interface PackPlumeBurst {
+  x: number
+  y: number
+  mouthWidth: number
+  rgb: string
+  softHex: string
+  life: number
+  maxLife: number
+  plumeHeight: number
+  rayCount: number
+  raySeeds: Array<{ offset: number; angle: number; width: number; lenScale: number }>
+  intensity: number
+}
+
 export interface GachaFxController {
   /** 撕口前沿持续喷出细碎星火（传入 viewport 坐标） */
   emitTearSparks: (clientX: number, clientY: number, colors: string[], intensity?: number) => void
-  /** 撕开瞬间 / 翻出隐藏款时的体积光爆 + 镜头耀斑 + 拖尾星尘 */
+  /** 卡包撕开瞬间：从顶部袋口向上扇形喷涌的体积光柱、袋口炽白光缝与喷泉星尘 */
+  triggerPackOpenBurst: (
+    mouthCenterX: number,
+    mouthY: number,
+    mouthWidth: number,
+    opts: {
+      rgb: string
+      softHex: string
+      colors: string[]
+      power: 'normal' | 'rare' | 'epic' | 'legendary'
+    }
+  ) => void
+  /** 翻出隐藏款时的中心体积光爆 + 镜头耀斑 + 拖尾星尘 */
   triggerBurst: (
     clientX: number,
     clientY: number,
@@ -51,12 +77,13 @@ export interface GachaFxController {
 
 /**
  * 高帧率按需 Canvas 2D 光学与粒子渲染器：
- * - 使用 lighter 混合模式绘制柔焦体积光、镜头耀斑、光环冲击波与拖尾星火
+ * - 使用 lighter 混合模式绘制袋口喷涌体积光、柔焦光爆、镜头耀斑与拖尾星火
  * - 无活跃特效时立即停止 rAF 循环，空闲 CPU 占用为 0
  */
 export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): GachaFxController {
   const sparksRef = useRef<SparkParticle[]>([])
   const burstsRef = useRef<GlowBurst[]>([])
+  const plumesRef = useRef<PackPlumeBurst[]>([])
   const rafRef = useRef<number | null>(null)
 
   const stopLoop = useCallback(() => {
@@ -92,6 +119,100 @@ export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): Gach
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, rect.width, rect.height)
     ctx.globalCompositeOperation = 'lighter'
+
+    // 0. 绘制从卡包顶部袋口向上喷涌的体积光束、袋口炽亮光缝与上半球光穹
+    const plumes = plumesRef.current
+    for (let i = plumes.length - 1; i >= 0; i -= 1) {
+      const p = plumes[i]
+      p.life += 1
+      if (p.life >= p.maxLife) {
+        plumes.splice(i, 1)
+        continue
+      }
+      const t = p.life / p.maxLife
+      const easeOut = 1 - (1 - t) ** 3
+      const fade = t < 0.14 ? t / 0.14 : Math.max(0, 1 - (t - 0.14) / 0.86)
+      const halfW = p.mouthWidth * 0.5
+      const curHeight = p.plumeHeight * (0.28 + easeOut * 0.88)
+
+      // 0a. 袋口向外倾泻的柔焦扇形光幕（严格从袋口 y 向上展开，下方被袋身截断）
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, rect.width, p.y + 18)
+      ctx.clip()
+
+      const topSpread = halfW * (1.85 + easeOut * 1.45)
+      const coneGrad = ctx.createLinearGradient(p.x, p.y + 6, p.x, p.y - curHeight)
+      coneGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.88 * fade * p.intensity).toFixed(3)})`)
+      coneGrad.addColorStop(0.16, `rgba(${p.rgb}, ${(0.56 * fade * p.intensity).toFixed(3)})`)
+      coneGrad.addColorStop(0.55, `rgba(${p.rgb}, ${(0.18 * fade * p.intensity).toFixed(3)})`)
+      coneGrad.addColorStop(1, `rgba(${p.rgb}, 0)`)
+      ctx.fillStyle = coneGrad
+      ctx.beginPath()
+      ctx.moveTo(p.x - halfW * 0.96, p.y + 4)
+      ctx.lineTo(p.x + halfW * 0.96, p.y + 4)
+      ctx.lineTo(p.x + topSpread, p.y - curHeight)
+      ctx.lineTo(p.x - topSpread, p.y - curHeight)
+      ctx.closePath()
+      ctx.fill()
+
+      // 0b. 多束从袋口不同位置射出的柔焦体积光羽（定向向上扇形发散）
+      for (const seed of p.raySeeds) {
+        const originX = p.x + seed.offset * halfW
+        const len = curHeight * seed.lenScale
+        const endW = seed.width * (1.6 + easeOut * 1.3)
+        ctx.save()
+        ctx.translate(originX, p.y + 2)
+        ctx.rotate(seed.angle * (0.75 + easeOut * 0.35))
+        const rGrad = ctx.createLinearGradient(0, 0, 0, -len)
+        rGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.52 * fade * p.intensity).toFixed(3)})`)
+        rGrad.addColorStop(0.28, `rgba(${p.rgb}, ${(0.32 * fade * p.intensity).toFixed(3)})`)
+        rGrad.addColorStop(1, `rgba(${p.rgb}, 0)`)
+        ctx.fillStyle = rGrad
+        ctx.beginPath()
+        ctx.moveTo(-seed.width * 0.22, 0)
+        ctx.lineTo(seed.width * 0.22, 0)
+        ctx.lineTo(endW, -len)
+        ctx.lineTo(-endW, -len)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+      }
+
+      // 0c. 袋口上方扩散的半椭圆柔和光穹
+      const domeRx = halfW * (1.35 + easeOut * 1.6)
+      const domeRy = curHeight * 0.62
+      ctx.save()
+      ctx.translate(p.x, p.y)
+      ctx.scale(1, domeRy / Math.max(1, domeRx))
+      const domeGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, domeRx)
+      domeGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.82 * fade * p.intensity).toFixed(3)})`)
+      domeGrad.addColorStop(0.28, `rgba(${p.rgb}, ${(0.48 * fade * p.intensity).toFixed(3)})`)
+      domeGrad.addColorStop(0.65, `rgba(${p.rgb}, ${(0.14 * fade * p.intensity).toFixed(3)})`)
+      domeGrad.addColorStop(1, `rgba(${p.rgb}, 0)`)
+      ctx.fillStyle = domeGrad
+      ctx.beginPath()
+      ctx.arc(0, 0, domeRx, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+      ctx.restore()
+
+      // 0d. 紧贴袋口横向拉长的炽白光缝（模拟卡包内部强光从撕口瞬间泄出）
+      const slitW = halfW * (1.15 + easeOut * 0.65)
+      const slitH = Math.max(6, 18 * (1 - t * 0.55))
+      ctx.save()
+      ctx.translate(p.x, p.y)
+      ctx.scale(1, slitH / Math.max(1, slitW))
+      const slitGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, slitW)
+      slitGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.96 * fade * p.intensity).toFixed(3)})`)
+      slitGrad.addColorStop(0.42, `rgba(${p.rgb}, ${(0.62 * fade * p.intensity).toFixed(3)})`)
+      slitGrad.addColorStop(1, `rgba(${p.rgb}, 0)`)
+      ctx.fillStyle = slitGrad
+      ctx.beginPath()
+      ctx.arc(0, 0, slitW, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
 
     // 1. 绘制柔焦体积光爆、柔和光束与冲击波光环
     const bursts = burstsRef.current
@@ -233,7 +354,7 @@ export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): Gach
 
     ctx.globalCompositeOperation = 'source-over'
 
-    if (sparks.length > 0 || bursts.length > 0) {
+    if (sparks.length > 0 || bursts.length > 0 || plumes.length > 0) {
       rafRef.current = requestAnimationFrame(tick)
     } else {
       ctx.clearRect(0, 0, rect.width, rect.height)
@@ -261,11 +382,11 @@ export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): Gach
       }
       const count = Math.max(3, Math.round(5 * intensity))
       for (let i = 0; i < count; i += 1) {
-        // 火花主要朝左上方和上方飞溅，贴合向右撕开的力学方向
-        const angle = -Math.PI * (0.2 + Math.random() * 0.75)
-        const speed = 1.8 + Math.random() * 4.4
+        // 火花主要朝右上方与上方飞溅，贴合向右撕开拉扯的物理惯性
+        const angle = -Math.PI * (0.08 + Math.random() * 0.56)
+        const speed = 2.0 + Math.random() * 4.6
         const vx = Math.cos(angle) * speed
-        const vy = Math.sin(angle) * speed - 0.8
+        const vy = Math.sin(angle) * speed - 0.9
         list.push({
           x: cx,
           y: cy,
@@ -284,6 +405,98 @@ export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): Gach
           vrot: (Math.random() - 0.5) * 0.25
         })
       }
+      ensureRunning()
+    },
+    [canvasRef, ensureRunning]
+  )
+
+  const triggerPackOpenBurst = useCallback(
+    (
+      mouthCenterX: number,
+      mouthY: number,
+      mouthWidth: number,
+      opts: {
+        rgb: string
+        softHex: string
+        colors: string[]
+        power: 'normal' | 'rare' | 'epic' | 'legendary'
+      }
+    ) => {
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const rect = canvas.getBoundingClientRect()
+      const cx = mouthCenterX - rect.left
+      const cy = mouthY - rect.top
+      const mw = Math.max(160, Math.min(440, mouthWidth || 280))
+
+      const cfg =
+        opts.power === 'legendary'
+          ? { height: 420, rays: 9, sparks: 74, maxLife: 44, intensity: 1.08 }
+          : opts.power === 'epic'
+            ? { height: 350, rays: 7, sparks: 54, maxLife: 38, intensity: 0.96 }
+            : opts.power === 'rare'
+              ? { height: 280, rays: 5, sparks: 36, maxLife: 32, intensity: 0.84 }
+              : { height: 220, rays: 4, sparks: 24, maxLife: 28, intensity: 0.72 }
+
+      const raySeeds: PackPlumeBurst['raySeeds'] = []
+      for (let i = 0; i < cfg.rays; i += 1) {
+        const u = cfg.rays === 1 ? 0 : (i / (cfg.rays - 1)) * 2 - 1 // -1 ~ 1
+        raySeeds.push({
+          offset: u * 0.78 + (Math.random() - 0.5) * 0.1,
+          angle: u * 0.62 + (Math.random() - 0.5) * 0.08,
+          width: 14 + (1 - Math.abs(u) * 0.4) * 18,
+          lenScale: 0.72 + (1 - Math.abs(u) * 0.35) * 0.35 + Math.random() * 0.14
+        })
+      }
+
+      plumesRef.current.push({
+        x: cx,
+        y: cy,
+        mouthWidth: mw,
+        rgb: opts.rgb,
+        softHex: opts.softHex,
+        life: 0,
+        maxLife: cfg.maxLife,
+        plumeHeight: cfg.height,
+        rayCount: cfg.rays,
+        raySeeds,
+        intensity: cfg.intensity
+      })
+
+      // 从整条袋口宽度向上喷泉式涌出的拖尾星火与星芒
+      const list = sparksRef.current
+      if (list.length > 220) {
+        list.splice(0, list.length - 150)
+      }
+      for (let i = 0; i < cfg.sparks; i += 1) {
+        const u = Math.random() * 2 - 1
+        const spawnX = cx + u * mw * 0.46
+        const spawnY = cy + (Math.random() - 0.5) * 6
+        // 粒子呈向上扇形喷涌，边缘偏斜、中部直冲上方
+        const angle = -Math.PI / 2 + u * 0.72 + (Math.random() - 0.5) * 0.32
+        const speed = 3.2 + Math.random() * (opts.power === 'legendary' ? 10.5 : 7.8)
+        const kind: SparkParticle['kind'] =
+          i % 3 === 0 ? 'streak' : i % 3 === 1 ? 'star' : 'confetti'
+        list.push({
+          x: spawnX,
+          y: spawnY,
+          px: spawnX,
+          py: spawnY,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.4,
+          size: kind === 'star' ? 2.6 + Math.random() * 3.4 : 2.0 + Math.random() * 3.0,
+          color: opts.colors[i % opts.colors.length],
+          life: 0,
+          maxLife: 28 + Math.floor(Math.random() * 26),
+          gravity: kind === 'confetti' ? 0.16 : 0.08,
+          drag: kind === 'streak' ? 0.94 : 0.96,
+          kind,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 0.28
+        })
+      }
+
       ensureRunning()
     },
     [canvasRef, ensureRunning]
@@ -366,6 +579,7 @@ export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): Gach
   const clear = useCallback(() => {
     sparksRef.current = []
     burstsRef.current = []
+    plumesRef.current = []
     stopLoop()
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
@@ -375,7 +589,7 @@ export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): Gach
   }, [canvasRef, stopLoop])
 
   return useMemo(
-    () => ({ emitTearSparks, triggerBurst, clear }),
-    [emitTearSparks, triggerBurst, clear]
+    () => ({ emitTearSparks, triggerPackOpenBurst, triggerBurst, clear }),
+    [emitTearSparks, triggerPackOpenBurst, triggerBurst, clear]
   )
 }

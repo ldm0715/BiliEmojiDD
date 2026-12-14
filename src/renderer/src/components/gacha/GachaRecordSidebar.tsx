@@ -313,7 +313,7 @@ export const GachaRecordSidebar = memo(function GachaRecordSidebar({
                           card.scarcity >= 30 ? theme.borderClass : 'border-border/70'
                         )}
                       >
-                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-muted/40">
+                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-neutral-950">
                           <BiliImage
                             src={biliThumbUrl(card.cardImg, 240)}
                             fallbackSrc={card.cardImg}
@@ -324,19 +324,21 @@ export const GachaRecordSidebar = memo(function GachaRecordSidebar({
                           {card.scarcity >= 20 && (
                             <span
                               className={cn(
-                                'pointer-events-none absolute top-1 left-1 rounded-full px-1.5 py-0.5 text-[9px] leading-none',
+                                'pointer-events-none absolute top-1 left-1 rounded-full px-1.5 py-0.5 text-[9px] leading-none ring-1 ring-white/25',
                                 theme.badgeClass
                               )}
                             >
                               {theme.shortLabel}
                             </span>
                           )}
-                          <span className="pointer-events-none absolute top-1 right-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] leading-none font-semibold text-white tabular-nums">
+                          <span className="pointer-events-none absolute top-1 right-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] leading-none font-semibold text-white ring-1 ring-white/20 tabular-nums backdrop-blur-xs">
                             ×{count}
                           </span>
-                        </div>
-                        <div className="truncate px-1.5 py-1 text-[10px] font-medium text-foreground">
-                          {card.cardName}
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-1.5 pt-6 pb-1">
+                            <div className="truncate text-[10px] font-medium text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                              {card.cardName}
+                            </div>
+                          </div>
                         </div>
                       </button>
                     )
