@@ -206,7 +206,8 @@ export function parseDressFeedItem(raw: unknown): DressCollectionSummary {
   const name = typeof raw.act_name === 'string' ? raw.act_name.trim() : ''
   const imageCover = normalizeOptionalUrl(optionalStr(raw, 'act_pic'))
   const rawPrice = optionalInt(raw, 'sale_price')
-  const salePriceYuan = rawPrice !== null ? rawPrice / 100 : null
+  // dlc_act 接口价格单位为千分之一元（如 9900 表示 9.9 元）
+  const salePriceYuan = rawPrice !== null && rawPrice > 0 ? rawPrice / 1000 : null
   const isCollection = Boolean(dlcActId && dlcLotteryId && name)
 
   return {
@@ -262,7 +263,8 @@ export function parseMyDressLotteryItem(
       actRaw.actSquareImg
   )
   const rawPrice = optionalInt(lotteryRaw, 'price')
-  const salePriceYuan = rawPrice !== null && rawPrice > 0 ? rawPrice / 100 : null
+  // dlc_act/act/basic 的 lottery price 单位同样为千分之一元（如 9900 表示 9.9 元）
+  const salePriceYuan = rawPrice !== null && rawPrice > 0 ? rawPrice / 1000 : null
   const ownedCount = optionalInt(lotteryRaw, 'item_owned_cnt')
   const totalCount = optionalInt(lotteryRaw, 'item_total_cnt')
 

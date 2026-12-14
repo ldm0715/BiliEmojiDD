@@ -325,7 +325,7 @@ describe('emoji, dress, live APIs', () => {
       dlcActId: '112882',
       dlcLotteryId: '112883',
       imageCover: 'https://i0.hdslb.com/bfs/garb/demo.jpg',
-      salePriceYuan: 99,
+      salePriceYuan: 9.9,
       isCollection: true,
       categoryName: '收藏集'
     })
@@ -581,6 +581,7 @@ describe('emoji, dress, live APIs', () => {
       key: 'dlc:100868:100869',
       name: '装扮小姐姐收藏集 · 生日庆典',
       imageCover: 'https://i0.hdslb.com/bfs/lot1.jpg',
+      salePriceYuan: 9.9,
       ownedCount: 2,
       totalCount: 8,
       cardNum: 5,
@@ -590,6 +591,7 @@ describe('emoji, dress, live APIs', () => {
       key: 'dlc:270:240',
       name: '2233·鎏金日 · 2023最美的夜',
       imageCover: 'https://i0.hdslb.com/bfs/act270.jpg',
+      salePriceYuan: null,
       ownedCount: 0,
       totalCount: 23,
       cardNum: 1,

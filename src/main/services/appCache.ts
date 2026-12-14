@@ -181,11 +181,11 @@ export class AppCacheManager {
   }
 
   async getDressFeedAsync(site: number): Promise<DressFeedPage | null> {
-    return this.apiStore.getJsonAsync<DressFeedPage>(`dress:feed:${site}`, TTL_DRESS_SEARCH_MS)
+    return this.apiStore.getJsonAsync<DressFeedPage>(`dress:feed:v2:${site}`, TTL_DRESS_SEARCH_MS)
   }
 
   async putDressFeedAsync(site: number, page: DressFeedPage): Promise<void> {
-    await this.apiStore.putJsonAsync(`dress:feed:${site}`, page)
+    await this.apiStore.putJsonAsync(`dress:feed:v2:${site}`, page)
   }
 
   async getDressHotRankAsync(type: DressHotRankType, page: number): Promise<DressHotPage | null> {
@@ -204,7 +204,7 @@ export class AppCacheManager {
     const fp = cookieFingerprint(cookie)
     if (!fp) return null
     return this.apiStore.getJsonAsync<DressCollectionSummary[]>(
-      `dress:mine:${fp}`,
+      `dress:mine:v2:${fp}`,
       TTL_MY_DRESS_MS
     )
   }
@@ -215,7 +215,7 @@ export class AppCacheManager {
   ): Promise<void> {
     const fp = cookieFingerprint(cookie)
     if (!fp) return
-    await this.apiStore.putJsonAsync(`dress:mine:${fp}`, items)
+    await this.apiStore.putJsonAsync(`dress:mine:v2:${fp}`, items)
   }
 
   private dressCollectionKey(actId: string, lotteryId: string, cookie?: string): string {
