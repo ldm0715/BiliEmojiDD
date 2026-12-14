@@ -380,6 +380,25 @@
   }
 }
 
+@keyframes bili-pane-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* KeepAlivePane 统一进场动画：首进挂载与后续保活切回均播放轻柔的纯 GPU 淡入上浮，且动画结束后不留 transform 堆叠上下文 */
+@utility page-pane-enter {
+  animation: bili-pane-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 /* 骨架屏扫光层 */
 @utility skeleton-shimmer {
   position: relative;
@@ -592,30 +611,13 @@
     );
 }
 
-/* 铝箔四角张力斜向褶皱（厚卡包四角被卡片顶角撑紧时产生的微折光） */
+/* 铝箔四角张力斜向褶皱（厚卡包四角被卡片顶角撑紧时产生的微折光，纯多层渐变避免额外 mask-image 离屏纹理） */
 .gacha-pouch-creases {
   background-image:
-    linear-gradient(132deg, rgba(255, 255, 255, 0.26) 0%, transparent 14%),
-    linear-gradient(228deg, rgba(255, 255, 255, 0.24) 0%, transparent 14%),
-    linear-gradient(48deg, rgba(255, 255, 255, 0.2) 0%, transparent 13%),
-    linear-gradient(312deg, rgba(255, 255, 255, 0.2) 0%, transparent 13%),
-    /* 顶/底两侧细微纵向挤压褶皱 */
-    repeating-linear-gradient(
-      90deg,
-      transparent 0px,
-      transparent 18px,
-      rgba(255, 255, 255, 0.06) 19px,
-      rgba(0, 0, 0, 0.14) 21px,
-      transparent 23px
-    );
-  mask-image: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.9) 0%,
-    rgba(0, 0, 0, 0.15) 18%,
-    rgba(0, 0, 0, 0.08) 50%,
-    rgba(0, 0, 0, 0.15) 82%,
-    rgba(0, 0, 0, 0.9) 100%
-  );
+    linear-gradient(132deg, rgba(255, 255, 255, 0.24) 0%, transparent 13%),
+    linear-gradient(228deg, rgba(255, 255, 255, 0.22) 0%, transparent 13%),
+    linear-gradient(48deg, rgba(255, 255, 255, 0.18) 0%, transparent 12%),
+    linear-gradient(312deg, rgba(255, 255, 255, 0.18) 0%, transparent 12%);
 }
 
 /* 鼓胀卡包 3D 厚度侧面叠层 */
@@ -864,6 +866,21 @@
   will-change: transform, opacity;
 }
 
+@keyframes gacha-pack-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.gacha-pack-enter {
+  animation: gacha-pack-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes gacha-guide-shimmer {
   0% {
     transform: translateX(-120%);
@@ -881,6 +898,7 @@
   .gacha-card-inner,
   .gacha-tilt-shell,
   .gacha-deal-enter,
+  .gacha-pack-enter,
   .gacha-strip-fly,
   .gacha-pack-drop,
   .gacha-inner-cards-rise,

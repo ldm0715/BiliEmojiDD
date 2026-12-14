@@ -360,7 +360,7 @@ export const GachaOddsCollectionDialog = memo(function GachaOddsCollectionDialog
                             </span>
                           )}
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pt-7 pb-1.5">
-                            <div className="truncate text-[11px] font-medium text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                            <div className="truncate text-[11px] font-medium text-white/95 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
                               {card.cardName}
                             </div>
                             <div className="text-[10px] text-white/70 tabular-nums">

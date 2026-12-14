@@ -162,7 +162,7 @@ export const GachaFlipCard = memo(function GachaFlipCard({
                 {item.card.scarcity >= 20 ? (
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none shadow-sm ring-1 ring-white/30 backdrop-blur-xs',
+                      'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none shadow-sm ring-1 ring-white/30',
                       theme.badgeClass
                     )}
                   >
@@ -186,7 +186,7 @@ export const GachaFlipCard = memo(function GachaFlipCard({
                   <span
                     title={item.card.cardName}
                     className={cn(
-                      'truncate font-medium tracking-[0.01em] text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]',
+                      'truncate font-medium tracking-[0.01em] text-white/95 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]',
                       large ? 'text-xs' : 'text-[11px]'
                     )}
                   >
@@ -236,7 +236,7 @@ export const GachaFlipCard = memo(function GachaFlipCard({
 
               {/* 居中实体徽章 */}
               <div
-                className="relative flex size-12 items-center justify-center rounded-full border bg-black/35 shadow-inner backdrop-blur-xs"
+                className="relative flex size-12 items-center justify-center rounded-full border bg-black/55 shadow-inner"
                 style={{
                   borderColor: `rgba(${theme.glowRgb}, 0.48)`,
                   boxShadow: `0 0 20px rgba(${theme.glowRgb}, 0.25)`
@@ -419,12 +419,7 @@ export const GachaBoosterPack = memo(function GachaBoosterPack({
           if (!isActiveTear) applyTilt(packTiltRef.current, e, isThick ? 13 : 10)
         }}
         onPointerLeave={() => resetTilt(packTiltRef.current)}
-        className={cn(
-          'gacha-tilt-shell relative z-10 w-[clamp(248px,39vh,396px)] transition-[filter] duration-300',
-          isThick
-            ? 'drop-shadow-[0_30px_46px_rgba(0,0,0,0.58)]'
-            : 'drop-shadow-[0_22px_34px_rgba(0,0,0,0.42)]'
-        )}
+        className="gacha-tilt-shell relative z-10 w-[clamp(248px,39vh,396px)]"
       >
         {/* 统一受拉刚体容器：袋身与未撕封口共同承受向右拉力偏转，确保未撕区严丝合缝绝不分离 */}
         <div
@@ -518,7 +513,7 @@ export const GachaBoosterPack = memo(function GachaBoosterPack({
               />
               <div className="pointer-events-none absolute inset-2.5 rounded-lg border border-white/15" />
               <div className="relative flex size-full flex-col items-center justify-center text-white/85">
-                <div className="flex size-12 items-center justify-center rounded-full border border-white/20 bg-white/8 backdrop-blur-xs">
+                <div className="flex size-12 items-center justify-center rounded-full border border-white/20 bg-black/45">
                   <Sparkles className="size-6" style={{ color: theme.glowSoftHex }} />
                 </div>
               </div>
@@ -750,7 +745,10 @@ export const GachaBoosterPack = memo(function GachaBoosterPack({
             if (tearing && !bursting) triggerQuick()
           }}
           className={cn(
-            'relative z-20 overflow-hidden rounded-b-[15px] border border-t-0 border-white/25 bg-[#15171c] shadow-2xl',
+            'relative z-20 overflow-hidden rounded-b-[15px] border border-t-0 border-white/25 bg-[#15171c] transition-shadow duration-300',
+            isThick
+              ? 'shadow-[0_26px_44px_-8px_rgba(0,0,0,0.62)]'
+              : 'shadow-[0_18px_32px_-8px_rgba(0,0,0,0.46)]',
             tearing && !bursting && 'cursor-pointer',
             bursting && 'gacha-pack-drop'
           )}
@@ -818,14 +816,14 @@ export const GachaBoosterPack = memo(function GachaBoosterPack({
 
             {/* 底部印刷风格铭牌 */}
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/92 via-black/55 to-transparent px-4 pt-12 pb-3.5 text-white">
-              <div className="line-clamp-2 text-[13px] leading-snug font-semibold tracking-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
+              <div className="line-clamp-2 text-[13px] leading-snug font-semibold tracking-tight [text-shadow:0_1px_2px_rgba(0,0,0,0.8)]">
                 {title}
               </div>
               <div className="mt-1.5 flex items-center justify-between text-[10px] text-white/75">
                 <span className="font-mono">
                   {priceYuan !== null ? `¥${priceYuan} / 抽` : '收藏集模拟卡包'}
                 </span>
-                <span className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 text-[9px] tracking-wide text-white/90 backdrop-blur-xs">
+                <span className="rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[9px] tracking-wide text-white/90">
                   {cardCount ? `共 ${cardCount} 款 · 含隐藏` : '含隐藏款'}
                 </span>
               </div>

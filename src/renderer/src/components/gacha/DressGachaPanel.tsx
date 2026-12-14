@@ -764,7 +764,7 @@ export const DressGachaPanel = memo(function DressGachaPanel({
               className="max-w-md"
             />
           ) : phase === 'idle' || phase === 'tearing' || phase === 'bursting' ? (
-            <div className="relative z-10 flex flex-col items-center gap-5">
+            <div className="gacha-pack-enter relative z-10 flex flex-col items-center gap-5">
               <GachaBoosterPack
                 coverUrl={selectedSummary.imageCover}
                 title={selectedSummary.name || pool?.name || ''}

@@ -328,7 +328,7 @@ export const GachaRecordSidebar = memo(function GachaRecordSidebar({
                             ×{count}
                           </span>
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-1.5 pt-6 pb-1">
-                            <div className="truncate text-[10px] font-medium text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                            <div className="truncate text-[10px] font-medium text-white/95 [text-shadow:0_1px_2px_rgba(0,0,0,0.85)]">
                               {card.cardName}
                             </div>
                           </div>

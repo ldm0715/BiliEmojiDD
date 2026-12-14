@@ -39,7 +39,7 @@ function KeepAlivePane({
         'absolute inset-0 h-full',
         scrollable ? 'overflow-y-auto' : 'overflow-hidden',
         active
-          ? 'visible z-10 opacity-100 transition-opacity duration-120 ease-out motion-reduce:transition-none'
+          ? 'page-pane-enter visible z-10 opacity-100'
           : 'invisible pointer-events-none z-0 opacity-0 [contain:strict]'
       )}
     >
