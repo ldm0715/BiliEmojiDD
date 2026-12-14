@@ -8,6 +8,7 @@ import {
 } from 'react-virtuoso'
 import {
   ArrowLeft,
+  ArrowUp,
   Check,
   Clock,
   Dices,
@@ -449,6 +450,7 @@ export const DressPage = memo(function DressPage({
   const searchScrollerRef = useRef<HTMLElement | null>(null)
   const tabScrollTopRef = useRef<Record<string, number>>({})
   const tabGridStateRef = useRef<Record<string, GridStateSnapshot>>({})
+  const [showBackToTop, setShowBackToTop] = useState(false)
   const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
   const searchGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS, active && !detail)
   const detailGridTransition = useGridDensityTransition(
@@ -767,6 +769,33 @@ export const DressPage = memo(function DressPage({
   )
 
   const activeViewKey = tab === 'hot' ? `hot:${hotType}` : tab
+  const updateBackToTop = useCallback((top: number) => {
+    setShowBackToTop((prev) => {
+      const next = top > 360
+      return prev === next ? prev : next
+    })
+  }, [])
+
+  const handleScrollToTop = useCallback(() => {
+    tabScrollTopRef.current[activeViewKey] = 0
+    const prev = tabGridStateRef.current[activeViewKey]
+    if (prev) {
+      tabGridStateRef.current[activeViewKey] = { ...prev, scrollTop: 0 }
+    }
+    setShowBackToTop(false)
+    const scroller = searchScrollerRef.current
+    if (scroller) {
+      scroller.scrollTo({ top: 0, behavior: 'smooth' })
+    } else {
+      searchGridRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }, [activeViewKey])
+
+  // 切换 Tab / 榜单时，根据目标视图已记忆的滚动高度同步回到顶部按钮显隐
+  useEffect(() => {
+    updateBackToTop(tabScrollTopRef.current[activeViewKey] ?? 0)
+  }, [activeViewKey, updateBackToTop])
+
   const saveCurrentScrollTop = useCallback(() => {
     const scroller = searchScrollerRef.current
     if (!scroller) return
@@ -1722,6 +1751,7 @@ export const DressPage = memo(function DressPage({
                   onScroll={(e) => {
                     const top = e.currentTarget.scrollTop
                     tabScrollTopRef.current[activeViewKey] = top
+                    updateBackToTop(top)
                     const prev = tabGridStateRef.current[activeViewKey]
                     if (prev) {
                       tabGridStateRef.current[activeViewKey] = { ...prev, scrollTop: top }
@@ -1756,6 +1786,29 @@ export const DressPage = memo(function DressPage({
               </div>
             )}
               </motion.div>
+            </AnimatePresence>
+
+            {/* 回到顶部悬浮按钮：向下滚动超过一屏后出现，存在多选 Dock 时自动上移让位 */}
+            <AnimatePresence>
+              {showBackToTop && visibleResults.length > 0 && (
+                <motion.button
+                  key="dress-back-to-top"
+                  type="button"
+                  initial={{ opacity: 0, y: 12, scale: 0.9 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 10, scale: 0.9 }}
+                  transition={{ duration: 0.18, ease: EASE_OUT }}
+                  onClick={handleScrollToTop}
+                  title="回到顶部"
+                  aria-label="回到顶部"
+                  className={cn(
+                    'focus-ring absolute right-5 z-20 flex size-9 cursor-pointer items-center justify-center rounded-full border border-border/80 bg-card/92 text-foreground shadow-md backdrop-blur-sm transition-[bottom,background-color,border-color,color,transform] duration-200 hover:border-primary/50 hover:bg-card hover:text-primary active:scale-95',
+                    selectionMode ? 'bottom-20' : 'bottom-5'
+                  )}
+                >
+                  <ArrowUp className="size-4" />
+                </motion.button>
+              )}
             </AnimatePresence>
           </div>
 
