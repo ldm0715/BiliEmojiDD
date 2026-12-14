@@ -196,7 +196,7 @@ export const GachaOddsCollectionDialog = memo(function GachaOddsCollectionDialog
       title={`${pool.name} · 概率与图鉴`}
       description={
         pool.ratesSource === 'official'
-          ? '概率取自 B 站官方卡池全站实际出货比例（asset_bag.holding_rate）'
+          ? '概率取自 B 站官方卡池全站实际出货比例'
           : '该卡池未返回官方比例，当前使用 B 站收藏集标准稀有度权重模拟'
       }
       className="sm:max-w-[min(92vw,1260px)]"

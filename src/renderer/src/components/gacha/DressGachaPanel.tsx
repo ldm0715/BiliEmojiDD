@@ -733,7 +733,7 @@ export const DressGachaPanel = memo(function DressGachaPanel({
               />
 
               {phase === 'idle' ? (
-                <div className="flex items-center gap-3">
+                <div className="flex h-10 items-center gap-3">
                   <Button
                     size="md"
                     variant="secondary"
@@ -762,27 +762,13 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                   </Button>
                 </div>
               ) : phase === 'tearing' ? (
-                <div className="flex flex-col items-center gap-2">
+                <div className="flex h-10 items-center justify-center">
                   <p className="text-xs text-muted-foreground">
                     按住顶部封口向右划开，或直接点击卡包一键拆开
                   </p>
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => {
-                      const rect = stageRef.current?.getBoundingClientRect()
-                      handleQuickOpenPack({
-                        centerX: rect ? rect.left + rect.width / 2 : window.innerWidth / 2,
-                        y: rect ? rect.top + rect.height * 0.3 : window.innerHeight * 0.34,
-                        width: 280
-                      })
-                    }}
-                  >
-                    立即拆包
-                  </Button>
                 </div>
               ) : (
-                <div className="h-[52px]" />
+                <div className="h-10" />
               )}
             </div>
           ) : (

@@ -1,4 +1,4 @@
-import type { DressGachaCard } from '@shared/types'
+import type { DressCollectionSummary, DressGachaCard } from '@shared/types'
 
 export interface GachaHistoryEntry {
   id: string
@@ -39,7 +39,64 @@ export interface GachaDrawItem {
 
 const STORAGE_KEY = 'biliEmojiDD:gacha-stats:v2'
 const LEGACY_STORAGE_KEY = 'biliEmojiDD:gacha-stats:v1'
+const LAST_POOL_STORAGE_KEY = 'biliEmojiDD:gacha-last-pool:v1'
 const MAX_HISTORY_PER_POOL = 500
+
+/**
+ * 读取上次选中的模拟抽卡卡池摘要，重开应用后自动恢复
+ */
+export function loadLastGachaPool(): DressCollectionSummary | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_POOL_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<DressCollectionSummary> | null
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.key !== 'string' ||
+      !parsed.key ||
+      typeof parsed.name !== 'string' ||
+      !parsed.name ||
+      typeof parsed.dlcActId !== 'string' ||
+      !parsed.dlcActId ||
+      typeof parsed.dlcLotteryId !== 'string' ||
+      !parsed.dlcLotteryId
+    ) {
+      return null
+    }
+    return {
+      key: parsed.key,
+      id: typeof parsed.id === 'number' && Number.isFinite(parsed.id) ? parsed.id : null,
+      itemId: typeof parsed.itemId === 'string' ? parsed.itemId : null,
+      partId: typeof parsed.partId === 'number' && Number.isFinite(parsed.partId) ? parsed.partId : 0,
+      name: parsed.name,
+      imageCover: typeof parsed.imageCover === 'string' ? parsed.imageCover : null,
+      dlcActId: parsed.dlcActId,
+      dlcLotteryId: parsed.dlcLotteryId,
+      salePriceYuan:
+        typeof parsed.salePriceYuan === 'number' && Number.isFinite(parsed.salePriceYuan)
+          ? parsed.salePriceYuan
+          : null,
+      itemType: typeof parsed.itemType === 'string' ? parsed.itemType : 'dlc_act',
+      isCollection: true,
+      categoryName: typeof parsed.categoryName === 'string' ? parsed.categoryName : '收藏集'
+    }
+  } catch {
+    return null
+  }
+}
+
+export function saveLastGachaPool(summary: DressCollectionSummary | null): void {
+  try {
+    if (!summary) {
+      window.localStorage.removeItem(LAST_POOL_STORAGE_KEY)
+      return
+    }
+    window.localStorage.setItem(LAST_POOL_STORAGE_KEY, JSON.stringify(summary))
+  } catch {
+    // ignore quota error
+  }
+}
 
 export function gachaCardKey(card: Pick<DressGachaCard, 'cardId' | 'cardName'>): string {
   return card.cardId !== null ? `id:${card.cardId}` : `name:${card.cardName}`
