@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Search, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DressCollectionSummary, DressGachaCard, DressGachaPool } from '@shared/types'
@@ -15,6 +15,49 @@ import {
   type GachaPoolStats
 } from '@/lib/gacha'
 import { cn } from '@/lib/utils'
+
+/**
+ * 双帧延迟挂载：弹窗打开首帧先流畅完成弹层入场，下一帧再挂载重卡片网格，
+ * 不降低画质的同时消除点击按钮瞬间的掉帧卡顿
+ */
+function useDeferredDialogBody(open: boolean): boolean {
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    if (!open) {
+      setReady(false)
+      return
+    }
+    let raf2: number | null = null
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setReady(true)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(raf1)
+      if (raf2 !== null) cancelAnimationFrame(raf2)
+    }
+  }, [open])
+  return ready
+}
+
+// 记录已预取过的卡池 key，避免重复悬停反复发起 IPC
+const prefetchedPoolKeys = new Set<string>()
+
+function prefetchGachaPool(item: DressCollectionSummary): void {
+  if (!item.dlcActId || !item.dlcLotteryId) return
+  if (prefetchedPoolKeys.has(item.key)) return
+  prefetchedPoolKeys.add(item.key)
+  // 静默预取卡池数据进主进程磁盘缓存，并预热高清卡包封面
+  void window.api.getDressGachaPool(item.dlcActId, item.dlcLotteryId).catch(() => {
+    prefetchedPoolKeys.delete(item.key)
+  })
+  if (item.imageCover) {
+    const img = new Image()
+    img.decoding = 'async'
+    img.src = biliThumbUrl(item.imageCover, 540)
+  }
+}
 
 interface PoolPickerDialogProps {
   open: boolean
@@ -34,6 +77,33 @@ export const GachaPoolPickerDialog = memo(function GachaPoolPickerDialog({
   const [query, setQuery] = useState('')
   const [searching, setSearching] = useState(false)
   const [remoteResults, setRemoteResults] = useState<DressCollectionSummary[] | null>(null)
+  const bodyReady = useDeferredDialogBody(open)
+  const hoverTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current)
+      }
+    }
+  }, [])
+
+  const schedulePrefetch = (item: DressCollectionSummary): void => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current)
+    }
+    hoverTimerRef.current = window.setTimeout(() => {
+      hoverTimerRef.current = null
+      prefetchGachaPool(item)
+    }, 100)
+  }
+
+  const cancelPrefetch = (): void => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current)
+      hoverTimerRef.current = null
+    }
+  }
 
   const handleSearch = async (): Promise<void> => {
     const kw = query.trim()
@@ -102,11 +172,26 @@ export const GachaPoolPickerDialog = memo(function GachaPoolPickerDialog({
           )}
         </div>
 
-        <div className="max-h-[70vh] overflow-y-auto pr-1">
+        <div className="max-h-[70vh] min-h-[260px] overflow-y-auto pr-1">
           {searching ? (
             <div className="flex items-center justify-center py-12 text-xs text-muted-foreground">
               <Loader2 className="mr-2 size-4 animate-spin" />
               正在搜索收藏集…
+            </div>
+          ) : !bodyReady ? (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+              {Array.from({ length: 12 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-3 rounded-xl border border-border/50 bg-card/70 p-2.5"
+                >
+                  <div className="h-16 w-12 shrink-0 rounded-lg bg-muted/50" />
+                  <div className="flex-1 space-y-2">
+                    <div className="h-3 w-4/5 rounded bg-muted/60" />
+                    <div className="h-2.5 w-1/3 rounded bg-muted/40" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : displayList.length === 0 ? (
             <div className="py-10 text-center text-xs text-muted-foreground">
@@ -120,12 +205,17 @@ export const GachaPoolPickerDialog = memo(function GachaPoolPickerDialog({
                   <button
                     key={item.key}
                     type="button"
+                    onMouseEnter={() => schedulePrefetch(item)}
+                    onMouseLeave={cancelPrefetch}
+                    onFocus={() => prefetchGachaPool(item)}
                     onClick={() => {
+                      cancelPrefetch()
+                      prefetchGachaPool(item)
                       onSelect(item)
                       onOpenChange(false)
                     }}
                     className={cn(
-                      'flex cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-left transition-colors',
+                      'flex cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-left transition-colors [contain:layout_paint] [content-visibility:auto] [contain-intrinsic-size:86px]',
                       isCurrent
                         ? 'border-primary bg-primary/10'
                         : 'border-border/70 bg-card hover:border-primary/40 hover:bg-muted/40'
@@ -178,6 +268,7 @@ export const GachaOddsCollectionDialog = memo(function GachaOddsCollectionDialog
   stats,
   onInspectCard
 }: OddsCollectionDialogProps) {
+  const bodyReady = useDeferredDialogBody(open)
   const groups = useMemo(() => {
     if (!pool) return []
     return SCARCITY_ORDER.map((scarcity) => {
@@ -201,85 +292,96 @@ export const GachaOddsCollectionDialog = memo(function GachaOddsCollectionDialog
       }
       className="sm:max-w-[min(92vw,1260px)]"
     >
-      <div className="max-h-[74vh] space-y-5 overflow-y-auto pr-1">
-        {groups.map(({ scarcity, cards, tierProb }) => {
-          const theme = getGachaRarityTheme(scarcity)
-          const unlockedInTier = cards.filter((c) => (stats.cardCounts[gachaCardKey(c)] ?? 0) > 0).length
-          return (
-            <div key={scarcity} className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <span className={cn('rounded-full px-2.5 py-0.5 text-[11px]', theme.badgeClass)}>
-                    {theme.label}
-                  </span>
-                  <span className="text-muted-foreground tabular-nums">
-                    合计出率 {formatProbability(tierProb)}
+      <div className="max-h-[74vh] min-h-[320px] space-y-5 overflow-y-auto pr-1">
+        {!bodyReady ? (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3">
+            {Array.from({ length: Math.min(pool.cards.length, 12) }).map((_, idx) => (
+              <div
+                key={idx}
+                className="aspect-[3/4] w-full rounded-xl border border-border/50 bg-muted/45"
+              />
+            ))}
+          </div>
+        ) : (
+          groups.map(({ scarcity, cards, tierProb }) => {
+            const theme = getGachaRarityTheme(scarcity)
+            const unlockedInTier = cards.filter((c) => (stats.cardCounts[gachaCardKey(c)] ?? 0) > 0).length
+            return (
+              <div key={scarcity} className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className={cn('rounded-full px-2.5 py-0.5 text-[11px]', theme.badgeClass)}>
+                      {theme.label}
+                    </span>
+                    <span className="text-muted-foreground tabular-nums">
+                      合计出率 {formatProbability(tierProb)}
+                    </span>
+                  </div>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    已解锁 {unlockedInTier} / {cards.length}
                   </span>
                 </div>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  已解锁 {unlockedInTier} / {cards.length}
-                </span>
-              </div>
 
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3">
-                {cards.map((card: DressGachaCard) => {
-                  const key = gachaCardKey(card)
-                  const cnt = stats.cardCounts[key] ?? 0
-                  const unlocked = cnt > 0
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      disabled={!unlocked || !onInspectCard}
-                      onClick={() => {
-                        if (!unlocked || !onInspectCard) return
-                        onInspectCard({
-                          drawId: `odds-${key}`,
-                          pullNo: 0,
-                          cardKey: key,
-                          isNew: false,
-                          card
-                        })
-                      }}
-                      className={cn(
-                        'group relative flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors',
-                        unlocked
-                          ? cn(theme.borderClass, onInspectCard && 'cursor-pointer hover:border-primary/60')
-                          : 'cursor-default border-border/60 opacity-55'
-                      )}
-                    >
-                      <div className="relative aspect-[3/4] w-full overflow-hidden bg-neutral-950">
-                        <BiliImage
-                          src={biliThumbUrl(card.cardImg, 400)}
-                          fallbackSrc={card.cardImg}
-                          alt={card.cardName}
-                          iconSize="sm"
-                          className={cn(
-                            'size-full object-cover transition-transform duration-200',
-                            unlocked ? 'group-hover:scale-[1.03]' : 'grayscale'
-                          )}
-                        />
-                        {unlocked && (
-                          <span className="absolute top-1.5 right-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold text-white ring-1 ring-white/20 tabular-nums backdrop-blur-xs">
-                            ×{cnt}
-                          </span>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3">
+                  {cards.map((card: DressGachaCard) => {
+                    const key = gachaCardKey(card)
+                    const cnt = stats.cardCounts[key] ?? 0
+                    const unlocked = cnt > 0
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        disabled={!unlocked || !onInspectCard}
+                        onClick={() => {
+                          if (!unlocked || !onInspectCard) return
+                          onInspectCard({
+                            drawId: `odds-${key}`,
+                            pullNo: 0,
+                            cardKey: key,
+                            isNew: false,
+                            card
+                          })
+                        }}
+                        className={cn(
+                          'group relative flex flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors [contain:layout_paint] [content-visibility:auto] [contain-intrinsic-size:156px_208px]',
+                          unlocked
+                            ? cn(theme.borderClass, onInspectCard && 'cursor-pointer hover:border-primary/60')
+                            : 'cursor-default border-border/60 opacity-55'
                         )}
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pt-7 pb-1.5">
-                          <div className="truncate text-[11px] font-medium text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                            {card.cardName}
-                          </div>
-                          <div className="text-[10px] text-white/70 tabular-nums">
-                            {formatProbability(card.probability)}
+                      >
+                        <div className="relative aspect-[3/4] w-full overflow-hidden bg-neutral-950">
+                          <BiliImage
+                            src={biliThumbUrl(card.cardImg, 400)}
+                            fallbackSrc={card.cardImg}
+                            alt={card.cardName}
+                            iconSize="sm"
+                            className={cn(
+                              'size-full object-cover transition-transform duration-200',
+                              unlocked ? 'group-hover:scale-[1.03]' : 'grayscale'
+                            )}
+                          />
+                          {unlocked && (
+                            <span className="absolute top-1.5 right-1.5 rounded-full bg-black/80 px-2 py-0.5 text-[10px] font-semibold text-white ring-1 ring-white/20 tabular-nums">
+                              ×{cnt}
+                            </span>
+                          )}
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-2 pt-7 pb-1.5">
+                            <div className="truncate text-[11px] font-medium text-white/95 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                              {card.cardName}
+                            </div>
+                            <div className="text-[10px] text-white/70 tabular-nums">
+                              {formatProbability(card.probability)}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </button>
-                  )
-                })}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
-          )
-        })}
+            )
+          })
+        )}
       </div>
     </Dialog>
   )

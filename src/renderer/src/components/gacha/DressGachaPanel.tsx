@@ -3,7 +3,6 @@ import {
   BookOpen,
   Dices,
   Layers,
-  Loader2,
   PanelRightClose,
   PanelRightOpen,
   RotateCcw,
@@ -260,6 +259,49 @@ export const DressGachaPanel = memo(function DressGachaPanel({
       cancelled = true
     }
   }, [selectedSummary?.dlcActId, selectedSummary?.dlcLotteryId, clearTimers, flushUncommittedDraws, fx])
+
+  // 卡池就绪后在浏览器空闲期低优先级预热图鉴缩略图，打开「概率与图鉴」时零等待出图
+  useEffect(() => {
+    if (!active || !pool || pool.cards.length === 0) return
+    let cancelled = false
+    const urls = pool.cards.slice(0, 24).map((c) => biliThumbUrl(c.cardImg, 400))
+    let idx = 0
+    let idleId: number | null = null
+    let timerId: number | null = null
+
+    const warmNext = (): void => {
+      if (cancelled || idx >= urls.length) return
+      // 每批预热 3 张，避免挤占主线程或带宽
+      for (let i = 0; i < 3 && idx < urls.length; i += 1, idx += 1) {
+        const img = new Image()
+        img.decoding = 'async'
+        img.src = urls[idx]
+      }
+      if (idx < urls.length) {
+        timerId = window.setTimeout(schedule, 120)
+      }
+    }
+
+    const schedule = (): void => {
+      if (cancelled) return
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(warmNext, { timeout: 800 })
+      } else {
+        timerId = window.setTimeout(warmNext, 160)
+      }
+    }
+
+    timerId = window.setTimeout(schedule, 300)
+    return () => {
+      cancelled = true
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId)
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId)
+      }
+    }
+  }, [active, pool])
 
   const poolKey = selectedSummary?.key ?? ''
   const poolStats = useMemo(
@@ -696,12 +738,7 @@ export const DressGachaPanel = memo(function DressGachaPanel({
               }
               className="max-w-md"
             />
-          ) : loadingPool ? (
-            <div className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-6 animate-spin text-primary" />
-              <span>正在加载卡池卡片与官方概率…</span>
-            </div>
-          ) : poolError || !pool ? (
+          ) : !loadingPool && (poolError || !pool) ? (
             <EmptyState
               icon={<Sparkles className="size-6" />}
               title="卡池加载失败"
@@ -717,9 +754,9 @@ export const DressGachaPanel = memo(function DressGachaPanel({
             <div className="relative z-10 flex flex-col items-center gap-5">
               <GachaBoosterPack
                 coverUrl={selectedSummary.imageCover}
-                title={selectedSummary.name || pool.name}
+                title={selectedSummary.name || pool?.name || ''}
                 priceYuan={selectedSummary.salePriceYuan}
-                cardCount={pool.cards.length}
+                cardCount={pool?.cards.length}
                 thickPack={
                   phase === 'idle' ? previewPullCount === 10 : drawnItems.length >= 10
                 }
@@ -737,6 +774,8 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                   <Button
                     size="md"
                     variant="secondary"
+                    disabled={loadingPool || !pool}
+                    loading={loadingPool}
                     onMouseEnter={() => setPreviewPullCount(1)}
                     onMouseLeave={() => setPreviewPullCount(null)}
                     onFocus={() => setPreviewPullCount(1)}
@@ -744,12 +783,14 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                     onClick={() => handleDraw(1)}
                     className="min-w-28"
                   >
-                    <Sparkles className="size-4" />
+                    {!loadingPool && <Sparkles className="size-4" />}
                     一发
                   </Button>
                   <Button
                     size="md"
                     variant="primary"
+                    disabled={loadingPool || !pool}
+                    loading={loadingPool}
                     onMouseEnter={() => setPreviewPullCount(10)}
                     onMouseLeave={() => setPreviewPullCount(null)}
                     onFocus={() => setPreviewPullCount(10)}
@@ -757,7 +798,7 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                     onClick={() => handleDraw(10)}
                     className="min-w-28"
                   >
-                    <Dices className="size-4" />
+                    {!loadingPool && <Dices className="size-4" />}
                     十发
                   </Button>
                 </div>
