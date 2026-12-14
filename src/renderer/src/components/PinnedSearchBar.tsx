@@ -2,9 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown, Pin, X } from 'lucide-react'
 import type { PinnedSearchItem } from '@shared/types'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
 import { BiliImage } from '@/components/ui/bili-image'
 import { biliThumbUrl } from '@/lib/biliImage'
+import { EASE_OUT } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 interface PinnedSearchBarProps {

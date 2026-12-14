@@ -3,9 +3,7 @@ import { Toaster, toast } from 'sonner'
 import type { AppInfo, AppPage, ConfigSnapshot, UpdateCheckResult } from '@shared/types'
 import { useDownloadQueue } from '@/hooks/useDownloadQueue'
 import { useTheme } from '@/hooks/useTheme'
-import Checkbox from '@/components/smoothui/checkbox'
-import Dialog from '@/components/smoothui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, Checkbox, Dialog } from '@/components/ui'
 import { CommandPalette } from '@/components/CommandPalette'
 import {
   Sidebar,

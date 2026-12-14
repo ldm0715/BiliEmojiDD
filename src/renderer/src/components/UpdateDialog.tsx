@@ -15,12 +15,9 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { UpdateCheckResult, UpdateDownloadProgressEvent } from '@shared/types'
-import Badge from '@/components/smoothui/badge'
-import Dialog from '@/components/smoothui/dialog'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
-import Progress from '@/components/smoothui/progress'
-import { Button } from '@/components/ui/button'
+import { Badge, Button, Dialog, Progress } from '@/components/ui'
 import { errorMessage, formatBytes } from '@/lib/format'
+import { EASE_OUT } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 interface UpdateDialogProps {

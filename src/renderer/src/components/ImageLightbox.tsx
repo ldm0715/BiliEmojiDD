@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { EASE_OUT, spring } from '@/components/smoothui/lib/animation'
+import { EASE_OUT, spring } from '@/lib/motion'
 import {
   Check,
   ChevronLeft,

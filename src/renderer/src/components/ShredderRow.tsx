@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
+import { EASE_OUT } from '@/lib/motion'
 
 export type QueueRowAnimState = 'idle' | 'removing' | 'shredding'
 

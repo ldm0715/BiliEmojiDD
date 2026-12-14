@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { motion } from 'motion/react'
 import { Grid2x2, Grid3x3, LayoutGrid } from 'lucide-react'
-import { spring } from '@/components/smoothui/lib/animation'
+import { spring } from '@/lib/motion'
 import type { GridDensity } from '@/types/navigation'
 import { cn } from '@/lib/utils'
 

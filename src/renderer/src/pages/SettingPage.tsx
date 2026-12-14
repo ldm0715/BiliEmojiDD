@@ -32,16 +32,21 @@ import type {
   UpdateCheckResult
 } from '@shared/types'
 import appLogo from '@/assets/logo.svg'
-import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
-import Badge, { StatusDot } from '@/components/smoothui/badge'
-import Dialog from '@/components/smoothui/dialog'
-import Input from '@/components/smoothui/input'
-import Switch from '@/components/smoothui/switch'
 import { ManualCookieDialog } from '@/components/ManualCookieDialog'
 import { QrLoginDialog } from '@/components/QrLoginDialog'
-import { Button } from '@/components/ui/button'
-import { Segmented } from '@/components/ui/segmented'
-import { Surface } from '@/components/ui/surface'
+import {
+  AvatarFallback,
+  AvatarImage,
+  AvatarRoot,
+  Badge,
+  Button,
+  Dialog,
+  Input,
+  Segmented,
+  StatusDot,
+  Surface,
+  Switch
+} from '@/components/ui'
 import type { ThemeTransitionOrigin } from '@/hooks/useTheme'
 import { errorMessage, formatBytes, getCookieLight } from '@/lib/format'
 

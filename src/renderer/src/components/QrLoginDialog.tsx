@@ -3,8 +3,7 @@ import QRCode from 'qrcode'
 import { CheckCircle2, Loader2, RefreshCw, Smartphone } from 'lucide-react'
 import { toast } from 'sonner'
 import type { QrLoginState } from '@shared/types'
-import Dialog from '@/components/smoothui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, Dialog } from '@/components/ui'
 import { errorMessage } from '@/lib/format'
 
 interface QrLoginDialogProps {

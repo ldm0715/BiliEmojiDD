@@ -27,10 +27,6 @@ import type {
   LiveEmotePack,
   PinnedSearchItem
 } from '@shared/types'
-import { AvatarFallback, AvatarImage, AvatarRoot } from '@/components/smoothui/avatar'
-import Badge from '@/components/smoothui/badge'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
-import Progress from '@/components/smoothui/progress'
 import { EmojiDetailPanel } from '@/components/EmojiDetailPanel'
 import { EmoteGrid, type EmoteTile } from '@/components/EmoteGrid'
 import { PaginationBar } from '@/components/PaginationBar'
@@ -40,9 +36,17 @@ import {
   type SearchSuggestionItem
 } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
-import { BiliImage } from '@/components/ui/bili-image'
-import { Button } from '@/components/ui/button'
-import { CardCheckbox } from '@/components/ui/card-checkbox'
+import {
+  AvatarFallback,
+  AvatarImage,
+  AvatarRoot,
+  Badge,
+  BiliImage,
+  Button,
+  CardCheckbox,
+  Progress
+} from '@/components/ui'
+import { EASE_OUT } from '@/lib/motion'
 import { DensityToggle } from '@/components/ui/density-toggle'
 import { Segmented } from '@/components/ui/segmented'
 import { EmptyState } from '@/components/ui/surface'

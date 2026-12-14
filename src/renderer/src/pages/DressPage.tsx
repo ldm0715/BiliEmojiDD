@@ -31,21 +31,23 @@ import type {
   DressDownloadMode,
   DressHotRankType
 } from '@shared/types'
-import Badge from '@/components/smoothui/badge'
-import Checkbox from '@/components/smoothui/checkbox'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
-import Progress from '@/components/smoothui/progress'
 import { ImageLightbox, type LightboxItem } from '@/components/ImageLightbox'
 import { PaginationBar } from '@/components/PaginationBar'
 import { SearchInputWithHistory } from '@/components/SearchInputWithHistory'
 import { SelectionDock } from '@/components/SelectionDock'
-import { BiliImage } from '@/components/ui/bili-image'
-import { Button } from '@/components/ui/button'
-import { CardCheckbox } from '@/components/ui/card-checkbox'
-import { DensityToggle } from '@/components/ui/density-toggle'
-import { Segmented } from '@/components/ui/segmented'
-import { SplitButton } from '@/components/ui/split-button'
-import { EmptyState } from '@/components/ui/surface'
+import {
+  Badge,
+  BiliImage,
+  Button,
+  CardCheckbox,
+  Checkbox,
+  DensityToggle,
+  EmptyState,
+  Progress,
+  Segmented,
+  SplitButton
+} from '@/components/ui'
+import { EASE_OUT } from '@/lib/motion'
 import {
   useGridDensityTransition,
   VIRTUAL_GRID_COMPONENTS,

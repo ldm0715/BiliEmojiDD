@@ -4,17 +4,18 @@ import { Virtuoso } from 'react-virtuoso'
 import { Download, FolderOpen, Inbox, Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ConfigSnapshot, DownloadProgressEvent, DressDownloadMode } from '@shared/types'
-import Badge from '@/components/smoothui/badge'
-import Checkbox from '@/components/smoothui/checkbox'
-import Dialog from '@/components/smoothui/dialog'
-import { EASE_OUT } from '@/components/smoothui/lib/animation'
-import Progress from '@/components/smoothui/progress'
 import { ShredderRow, type QueueRowAnimState } from '@/components/ShredderRow'
-import { BiliImage } from '@/components/ui/bili-image'
-import { Button } from '@/components/ui/button'
-import { Segmented } from '@/components/ui/segmented'
-import { EmptyState } from '@/components/ui/surface'
-import { VIRTUAL_LIST_COMPONENTS } from '@/components/ui/virtual-grid'
+import {
+  Badge,
+  BiliImage,
+  Button,
+  Checkbox,
+  Dialog,
+  EmptyState,
+  Progress,
+  Segmented,
+  VIRTUAL_LIST_COMPONENTS
+} from '@/components/ui'
 import {
   queueItemCover,
   queueItemKindLabel,
@@ -24,6 +25,7 @@ import {
 } from '@/hooks/useDownloadQueue'
 import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
+import { EASE_OUT } from '@/lib/motion'
 import { cn } from '@/lib/utils'
 
 interface DownloadPageProps {

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-import Dialog from '@/components/smoothui/dialog'
-import { Button } from '@/components/ui/button'
+import { Button, Dialog } from '@/components/ui'
 
 interface ManualCookieDialogProps {
   open: boolean

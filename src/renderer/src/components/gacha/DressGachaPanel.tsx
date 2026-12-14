@@ -11,10 +11,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DressCollectionSummary, DressGachaPool } from '@shared/types'
-import Checkbox from '@/components/smoothui/checkbox'
-import { BiliImage } from '@/components/ui/bili-image'
-import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/components/ui/surface'
+import { BiliImage, Button, Checkbox, EmptyState } from '@/components/ui'
 import { biliThumbUrl } from '@/lib/biliImage'
 import { errorMessage } from '@/lib/format'
 import {
