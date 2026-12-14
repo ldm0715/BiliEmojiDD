@@ -542,6 +542,9 @@ export const DressGachaPanel = memo(function DressGachaPanel({
   }, [poolKey, poolStats.totalPulls, clearTimers])
 
   const remainingUnflipped = drawnItems.length - flippedSet.size
+  const hasOnlyHiddenUnflipped =
+    remainingUnflipped > 0 &&
+    drawnItems.every((it, idx) => flippedSet.has(idx) || it.card.scarcity >= 30)
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -817,30 +820,40 @@ export const DressGachaPanel = memo(function DressGachaPanel({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-center gap-2.5">
-                {remainingUnflipped > 0 && !autoFlipCommon && (
-                  <Button size="sm" variant="primary" onClick={handleFlipAll}>
-                    <Sparkles className="size-3.5" />
-                    一键全翻 ({remainingUnflipped})
-                  </Button>
+              <div className="flex min-h-9 flex-wrap items-center justify-center gap-2.5">
+                {remainingUnflipped > 0 ? (
+                  !autoFlipCommon ? (
+                    <Button size="sm" variant="primary" onClick={handleFlipAll}>
+                      <Sparkles className="size-3.5" />
+                      一键全翻 ({remainingUnflipped})
+                    </Button>
+                  ) : hasOnlyHiddenUnflipped ? (
+                    <span className="inline-flex animate-[bili-fade-in_200ms_ease-out] items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <Sparkles className="size-3.5 text-amber-500" />
+                      点击卡背翻开隐藏款 ({remainingUnflipped})
+                    </span>
+                  ) : null
+                ) : (
+                  <div className="flex animate-[bili-fade-in_220ms_ease-out] flex-wrap items-center justify-center gap-2.5">
+                    <Button size="sm" variant="secondary" onClick={() => handleDraw(1)}>
+                      再来一发
+                    </Button>
+                    <Button size="sm" variant="primary" onClick={() => handleDraw(10)}>
+                      再来十发
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        clearTimers()
+                        flushUncommittedDraws()
+                        setPhase('idle')
+                      }}
+                    >
+                      返回卡包
+                    </Button>
+                  </div>
                 )}
-                <Button size="sm" variant="secondary" onClick={() => handleDraw(1)}>
-                  再来一发
-                </Button>
-                <Button size="sm" variant="primary" onClick={() => handleDraw(10)}>
-                  再来十发
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    clearTimers()
-                    flushUncommittedDraws()
-                    setPhase('idle')
-                  }}
-                >
-                  返回卡包
-                </Button>
               </div>
             </div>
           )}
