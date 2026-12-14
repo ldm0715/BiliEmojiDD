@@ -95,6 +95,29 @@ const HOT_RANK_ORDER: Record<DressHotRankType, number> = {
   monthly: 2
 }
 
+/**
+ * 整页横向滑切变体（旧页整页滑出、新页整页从对侧滑入，不按重叠项原地 diff 闪烁）
+ */
+const VIEW_SLIDE_VARIANTS = {
+  enter: (dir: 1 | -1) => ({
+    x: `${dir * 100}%`,
+    opacity: 0.92
+  }),
+  center: {
+    x: '0%',
+    opacity: 1
+  },
+  exit: (dir: 1 | -1) => ({
+    x: `${-dir * 100}%`,
+    opacity: 0.92
+  })
+}
+
+const VIEW_SLIDE_TRANSITION = {
+  duration: 0.24,
+  ease: [0.22, 1, 0.36, 1] as const
+}
+
 interface HotRankBucket {
   pages: DressCollectionSummary[][]
   page: number
@@ -427,9 +450,8 @@ export const DressPage = memo(function DressPage({
   )
   const detailScrollRef = useRef<HTMLDivElement | null>(null)
   const detailImageCanvasRef = useRef<HTMLDivElement | null>(null)
-  const mainViewCanvasRef = useRef<HTMLDivElement | null>(null)
   const toolbarSlotRef = useRef<HTMLDivElement | null>(null)
-  const lastViewSwitchRef = useRef<{ tab: DressTab; hotType: DressHotRankType } | null>(null)
+  const [viewSwitchDir, setViewSwitchDir] = useState<1 | -1>(1)
   const detailOpenKeyRef = useRef<string | null>(null)
   const lastAnimatedDetailKeyRef = useRef<string | null>(null)
   const videoRefreshAtRef = useRef<Map<string, number>>(new Map())
@@ -474,59 +496,33 @@ export const DressPage = memo(function DressPage({
     el.getAnimations().forEach((a) => a.cancel())
     el.animate(
       [
-        { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
+        { opacity: 0.72, transform: 'translate3d(0, 6px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' }
       ],
-      { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+      { duration: 150, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     )
   }, [detail?.summary.key, detailTab])
 
-  // 一级 Tab（广场/热榜/我的）与热榜周期（日/周/月）切换时原地复用 VirtuosoGrid，
-  // 仅在容器层播放单层 GPU WAAPI 方向滑入，避免卸载重测虚拟列表或堆积动画队列
+  // 一级 Tab 切换时，顶部工具栏插槽跟随方向轻推
+  const lastToolbarTabRef = useRef<DressTab>(tab)
   useLayoutEffect(() => {
-    const prev = lastViewSwitchRef.current
-    lastViewSwitchRef.current = { tab, hotType }
-    if (!prev) return
-
-    const tabChanged = prev.tab !== tab
-    const hotChanged = !tabChanged && tab === 'hot' && prev.hotType !== hotType
-    if (!tabChanged && !hotChanged) return
+    const prevTab = lastToolbarTabRef.current
+    lastToolbarTabRef.current = tab
+    if (prevTab === tab) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-
-    const dir = tabChanged
-      ? DRESS_TAB_ORDER[tab] > DRESS_TAB_ORDER[prev.tab]
-        ? 1
-        : -1
-      : HOT_RANK_ORDER[hotType] > HOT_RANK_ORDER[prev.hotType]
-        ? 1
-        : -1
-
-    const canvas = mainViewCanvasRef.current
-    if (canvas && typeof canvas.animate === 'function') {
-      canvas.getAnimations().forEach((a) => a.cancel())
-      canvas.animate(
+    const dir = DRESS_TAB_ORDER[tab] > DRESS_TAB_ORDER[prevTab] ? 1 : -1
+    const slot = toolbarSlotRef.current
+    if (slot && typeof slot.animate === 'function') {
+      slot.getAnimations().forEach((a) => a.cancel())
+      slot.animate(
         [
-          { opacity: 0, transform: `translate3d(${dir * 16}px, 0, 0)` },
+          { opacity: 0.6, transform: `translate3d(${dir * 12}px, 0, 0)` },
           { opacity: 1, transform: 'translate3d(0, 0, 0)' }
         ],
-        { duration: tabChanged ? 200 : 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+        { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
       )
     }
-
-    if (tabChanged) {
-      const slot = toolbarSlotRef.current
-      if (slot && typeof slot.animate === 'function') {
-        slot.getAnimations().forEach((a) => a.cancel())
-        slot.animate(
-          [
-            { opacity: 0, transform: `translate3d(${dir * 8}px, 0, 0)` },
-            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
-          ],
-          { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
-        )
-      }
-    }
-  }, [tab, hotType])
+  }, [tab])
 
   // 离开收藏集页或切离视频 Tab 时记住播放状态并暂停，切回时自动续播
   useEffect(() => {
@@ -762,12 +758,17 @@ export const DressPage = memo(function DressPage({
     [loadingHotPage, fetchNextHotPage]
   )
 
-  const handleHotTypeChange = useCallback((nextType: DressHotRankType): void => {
-    setHotType(nextType)
-    setDetail(null)
-    setSelectedKeys(new Set())
-    searchGridRef.current?.scrollTo({ top: 0 })
-  }, [])
+  const handleHotTypeChange = useCallback(
+    (nextType: DressHotRankType): void => {
+      if (nextType === hotType) return
+      setViewSwitchDir(HOT_RANK_ORDER[nextType] > HOT_RANK_ORDER[hotType] ? 1 : -1)
+      setHotType(nextType)
+      setDetail(null)
+      setSelectedKeys(new Set())
+      searchGridRef.current?.scrollTo({ top: 0 })
+    },
+    [hotType]
+  )
 
   // 切换到「热榜」或切换日/周/月榜时，按需拉取第 1 页（30 分钟磁盘缓存）
   useEffect(() => {
@@ -783,12 +784,17 @@ export const DressPage = memo(function DressPage({
     void loadMine(false)
   }, [active, tab, hasCookie, cookieInvalid, cookie, loadingMine, loadMine])
 
-  const handleTabChange = useCallback((nextTab: DressTab): void => {
-    setTab(nextTab)
-    setDetail(null)
-    setSelectedKeys(new Set())
-    searchGridRef.current?.scrollTo({ top: 0 })
-  }, [])
+  const handleTabChange = useCallback(
+    (nextTab: DressTab): void => {
+      if (nextTab === tab) return
+      setViewSwitchDir(DRESS_TAB_ORDER[nextTab] > DRESS_TAB_ORDER[tab] ? 1 : -1)
+      setTab(nextTab)
+      setDetail(null)
+      setSelectedKeys(new Set())
+      searchGridRef.current?.scrollTo({ top: 0 })
+    },
+    [tab]
+  )
 
   const isHotTab = tab === 'hot'
   const isMineTab = tab === 'mine'
@@ -1522,8 +1528,19 @@ export const DressPage = memo(function DressPage({
             showingSplit && 'invisible pointer-events-none [contain:strict]'
           )}
         >
-          <div ref={mainViewCanvasRef} className="min-h-0 flex-1 overflow-hidden">
-            {isMineTab && (!hasCookie || cookieInvalid) ? (
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            <AnimatePresence initial={false} mode="popLayout" custom={viewSwitchDir}>
+              <motion.div
+                key={isHotTab ? `hot:${hotType}` : tab}
+                custom={viewSwitchDir}
+                variants={VIEW_SLIDE_VARIANTS}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={VIEW_SLIDE_TRANSITION}
+                className="absolute inset-0 overflow-hidden bg-background will-change-transform"
+              >
+                {isMineTab && (!hasCookie || cookieInvalid) ? (
               <div className="flex h-full items-center justify-center p-4">
                 <EmptyState
                   icon={<UserCheck className="size-6" />}
@@ -1542,10 +1559,11 @@ export const DressPage = memo(function DressPage({
                 />
               </div>
             ) : (isHotTab
-                ? loadingHot
+                ? loadingHot || !currentHotBucket.loaded
                 : isMineTab
-                  ? loadingMine
-                  : searching || (!isSearchMode && loadingFeed)) && visibleResults.length === 0 ? (
+                  ? loadingMine || (mineLoadedCookieRef.current !== cookie && !mineError)
+                  : searching || (!isSearchMode && (loadingFeed || !feedLoadedRef.current))) &&
+              visibleResults.length === 0 ? (
               <div className="h-full overflow-y-auto p-4">
                 <div className={cn('grid', CARD_GRID_CLASS[density])}>
                   {Array.from({ length: 10 }).map((_, idx) => (
@@ -1672,6 +1690,8 @@ export const DressPage = memo(function DressPage({
                 />
               </div>
             )}
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           {/* 固定底部状态栏：主页网格保持滚动无限加载与全选入口 */}
