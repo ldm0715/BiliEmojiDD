@@ -448,6 +448,7 @@ export const DressPage = memo(function DressPage({
   const searchScrollerRef = useRef<HTMLElement | null>(null)
   const tabScrollTopRef = useRef<Record<string, number>>({})
   const tabGridStateRef = useRef<Record<string, GridStateSnapshot>>({})
+  const restoringViewKeyRef = useRef<string | null>(null)
   const [showBackToTop, setShowBackToTop] = useState(false)
   const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
   const searchGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS, active && !detail)
@@ -767,6 +768,9 @@ export const DressPage = memo(function DressPage({
   )
 
   const activeViewKey = tab === 'hot' ? `hot:${hotType}` : tab
+  const activeViewKeyRef = useRef(activeViewKey)
+  activeViewKeyRef.current = activeViewKey
+
   const updateBackToTop = useCallback((top: number) => {
     setShowBackToTop((prev) => {
       const next = top > 360
@@ -775,6 +779,7 @@ export const DressPage = memo(function DressPage({
   }, [])
 
   const handleScrollToTop = useCallback(() => {
+    restoringViewKeyRef.current = null
     tabScrollTopRef.current[activeViewKey] = 0
     const prev = tabGridStateRef.current[activeViewKey]
     if (prev) {
@@ -789,9 +794,11 @@ export const DressPage = memo(function DressPage({
     }
   }, [activeViewKey])
 
-  // 切换 Tab / 榜单时，根据目标视图已记忆的滚动高度同步回到顶部按钮显隐
+  // 切换 Tab / 榜单时，标记需要恢复滚动进度的视图，并同步回到顶部按钮显隐
   useEffect(() => {
-    updateBackToTop(tabScrollTopRef.current[activeViewKey] ?? 0)
+    const savedTop = tabScrollTopRef.current[activeViewKey] ?? 0
+    restoringViewKeyRef.current = savedTop > 0 ? activeViewKey : null
+    updateBackToTop(savedTop)
   }, [activeViewKey, updateBackToTop])
 
   const saveCurrentScrollTop = useCallback(() => {
@@ -1736,27 +1743,51 @@ export const DressPage = memo(function DressPage({
                   increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
                   restoreStateFrom={tabGridStateRef.current[activeViewKey]}
                   stateChanged={(snapshot) => {
-                    // 刚挂载未恢复前 Virtuoso 会先报一次 scrollTop=0，忽略它避免覆盖已保存的进度
-                    const prevSaved = tabScrollTopRef.current[activeViewKey] ?? 0
-                    if (snapshot.scrollTop === 0 && prevSaved > 0 && !searchScrollerRef.current?.scrollTop) {
+                    // 仅记录当前激活视图，忽略 AnimatePresence 退出中旧页的残留回调
+                    if (activeViewKeyRef.current !== activeViewKey) return
+                    // 恢复滚动位置完成前，忽略 Virtuoso 首次上报的 0，防止覆盖已保存进度
+                    if (restoringViewKeyRef.current === activeViewKey && snapshot.scrollTop === 0) {
                       return
                     }
                     tabGridStateRef.current[activeViewKey] = snapshot
                     tabScrollTopRef.current[activeViewKey] = snapshot.scrollTop
                   }}
                   readyStateChanged={(ready) => {
-                    if (!ready) return
+                    if (!ready || activeViewKeyRef.current !== activeViewKey) return
                     const savedTop = tabScrollTopRef.current[activeViewKey] ?? 0
-                    if (savedTop <= 0) return
+                    if (savedTop <= 0) {
+                      restoringViewKeyRef.current = null
+                      return
+                    }
+                    // 等 VirtuosoGrid 撑开完整滚动高度后，两帧内精确恢复并解除保护锁
                     requestAnimationFrame(() => {
+                      if (activeViewKeyRef.current !== activeViewKey) return
                       const scroller = searchScrollerRef.current
                       if (scroller && Math.abs(scroller.scrollTop - savedTop) > 4) {
                         scroller.scrollTop = savedTop
                       }
+                      requestAnimationFrame(() => {
+                        if (activeViewKeyRef.current !== activeViewKey) return
+                        const scroller2 = searchScrollerRef.current
+                        if (scroller2 && Math.abs(scroller2.scrollTop - savedTop) > 4) {
+                          scroller2.scrollTop = savedTop
+                        }
+                        if (restoringViewKeyRef.current === activeViewKey) {
+                          restoringViewKeyRef.current = null
+                        }
+                      })
                     })
                   }}
                   onScroll={(e) => {
+                    if (activeViewKeyRef.current !== activeViewKey) return
                     const top = e.currentTarget.scrollTop
+                    // 切回后尚未恢复完成时，忽略布局触发的 0 滚动事件
+                    if (restoringViewKeyRef.current === activeViewKey && top === 0) {
+                      return
+                    }
+                    if (restoringViewKeyRef.current === activeViewKey && top > 0) {
+                      restoringViewKeyRef.current = null
+                    }
                     tabScrollTopRef.current[activeViewKey] = top
                     updateBackToTop(top)
                     const prev = tabGridStateRef.current[activeViewKey]
