@@ -17,8 +17,8 @@ import {
 import { cn } from '@/lib/utils'
 
 /**
- * 双帧延迟挂载：弹窗打开首帧先流畅完成弹层入场，下一帧再挂载重卡片网格，
- * 不降低画质的同时消除点击按钮瞬间的掉帧卡顿
+ * 延迟挂载重网格：等 Dialog 约 180ms 的弹簧弹入动画基本走完再挂载 30+ 张卡片，
+ * 避免两帧后（32ms）在动画正中段挂载大量图片把弹入动画卡断
  */
 function useDeferredDialogBody(open: boolean): boolean {
   const [ready, setReady] = useState(false)
@@ -27,16 +27,10 @@ function useDeferredDialogBody(open: boolean): boolean {
       setReady(false)
       return
     }
-    let raf2: number | null = null
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        setReady(true)
-      })
-    })
-    return () => {
-      cancelAnimationFrame(raf1)
-      if (raf2 !== null) cancelAnimationFrame(raf2)
-    }
+    const timer = window.setTimeout(() => {
+      setReady(true)
+    }, 170)
+    return () => window.clearTimeout(timer)
   }, [open])
   return ready
 }

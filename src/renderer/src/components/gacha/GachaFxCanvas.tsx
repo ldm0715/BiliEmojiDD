@@ -86,6 +86,34 @@ export function useGachaFx(canvasRef: RefObject<HTMLCanvasElement | null>): Gach
   const plumesRef = useRef<PackPlumeBurst[]>([])
   const rafRef = useRef<number | null>(null)
 
+  // 页面挂载后在空闲帧预初始化 Canvas 2D GPU 后备缓冲区，避免第一次撕包喷火花时同步分配纹理卡顿
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const syncSize = (): void => {
+      const rect = canvas.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const targetW = Math.max(1, Math.round(rect.width * dpr))
+      const targetH = Math.max(1, Math.round(rect.height * dpr))
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW
+        canvas.height = targetH
+      }
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.clearRect(0, 0, targetW, targetH)
+      }
+    }
+    const rafId = requestAnimationFrame(syncSize)
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncSize) : null
+    ro?.observe(canvas)
+    return () => {
+      cancelAnimationFrame(rafId)
+      ro?.disconnect()
+    }
+  }, [canvasRef])
+
   const stopLoop = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current)

@@ -121,9 +121,19 @@ export const DressGachaPanel = memo(function DressGachaPanel({
   const [loadingPool, setLoadingPool] = useState(false)
   const [poolError, setPoolError] = useState<string | null>(null)
 
-  const [store, setStore] = useState<GachaStoreData>(() => loadGachaStore())
+  const [store, setStore] = useState<GachaStoreData>({ pools: {} })
   const storeRef = useRef(store)
   storeRef.current = store
+
+  // 首次挂载后在下一帧解析 localStorage 中的抽卡战绩（避免历史记录较多时同步 JSON.parse 阻塞切页首帧）
+  useEffect(() => {
+    const rafId = requestAnimationFrame(() => {
+      const loaded = loadGachaStore()
+      storeRef.current = loaded
+      setStore(loaded)
+    })
+    return () => cancelAnimationFrame(rafId)
+  }, [])
 
   const [skipAnim, setSkipAnim] = useState(false)
   const [autoFlipCommon, setAutoFlipCommon] = useState(false)

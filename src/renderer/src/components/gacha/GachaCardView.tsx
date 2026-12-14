@@ -399,16 +399,16 @@ export const GachaBoosterPack = memo(function GachaBoosterPack({
 
   return (
     <div className="gacha-perspective relative flex flex-col items-center select-none">
-      {/* 仅在顶部袋口处泄出的柔和环境反光（光源自袋口向上漫射，而非卡包背后冒圆球） */}
+      {/* 仅在顶部袋口处泄出的柔和环境反光（用纯径向软渐变模拟柔光，零 filter: blur 重绘开销） */}
       {isActiveTear && p > 0.04 && (
         <div
-          className="pointer-events-none absolute top-[18px] left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full transition-opacity duration-200"
+          className="pointer-events-none absolute top-[18px] left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full will-change-transform"
           style={{
-            width: `${220 + p * 260}px`,
-            height: `${140 + p * 180}px`,
-            opacity: bursting ? 0.92 : p * 0.62,
-            background: `radial-gradient(ellipse at 50% 70%, rgba(255, 255, 255, 0.55) 0%, rgba(${theme.glowRgb}, 0.42) 32%, rgba(${theme.glowRgb}, 0.12) 62%, transparent 82%)`,
-            filter: 'blur(22px)'
+            width: '480px',
+            height: '320px',
+            opacity: bursting ? 0.92 : p * 0.65,
+            transform: `scale(${(0.5 + p * 0.5).toFixed(3)})`,
+            background: `radial-gradient(ellipse 68% 66% at 50% 62%, rgba(255, 255, 255, 0.45) 0%, rgba(${theme.glowRgb}, 0.34) 28%, rgba(${theme.glowRgb}, 0.1) 56%, transparent 78%)`
           }}
         />
       )}
@@ -694,16 +694,16 @@ export const GachaBoosterPack = memo(function GachaBoosterPack({
             </svg>
           )}
 
-          {/* 从已撕开的袋口向上涌出的柔和光晕（用径向渐变+羽化，避免硬边梯形色块） */}
+          {/* 从已撕开的袋口向上涌出的柔和光晕（固定尺寸 + 纯径向软渐变，避免拖动时每帧重算大面积 blur 滤镜） */}
           {isActiveTear && p > 0.04 && (
             <div
-              className="pointer-events-none absolute bottom-0 left-0 z-20"
+              className="pointer-events-none absolute bottom-0 left-0 z-20 origin-bottom-left will-change-transform"
               style={{
-                width: `${pct}%`,
-                height: `${54 + p * 110}px`,
-                opacity: bursting ? 0.9 : Math.min(0.82, 0.2 + p * 0.62),
-                filter: 'blur(16px)',
-                background: `radial-gradient(ellipse 72% 88% at 50% 100%, rgba(255,255,255,0.92) 0%, rgba(${theme.glowRgb}, 0.58) 38%, rgba(${theme.glowRgb}, 0.14) 68%, transparent 100%)`
+                width: '100%',
+                height: '180px',
+                opacity: bursting ? 0.92 : Math.min(0.84, 0.22 + p * 0.64),
+                transform: `scale(${p.toFixed(3)}, ${(0.35 + p * 0.65).toFixed(3)})`,
+                background: `radial-gradient(ellipse 66% 84% at 50% 100%, rgba(255,255,255,0.88) 0%, rgba(${theme.glowRgb}, 0.48) 32%, rgba(${theme.glowRgb}, 0.12) 62%, transparent 84%)`
               }}
             />
           )}

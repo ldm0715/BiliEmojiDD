@@ -302,7 +302,7 @@ export const GachaRecordSidebar = memo(function GachaRecordSidebar({
                           })
                         }
                         className={cn(
-                          'group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card text-left transition-colors [contain:layout_paint] hover:border-primary/50',
+                          'group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border bg-card text-left transition-colors [contain:layout_paint] [content-visibility:auto] [contain-intrinsic-size:120px_160px] hover:border-primary/50',
                           card.scarcity >= 30 ? theme.borderClass : 'border-border/70'
                         )}
                       >
@@ -324,7 +324,7 @@ export const GachaRecordSidebar = memo(function GachaRecordSidebar({
                               {theme.shortLabel}
                             </span>
                           )}
-                          <span className="pointer-events-none absolute top-1 right-1 rounded-full bg-black/75 px-1.5 py-0.5 text-[9px] leading-none font-semibold text-white ring-1 ring-white/20 tabular-nums backdrop-blur-xs">
+                          <span className="pointer-events-none absolute top-1 right-1 rounded-full bg-black/80 px-1.5 py-0.5 text-[9px] leading-none font-semibold text-white ring-1 ring-white/20 tabular-nums">
                             ×{count}
                           </span>
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-1.5 pt-6 pb-1">
