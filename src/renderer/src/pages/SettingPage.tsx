@@ -16,6 +16,7 @@ import {
   QrCode,
   RefreshCw,
   ShieldCheck,
+  Star,
   Sun,
   Trash2,
   User
@@ -604,6 +605,24 @@ export function SettingPage({
               <span>Node {appInfo?.nodeVersion ?? '-'}</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => void handleOpenRepo()}
+            title={GITHUB_REPO_URL}
+            className="group -mx-5 -mb-5 flex cursor-pointer items-center justify-between gap-3 border-t border-border/60 bg-muted/30 px-5 py-2.5 text-left transition-colors hover:bg-primary/[0.04]"
+          >
+            <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground transition-colors group-hover:text-foreground">
+              <Star className="size-3.5 shrink-0 text-muted-foreground/80 transition-all duration-200 group-hover:scale-110 group-hover:fill-primary/25 group-hover:text-primary" />
+              <span className="truncate">
+                觉得 BiliEmojiDD 好用？欢迎去 GitHub 点个 Star 支持开源维护
+              </span>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-primary">
+              <span>支持项目</span>
+              <ExternalLink className="size-3 transition-transform duration-150 group-hover:translate-x-0.5" />
+            </span>
+          </button>
         </div>
       </Surface>
 
