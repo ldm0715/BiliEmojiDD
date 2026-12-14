@@ -589,8 +589,8 @@ export const DressGachaPanel = memo(function DressGachaPanel({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {/* 顶部卡池信息与操作条 */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-surface px-4 py-2">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-surface px-4 py-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {selectedSummary?.imageCover ? (
             <div className="h-9 w-7 shrink-0 overflow-hidden rounded-md border border-border/70 bg-muted/40">
               <BiliImage
@@ -607,26 +607,29 @@ export const DressGachaPanel = memo(function DressGachaPanel({
             </div>
           )}
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-xs font-semibold text-foreground">
-                {selectedSummary?.name ?? '未选择收藏集卡池'}
+          <div className="min-w-0 flex-1">
+            <div
+              title={selectedSummary?.name}
+              className="truncate text-xs font-semibold text-foreground"
+            >
+              {selectedSummary?.name ?? '未选择收藏集卡池'}
+            </div>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="truncate">
+                {pool
+                  ? `共 ${pool.cards.length} 张卡片${selectedSummary?.salePriceYuan != null ? ` · 单抽 ¥${selectedSummary.salePriceYuan}` : ''}`
+                  : '请选择一个收藏集开始模拟抽卡'}
               </span>
               {pool && (
-                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.25 text-[10px] font-medium text-primary">
                   {pool.ratesSource === 'official' ? '官方全站概率' : '标准稀有度概率'}
                 </span>
               )}
             </div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
-              {pool
-                ? `共 ${pool.cards.length} 张卡片${selectedSummary?.salePriceYuan != null ? ` · 单抽 ¥${selectedSummary.salePriceYuan}` : ''}`
-                : '请选择一个收藏集开始模拟抽卡'}
-            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <label
             title="跳过撕包与翻牌动画，直接展示全部结果（与默认翻卡互斥）"
             className="flex h-7.5 cursor-pointer items-center gap-1.5 rounded-lg border border-border/75 bg-card px-2 text-[11px] text-foreground transition-colors hover:bg-muted/40"
