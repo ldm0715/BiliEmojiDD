@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { GridComponents } from 'react-virtuoso'
 import type { GridDensity } from '@/types/navigation'
 
@@ -76,12 +76,22 @@ export function useGridDensityTransition(
   presets: GridDensityPresets,
   enabled = true
 ): {
-  ref: RefObject<HTMLDivElement | null>
+  ref: (node: HTMLDivElement | null) => void
   style: CSSProperties
 } {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const prevDensityRef = useRef(density)
   const oldRectsRef = useRef<Map<string, DOMRect> | null>(null)
+
+  // 用 callback ref 避免 AnimatePresence 旧页卸载时把已挂好的新页 ref 覆盖成 null
+  const setContainerRef = useMemo(
+    () => (node: HTMLDivElement | null) => {
+      if (node !== null) {
+        containerRef.current = node
+      }
+    },
+    []
+  )
 
   const preset = presets[density]
   const style = useMemo(
@@ -210,5 +220,5 @@ export function useGridDensityTransition(
     }
   }, [density, enabled])
 
-  return { ref: containerRef, style }
+  return { ref: setContainerRef, style }
 }

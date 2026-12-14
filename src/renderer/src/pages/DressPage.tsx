@@ -1,6 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Virtuoso, VirtuosoGrid, type VirtuosoGridHandle } from 'react-virtuoso'
+import {
+  Virtuoso,
+  VirtuosoGrid,
+  type GridStateSnapshot,
+  type VirtuosoGridHandle
+} from 'react-virtuoso'
 import {
   ArrowLeft,
   Check,
@@ -441,6 +446,9 @@ export const DressPage = memo(function DressPage({
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const videoWasPlayingRef = useRef(false)
   const searchGridRef = useRef<VirtuosoGridHandle | null>(null)
+  const searchScrollerRef = useRef<HTMLElement | null>(null)
+  const tabScrollTopRef = useRef<Record<string, number>>({})
+  const tabGridStateRef = useRef<Record<string, GridStateSnapshot>>({})
   const detailGridRef = useRef<VirtuosoGridHandle | null>(null)
   const searchGridTransition = useGridDensityTransition(density, CARD_GRID_PRESETS, active && !detail)
   const detailGridTransition = useGridDensityTransition(
@@ -758,16 +766,31 @@ export const DressPage = memo(function DressPage({
     [loadingHotPage, fetchNextHotPage]
   )
 
+  const activeViewKey = tab === 'hot' ? `hot:${hotType}` : tab
+  const saveCurrentScrollTop = useCallback(() => {
+    const scroller = searchScrollerRef.current
+    if (!scroller) return
+    const top = scroller.scrollTop
+    tabScrollTopRef.current[activeViewKey] = top
+    const prev = tabGridStateRef.current[activeViewKey]
+    if (prev) {
+      tabGridStateRef.current[activeViewKey] = {
+        ...prev,
+        scrollTop: top
+      }
+    }
+  }, [activeViewKey])
+
   const handleHotTypeChange = useCallback(
     (nextType: DressHotRankType): void => {
       if (nextType === hotType) return
+      saveCurrentScrollTop()
       setViewSwitchDir(HOT_RANK_ORDER[nextType] > HOT_RANK_ORDER[hotType] ? 1 : -1)
       setHotType(nextType)
       setDetail(null)
       setSelectedKeys(new Set())
-      searchGridRef.current?.scrollTo({ top: 0 })
     },
-    [hotType]
+    [hotType, saveCurrentScrollTop]
   )
 
   // 切换到「热榜」或切换日/周/月榜时，按需拉取第 1 页（30 分钟磁盘缓存）
@@ -787,14 +810,26 @@ export const DressPage = memo(function DressPage({
   const handleTabChange = useCallback(
     (nextTab: DressTab): void => {
       if (nextTab === tab) return
+      saveCurrentScrollTop()
       setViewSwitchDir(DRESS_TAB_ORDER[nextTab] > DRESS_TAB_ORDER[tab] ? 1 : -1)
       setTab(nextTab)
       setDetail(null)
       setSelectedKeys(new Set())
-      searchGridRef.current?.scrollTo({ top: 0 })
     },
-    [tab]
+    [tab, saveCurrentScrollTop]
   )
+
+  const setSearchGridHandle = useCallback((handle: VirtuosoGridHandle | null) => {
+    if (handle !== null) {
+      searchGridRef.current = handle
+    }
+  }, [])
+
+  const setSearchScroller = useCallback((el: HTMLElement | Window | null) => {
+    if (el instanceof HTMLElement) {
+      searchScrollerRef.current = el
+    }
+  }, [])
 
   const isHotTab = tab === 'hot'
   const isMineTab = tab === 'mine'
@@ -1658,10 +1693,40 @@ export const DressPage = memo(function DressPage({
                 className="h-full"
               >
                 <VirtuosoGrid
-                  ref={searchGridRef}
+                  ref={setSearchGridHandle}
+                  scrollerRef={setSearchScroller}
                   data={visibleResults}
                   computeItemKey={(_idx, item) => item.key}
                   increaseViewportBy={VIRTUAL_GRID_INCREASE_VIEWPORT}
+                  restoreStateFrom={tabGridStateRef.current[activeViewKey]}
+                  stateChanged={(snapshot) => {
+                    // 刚挂载未恢复前 Virtuoso 会先报一次 scrollTop=0，忽略它避免覆盖已保存的进度
+                    const prevSaved = tabScrollTopRef.current[activeViewKey] ?? 0
+                    if (snapshot.scrollTop === 0 && prevSaved > 0 && !searchScrollerRef.current?.scrollTop) {
+                      return
+                    }
+                    tabGridStateRef.current[activeViewKey] = snapshot
+                    tabScrollTopRef.current[activeViewKey] = snapshot.scrollTop
+                  }}
+                  readyStateChanged={(ready) => {
+                    if (!ready) return
+                    const savedTop = tabScrollTopRef.current[activeViewKey] ?? 0
+                    if (savedTop <= 0) return
+                    requestAnimationFrame(() => {
+                      const scroller = searchScrollerRef.current
+                      if (scroller && Math.abs(scroller.scrollTop - savedTop) > 4) {
+                        scroller.scrollTop = savedTop
+                      }
+                    })
+                  }}
+                  onScroll={(e) => {
+                    const top = e.currentTarget.scrollTop
+                    tabScrollTopRef.current[activeViewKey] = top
+                    const prev = tabGridStateRef.current[activeViewKey]
+                    if (prev) {
+                      tabGridStateRef.current[activeViewKey] = { ...prev, scrollTop: top }
+                    }
+                  }}
                   endReached={() => {
                     if (isHotTab) {
                       if (currentHotBucket.hasMore && !loadingHotPage) {
